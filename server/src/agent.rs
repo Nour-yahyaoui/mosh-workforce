@@ -394,7 +394,8 @@ impl ResearchAgent {
                         report: report.clone(),
                     });
                     if hist.len() > 50 {
-                        hist.drain(0..hist.len() - 50);
+                        let drop = hist.len() - 50;
+                        hist.drain(0..drop);
                     }
                 }
                 state.db.save("research", &report).await;
