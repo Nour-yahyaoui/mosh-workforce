@@ -7,7 +7,7 @@ const links = [
   { href: '#idea', label: '01 / Idea' },
   { href: '#architecture', label: '02 / Architecture' },
   { href: '#workforce', label: '03 / Workforce' },
-  { href: '#founder', label: '04 / Founder' }
+  { href: '#system', label: '04 / System' }
 ]
 
 const onScroll = () => (scrolled.value = window.scrollY > 12)

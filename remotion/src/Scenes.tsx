@@ -380,7 +380,7 @@ export const Outro: React.FC = () => {
           Pompei — the AI Workforce Operating System
         </div>
         <div style={{ fontSize: 20, color: C.faint, marginTop: 10, fontFamily: 'monospace' }}>
-          Founded by Nour Yahyaoui · Tunisia
+          OPEN SOURCE · CONTRIBUTE ON GITHUB
         </div>
       </div>
     </AbsoluteFill>

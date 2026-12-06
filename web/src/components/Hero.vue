@@ -29,9 +29,9 @@ const nodes = [
           <a href="#video" class="btn btn-primary">▶ PLAY BRIEF</a>
           <a href="#idea" class="btn btn-ghost">READ THE SPEC</a>
         </div>
-        <div class="founder-line">
-          <span class="avatar">N</span>
-          <span class="mono">NOUR YAHYAOUI · 19 · TUNISIA</span>
+        <div class="repo-line">
+          <span class="dot" aria-hidden="true"></span>
+          <a href="https://github.com/Nour-yahyaoui/pompei-workforce" target="_blank" rel="noopener" class="mono">GITHUB REPO ↗</a>
         </div>
       </div>
 
@@ -87,20 +87,25 @@ const nodes = [
 .hl { color: var(--accent); }
 .lead { color: var(--muted); font-size: 1.08rem; max-width: 540px; }
 .actions { display: flex; gap: 14px; flex-wrap: wrap; margin: 28px 0 24px; }
-.founder-line {
+.repo-line {
   display: inline-flex; align-items: center; gap: 10px;
 }
-.avatar {
-  width: 28px; height: 28px;
-  border: 1.5px solid var(--accent);
-  display: grid; place-items: center;
-  font-family: var(--font-mono); font-weight: 700; color: var(--accent);
+.repo-line .dot {
+  width: 8px; height: 8px; border-radius: 0;
+  background: var(--accent);
 }
-.mono {
+.repo-line a.mono {
   font-family: var(--font-mono);
   font-size: 0.78rem;
   letter-spacing: 0.08em;
-  color: var(--muted);
+  color: var(--accent);
+  border: 1px solid var(--border-strong);
+  padding: 6px 12px;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+.repo-line a.mono:hover {
+  border-color: var(--accent);
+  background: rgba(34, 211, 238, 0.06);
 }
 
 /* schematic diagram */

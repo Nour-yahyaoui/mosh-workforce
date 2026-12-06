@@ -8,20 +8,21 @@ const stats = [
 </script>
 
 <template>
-  <section id="founder" class="section">
+  <section id="system" class="section">
     <div class="container">
       <div class="founder reveal">
         <div class="founder-card">
-          <span class="label">FIG. 08 — FOUNDER</span>
-          <div class="initials">N</div>
-          <h2>NOUR YAHYAOUI</h2>
-          <p class="role">FOUNDER · 19 · TUNISIA</p>
+          <span class="label">FIG. 08 — THE SYSTEM</span>
+          <div class="initials">P</div>
+          <h2>POMPEI</h2>
+          <p class="role">THE AI WORKFORCE OPERATING SYSTEM</p>
           <p class="bio">
-            Pompei is being built to solve a growing problem: businesses are drowning in
-            repetitive work scattered across disconnected platforms. The goal is an AI
-            workforce operating system that grows around how you actually work — one brain,
-            one organized workforce, one ecosystem.
+            An AI Workforce Operating System that grows around how your business actually
+            works. One brain that understands requests, a workforce of specialized agents,
+            and a reusable ecosystem of tools, skills, and memory — engineered to build
+            new capabilities on demand and contribute them back to your repository.
           </p>
+          <a href="https://github.com/Nour-yahyaoui/pompei-workforce" target="_blank" rel="noopener" class="btn btn-primary">VIEW ON GITHUB ↗</a>
         </div>
 
         <div class="stats">
@@ -69,7 +70,7 @@ const stats = [
   letter-spacing: 0.08em;
   margin: 6px 0 16px;
 }
-.bio { color: var(--muted); font-size: 1rem; max-width: 560px; }
+.bio { color: var(--muted); font-size: 1rem; max-width: 560px; margin-bottom: 24px; }
 .stats {
   display: grid;
   grid-template-columns: 1fr 1fr;

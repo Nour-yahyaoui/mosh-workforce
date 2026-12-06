@@ -16,12 +16,12 @@ const year = new Date().getFullYear()
         <a href="#idea">01 / Idea</a>
         <a href="#architecture">02 / Architecture</a>
         <a href="#workforce">03 / Workforce</a>
-        <a href="#founder">04 / Founder</a>
+        <a href="#system">04 / System</a>
         <a href="https://github.com/Nour-yahyaoui/pompei-workforce" target="_blank" rel="noopener">REPO ↗</a>
       </nav>
       <p class="copy mono">
-        © {{ year }} POMPEI · BUILT BY NOUR YAHYAOUI<br />
-        RUST-NATIVE AI WORKFORCE OS — ONE BRAIN, A GROWING WORKFORCE, ONE SYSTEM.
+        © {{ year }} POMPEI — THE AI WORKFORCE OPERATING SYSTEM<br />
+        RUST-NATIVE · ONE BRAIN · A GROWING WORKFORCE · ONE SYSTEM
       </p>
     </div>
   </footer>

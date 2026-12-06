@@ -10,7 +10,7 @@ Built with **Vue 3 + Vite** and deployed to `pompei-workforce.vercel.app`.
   the page. The animation source lives in [`../remotion`](../remotion).
 - **The idea, architecture, workflow, workforce, superpowers** — sections that explain
   what Pompei is and how it works.
-- **Founder** — Nour Yahyaoui, 19, Tunisia.
+- **System** — the Pompei system overview, stats, and GitHub link.
 
 ## Develop
 
