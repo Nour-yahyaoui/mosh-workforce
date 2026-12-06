@@ -1,0 +1,14 @@
+# Release / build artifacts
+dist/
+target/
+
+# Rust
+*.rs.bk
+
+# Node (web)
+node_modules/
+.vite/
+
+# OS / editor
+.DS_Store
+*.log
