@@ -2,7 +2,6 @@
 import { onMounted } from 'vue'
 import NavBar from './components/NavBar.vue'
 import Hero from './components/Hero.vue'
-import VideoSection from './components/VideoSection.vue'
 import IdeaSection from './components/IdeaSection.vue'
 import ArchitectureSection from './components/ArchitectureSection.vue'
 import HowItWorks from './components/HowItWorks.vue'
@@ -32,7 +31,6 @@ onMounted(() => {
   <NavBar />
   <main>
     <Hero />
-    <VideoSection />
     <IdeaSection />
     <ArchitectureSection />
     <HowItWorks />
