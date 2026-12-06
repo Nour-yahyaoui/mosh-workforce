@@ -724,7 +724,7 @@ pub fn index() -> String {
               <span class="tool-id mono" id="tool-id">—</span>
             </div>
             <p class="tool-desc" id="tool-desc">Select a tool to see its parameters.</p>
-            <textarea id="tool-args" placeholder='Arguments as JSON, e.g. {"text":"hello world"}'></textarea>
+            <textarea id="tool-args" placeholder='Arguments as JSON, e.g. {{"text":"hello world"}}'></textarea>
             <div class="tool-run-btns">
               <button class="send" id="tool-run-btn">{play_ic}Run tool</button>
               <button class="send ghost" id="tool-sample-btn">{copy_ic}Fill sample</button>
