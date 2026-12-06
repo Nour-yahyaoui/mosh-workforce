@@ -1,17 +1,21 @@
-//! Mosh — Customer Support Agent (WhatsApp Cloud API).
+//! Mosh — Agents.
 //!
-//! The first Mosh agent. It handles customer support over the WhatsApp Cloud
-//! API:
-//!   - receives inbound messages via a webhook,
-//!   - generates a reply with the Groq brain (a customer-support system prompt
-//!     plus per-contact conversation memory),
-//!   - sends the reply back through the WhatsApp Cloud API.
+//! Mosh ships with a growing workforce of specialized agents. Two are here:
 //!
-//! Webhook endpoints live in main.rs:
-//!   - `GET  /webhook/whatsapp`  — webhook verification handshake
-//!   - `POST /webhook/whatsapp`  — inbound message webhook (process + reply)
-//!   - `GET  /api/agents/status` — agent configuration + liveness
-//!   - `POST /api/agents/support/test` — dev helper: generate a reply
+//! - [`SupportAgent`] — the first agent. Customer support over the WhatsApp
+//!   Cloud API: receives inbound messages via a webhook, generates a reply with
+//!   the Groq brain (support system prompt + per-contact memory), and sends it
+//!   back through the WhatsApp Cloud API.
+//! - [`ResearchAgent`] — the second agent. A research worker: given a topic or
+//!   question it produces a structured research report with the Groq brain,
+//!   keeping a short history of recent queries for context.
+//!
+//! Webhook + agent routes live in main.rs:
+//!   - `GET  /webhook/whatsapp`         — WhatsApp webhook verification handshake
+//!   - `POST /webhook/whatsapp`         — inbound WhatsApp messages (support agent)
+//!   - `GET  /api/agents/status`        — agent configuration + liveness
+//!   - `POST /api/agents/support/test`  — dev helper: generate a support reply
+//!   - `POST /api/agents/research`      — run a research query, return a report
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
@@ -265,6 +269,143 @@ impl SupportAgent {
                 truncate(&text, 200)
             ))
         }
+    }
+}
+
+/// A recorded research query, kept for short-term context.
+#[derive(Clone)]
+pub struct ResearchQuery {
+    pub topic: String,
+    pub focus: String,
+    pub depth: String,
+    pub report: String,
+}
+
+/// The research agent. A self-contained workforce worker: it turns a topic or
+/// question into a structured report using the Mosh brain. It keeps a short
+/// history of recent queries so follow-up questions stay in context.
+pub struct ResearchAgent {
+    /// Recent research queries (most recent last, capped).
+    pub history: Mutex<Vec<ResearchQuery>>,
+}
+
+impl ResearchAgent {
+    pub fn new() -> Self {
+        Self {
+            history: Mutex::new(Vec::new()),
+        }
+    }
+
+    /// The research agent is brain-powered — available whenever Groq keys are
+    /// configured (no external channel credentials needed).
+    pub fn enabled(&self) -> bool {
+        true
+    }
+
+    const SYSTEM_PROMPT: &str = "You are Mosh, a research agent in an AI workforce. \
+        Given a topic or question, produce a clear, well-organized research report. \
+        Structure every report with these markdown sections, in order: \
+        ## Summary — a short, direct answer in 2-4 sentences; \
+        ## Key Findings — a numbered list of the most important points; \
+        ## Analysis — a concise interpretation connecting the findings; \
+        ## Recommended Next Steps — concrete, actionable suggestions. \
+        Be accurate, neutral and grounded. If you are uncertain, say so explicitly rather \
+        than guessing. Use markdown headings and lists; keep the prose tight and scannable.";
+
+    /// Run a research query and return a structured report.
+    pub async fn research(
+        &self,
+        state: &AppState,
+        topic: &str,
+        focus: &str,
+        depth: &str,
+    ) -> String {
+        let depth = depth.trim().to_lowercase();
+        let depth_instruction = match depth.as_str() {
+            "brief" => {
+                "Keep it concise: a short summary, 3-5 key findings, and brief next steps."
+            }
+            "deep" => {
+                "Be thorough and detailed: expand each section, add more findings and a fuller analysis."
+            }
+            _ => "Provide a balanced report: a solid summary, a clear set of findings, and practical next steps.",
+        };
+
+        // Snapshot recent research history for context.
+        let recent: Vec<ResearchQuery> = {
+            let hist = self.history.lock().unwrap();
+            hist.iter().skip(hist.len().saturating_sub(5)).cloned().collect()
+        };
+
+        let mut messages = vec![ChatMsg {
+            role: "system".into(),
+            content: Self::SYSTEM_PROMPT.to_string(),
+        }];
+
+        // Give the model context about what was researched recently.
+        if !recent.is_empty() {
+            let mut ctx = String::from("Recent research queries you have handled:\n");
+            for r in &recent {
+                ctx.push_str(&format!("- \"{}\" (focus: {})\n", r.topic, r.focus));
+            }
+            ctx.push_str("Keep the new report consistent with this context where relevant.");
+            messages.push(ChatMsg {
+                role: "system".into(),
+                content: ctx,
+            });
+        }
+
+        let user_prompt = if focus.trim().is_empty() {
+            format!(
+                "Topic: {}\n\nProduce a {} research report for this topic.",
+                topic, depth
+            )
+        } else {
+            format!(
+                "Topic: {}\nFocus: {}\n\nProduce a {} research report for this topic, paying special attention to the stated focus.",
+                topic, focus, depth
+            )
+        };
+        // Append the depth instruction as a final system note.
+        messages.push(ChatMsg {
+            role: "system".into(),
+            content: depth_instruction.to_string(),
+        });
+        messages.push(ChatMsg {
+            role: "user".into(),
+            content: user_prompt,
+        });
+
+        match brain::complete_text(state, &messages).await {
+            Ok(report) => {
+                let report = report.trim().to_string();
+                // Record the query for future context.
+                {
+                    let mut hist = self.history.lock().unwrap();
+                    hist.push(ResearchQuery {
+                        topic: topic.to_string(),
+                        focus: focus.to_string(),
+                        depth: depth.clone(),
+                        report: report.clone(),
+                    });
+                    if hist.len() > 50 {
+                        hist.drain(0..hist.len() - 50);
+                    }
+                }
+                state.db.save("research", &report).await;
+                report
+            }
+            Err(e) => {
+                log::error!("[research-agent] brain failed: {}", e);
+                "I couldn't complete that research request right now. Please try again in a moment."
+                    .to_string()
+            }
+        }
+    }
+
+    /// Number of research queries handled (for status).
+    pub fn queries(&self) -> usize {
+        self.history.lock().unwrap().len()
     }
 }
 

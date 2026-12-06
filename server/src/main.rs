@@ -12,6 +12,7 @@
 //! - `POST /webhook/whatsapp`        — inbound WhatsApp messages (support agent)
 //! - `GET  /api/agents/status`       — agent configuration + liveness
 //! - `POST /api/agents/support/test` — generate a support reply (dev helper)
+//! - `POST /api/agents/research`     — run a research query, return a report
 
 mod agent;
 mod brain;
@@ -36,6 +37,7 @@ pub struct AppState {
     pub history: tokio::sync::Mutex<Vec<brain::ChatMsg>>,
     pub files_dir: PathBuf,
     pub agent: agent::SupportAgent,
+    pub research: agent::ResearchAgent,
 }
 
 #[derive(Deserialize)]
@@ -178,6 +180,15 @@ fn agents_status(state: &AppState) -> Value {
             "webhook_url": wa.map(|w| w.webhook_url.clone()),
             "webhook_path": "/webhook/whatsapp",
             "conversations": state.agent.conversations.lock().unwrap().len(),
+        },
+        "research": {
+            "name": "Research",
+            "channel": "brain",
+            "enabled": state.research.enabled(),
+            "brain_powered": true,
+            "model": state.model,
+            "queries": state.research.queries(),
+            "endpoint": "/api/agents/research",
         }
     })
 }
@@ -185,6 +196,43 @@ fn agents_status(state: &AppState) -> Value {
 #[get("/api/agents/status")]
 async fn agents_status_handler(state: web::Data<AppState>) -> HttpResponse {
     HttpResponse::Ok().json(agents_status(&state))
+}
+
+#[derive(Deserialize)]
+struct ResearchRequest {
+    topic: String,
+    #[serde(default)]
+    focus: Option<String>,
+    #[serde(default)]
+    depth: Option<String>,
+}
+
+/// `POST /api/agents/research` — run a research query through the research
+/// agent and return a structured report. `focus` and `depth` are optional;
+/// `depth` accepts `brief`, `standard` (default), or `deep`.
+#[post("/api/agents/research")]
+async fn research_query(
+    body: web::Json<ResearchRequest>,
+    state: web::Data<AppState>,
+) -> HttpResponse {
+    let topic = body.topic.trim().to_string();
+    if topic.is_empty() {
+        return HttpResponse::BadRequest().json(json!({ "error": "empty topic" }));
+    }
+    let focus = body.focus.clone().unwrap_or_default();
+    let depth = body
+        .depth
+        .clone()
+        .unwrap_or_else(|| "standard".to_string());
+
+    let report = state.research.research(&state, &topic, &focus, &depth).await;
+
+    HttpResponse::Ok().json(json!({
+        "topic": topic,
+        "focus": focus,
+        "depth": depth,
+        "report": report,
+    }))
 }
 
 #[post("/api/chat")]
@@ -368,6 +416,7 @@ async fn main() -> std::io::Result<()> {
 
     let key_count = keys.len();
     let agent = agent::SupportAgent::new(agent::WhatsAppConfig::from_env());
+    let research = agent::ResearchAgent::new();
     let state = web::Data::new(AppState {
         pool: brain::KeyPool::new(keys),
         model,
@@ -376,6 +425,7 @@ async fn main() -> std::io::Result<()> {
         history: tokio::sync::Mutex::new(Vec::new()),
         files_dir,
         agent,
+        research,
     });
 
     log::info!(
@@ -397,6 +447,9 @@ async fn main() -> std::io::Result<()> {
             "Support agent (WhatsApp) not configured — set WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_ACCESS_TOKEN, WHATSAPP_VERIFY_TOKEN to enable."
         );
     }
+    log::info!(
+        "Research agent enabled — brain-powered research reports at /api/agents/research"
+    );
 
     HttpServer::new(move || {
         App::new()
@@ -413,6 +466,7 @@ async fn main() -> std::io::Result<()> {
             .service(whatsapp_webhook)
             .service(agents_status_handler)
             .service(support_test)
+            .service(research_query)
     })
     .bind(format!("{}:{}", bind, port))?
     .run()
