@@ -1,0 +1,317 @@
+//! The web UI, embedded directly in the Rust source as a raw string.
+//! Glassmorphism, bold, sleek; chat + file panels with word-by-word streaming
+//! animation and syntax highlighting. No separate frontend — pure Actix.
+
+pub const INDEX: &str = r##"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>POMPEI — Leader Brain</title>
+<style>
+  :root{
+    --bg:#070b16; --bg2:#0c1224;
+    --cyan:#22d3ee; --blue:#3b82f6; --violet:#8b5cf6; --green:#34d399; --amber:#fbbf24;
+    --text:#eaf2ff; --muted:#8fa3c2; --faint:#5b6b88;
+    --glass:rgba(255,255,255,.055); --glass-bd:rgba(255,255,255,.12);
+    --glass-strong:rgba(255,255,255,.09);
+    --shadow:0 18px 50px rgba(0,0,0,.45);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; font-family:"SF Pro Display",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    color:var(--text); background:var(--bg); overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+  /* animated background blobs */
+  .bg{position:fixed;inset:0;z-index:0;overflow:hidden;background:
+     radial-gradient(1200px 800px at 80% -10%, rgba(59,130,246,.18), transparent 60%),
+     radial-gradient(1000px 700px at -10% 110%, rgba(139,92,246,.16), transparent 60%),
+     linear-gradient(180deg,var(--bg),var(--bg2));}
+  .blob{position:absolute;border-radius:50%;filter:blur(70px);opacity:.5;animation:float 16s ease-in-out infinite}
+  .b1{width:480px;height:480px;background:radial-gradient(circle,#22d3ee,transparent 70%);top:-120px;left:-80px}
+  .b2{width:520px;height:520px;background:radial-gradient(circle,#8b5cf6,transparent 70%);bottom:-160px;right:-100px;animation-delay:-5s}
+  .b3{width:380px;height:380px;background:radial-gradient(circle,#3b82f6,transparent 70%);top:40%;left:55%;animation-delay:-9s}
+  @keyframes float{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(40px,-30px) scale(1.12)}}
+
+  .app{position:relative;z-index:1;height:100vh;display:grid;grid-template-columns:300px 1fr;gap:18px;padding:18px}
+  .glass{background:var(--glass);border:1px solid var(--glass-bd);border-radius:22px;box-shadow:var(--shadow);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px)}
+
+  /* sidebar */
+  .sidebar{padding:26px 22px;display:flex;flex-direction:column;gap:18px;overflow:auto}
+  .brand{display:flex;align-items:center;gap:12px}
+  .logo{width:44px;height:44px;border-radius:13px;display:grid;place-items:center;font-weight:800;font-size:20px;color:#04121b;
+    background:linear-gradient(135deg,var(--cyan),var(--blue));box-shadow:0 8px 24px rgba(34,211,238,.4)}
+  .brand h1{font-size:22px;letter-spacing:3px;margin:0;font-weight:800}
+  .brand small{display:block;color:var(--muted);letter-spacing:2px;font-size:10px;font-weight:600;margin-top:2px}
+  .tagline{font-size:13px;color:var(--muted);line-height:1.5;border-left:2px solid var(--cyan);padding-left:12px}
+  .status{display:flex;flex-direction:column;gap:10px}
+  .status .row{display:flex;justify-content:space-between;align-items:center;font-size:12px;padding:9px 12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07)}
+  .status .row span:first-child{color:var(--muted)}
+  .status .row b{font-weight:700;color:var(--text)}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 10px var(--green);margin-right:6px}
+  .foot{margin-top:auto;font-size:11px;color:var(--faint);text-align:center;line-height:1.6}
+
+  /* main */
+  .main{display:flex;flex-direction:column;overflow:hidden}
+  .topbar{display:flex;align-items:center;gap:10px;padding:16px 20px;border-bottom:1px solid rgba(255,255,255,.07)}
+  .tab{padding:9px 18px;border-radius:12px;font-weight:700;font-size:14px;color:var(--muted);cursor:pointer;border:1px solid transparent;transition:.2s;background:none}
+  .tab:hover{color:var(--text);background:rgba(255,255,255,.05)}
+  .tab.active{color:#04121b;background:linear-gradient(135deg,var(--cyan),var(--blue));box-shadow:0 6px 18px rgba(34,211,238,.35)}
+  .topbar .spacer{flex:1}
+  .pill{font-size:11px;color:var(--muted);padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08)}
+
+  .view{flex:1;display:none;flex-direction:column;overflow:hidden}
+  .view.active{display:flex}
+
+  /* chat */
+  .messages{flex:1;overflow-y:auto;padding:22px;display:flex;flex-direction:column;gap:14px}
+  .msg{max-width:78%;display:flex;flex-direction:column;animation:rise .4s cubic-bezier(.2,.8,.2,1) both}
+  .msg.user{align-self:flex-end;align-items:flex-end}
+  .msg.assistant{align-self:flex-start;align-items:flex-start}
+  @keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+  .bubble{padding:13px 16px;border-radius:18px;font-size:15px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
+  .msg.user .bubble{background:linear-gradient(135deg,var(--cyan),var(--blue));color:#04121b;font-weight:600;border-bottom-right-radius:5px}
+  .msg.assistant .bubble{background:var(--glass-strong);border:1px solid var(--glass-bd);border-bottom-left-radius:5px}
+  .who{font-size:11px;color:var(--faint);margin:0 6px 4px;letter-spacing:1px;font-weight:600}
+
+  .word{display:inline-block;animation:wordIn .26s cubic-bezier(.2,.8,.2,1) both}
+  .word.active{color:var(--cyan);text-shadow:0 0 14px rgba(34,211,238,.55)}
+  @keyframes wordIn{from{opacity:0;transform:translateY(5px) scale(.96)}to{opacity:1;transform:none}}
+  .typing span{display:inline-block;width:7px;height:7px;margin:0 2px;border-radius:50%;background:var(--cyan);animation:blink 1s infinite}
+  .typing span:nth-child(2){animation-delay:.2s}
+  .typing span:nth-child(3){animation-delay:.4s}
+  @keyframes blink{0%,100%{opacity:.25;transform:translateY(0)}50%{opacity:1;transform:translateY(-3px)}}
+
+  .composer{display:flex;gap:10px;padding:14px 18px;border-top:1px solid rgba(255,255,255,.07);align-items:flex-end}
+  .composer textarea{flex:1;resize:none;height:48px;max-height:120px;padding:13px 15px;border-radius:14px;border:1px solid var(--glass-bd);
+    background:rgba(255,255,255,.05);color:var(--text);font-size:15px;font-family:inherit;outline:none;backdrop-filter:blur(10px)}
+  .composer textarea:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(34,211,238,.15)}
+  .send{height:48px;padding:0 22px;border:none;border-radius:14px;font-weight:800;font-size:15px;color:#04121b;cursor:pointer;
+    background:linear-gradient(135deg,var(--cyan),var(--blue));box-shadow:0 8px 22px rgba(34,211,238,.35);transition:.2s}
+  .send:hover{transform:translateY(-2px);box-shadow:0 12px 28px rgba(34,211,238,.5)}
+  .send:active{transform:translateY(0)}
+
+  /* files */
+  .files-wrap{flex:1;display:flex;gap:16px;padding:18px;overflow:hidden}
+  .file-col{flex:1;display:flex;flex-direction:column;overflow:hidden}
+  .file-col h3{margin:0 0 12px;font-size:13px;letter-spacing:1.5px;color:var(--muted);text-transform:uppercase}
+  .file-input{display:flex;gap:8px;margin-bottom:12px}
+  .file-input input{flex:1;padding:11px 14px;border-radius:12px;border:1px solid var(--glass-bd);background:rgba(255,255,255,.05);color:var(--text);font-size:14px;font-family:monospace;outline:none}
+  .file-input input:focus{border-color:var(--cyan)}
+  .file-input button{padding:0 16px;border:none;border-radius:12px;font-weight:700;color:#04121b;cursor:pointer;background:linear-gradient(135deg,var(--cyan),var(--blue))}
+  .file-list{display:flex;flex-direction:column;gap:8px;overflow-y:auto}
+  .file-item{text-align:left;padding:11px 14px;border-radius:12px;border:1px solid var(--glass-bd);background:rgba(255,255,255,.04);color:var(--text);
+    font-family:monospace;font-size:13px;cursor:pointer;transition:.2s}
+  .file-item:hover{background:rgba(34,211,238,.12);border-color:var(--cyan)}
+  .file-view{flex:1;overflow:auto;padding:18px;border-radius:16px;background:rgba(2,6,16,.6);border:1px solid rgba(255,255,255,.08);
+    font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace;font-size:14px;line-height:1.7;white-space:pre-wrap;word-break:break-word}
+  .file-view.empty{display:grid;place-items:center;color:var(--faint);font-family:inherit}
+  .fname{font-size:12px;color:var(--cyan);margin-bottom:10px;font-family:monospace;font-weight:700}
+
+  .tok-kw{color:#c084fc} .tok-str{color:#86efac} .tok-com{color:#64748b;font-style:italic}
+  .tok-num{color:#fbbf24} .tok-punct{color:#7dd3fc}
+
+  ::-webkit-scrollbar{width:9px;height:9px}
+  ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:9px}
+  ::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.2)}
+
+  @media(max-width:760px){.app{grid-template-columns:1fr}.sidebar{display:none}}
+</style>
+</head>
+<body>
+<div class="bg"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
+
+<div class="app">
+  <aside class="sidebar glass">
+    <div class="brand">
+      <div class="logo">P</div>
+      <div><h1>POMPEI</h1><small>LEADER BRAIN</small></div>
+    </div>
+    <div class="tagline">One brain. A growing workforce. One system. Chat with the brain, or ask for a file.</div>
+    <div class="status">
+      <div class="row"><span><span class="dot"></span>Groq keys</span><b id="st-keys">—</b></div>
+      <div class="row"><span>Model</span><b id="st-model">—</b></div>
+      <div class="row"><span>Database</span><b id="st-db">—</b></div>
+    </div>
+    <div class="foot">Actix-web · streaming SSE<br/>keys rotate apikey-1…5</div>
+  </aside>
+
+  <main class="main glass">
+    <div class="topbar">
+      <div class="tab active" data-view="chat">Chat</div>
+      <div class="tab" data-view="files">Files</div>
+      <div class="spacer"></div>
+      <div class="pill">streaming · word-by-word</div>
+    </div>
+
+    <section class="view active" id="view-chat">
+      <div class="messages" id="messages"></div>
+      <div class="composer">
+        <textarea id="chat-input" placeholder="Ask the Pompei brain anything…"></textarea>
+        <button class="send" id="send-btn">Send</button>
+      </div>
+    </section>
+
+    <section class="view" id="view-files">
+      <div class="files-wrap">
+        <div class="file-col">
+          <h3>Request a file</h3>
+          <div class="file-input">
+            <input id="file-name" placeholder="example.rs" />
+            <button id="open-file-btn">Open</button>
+          </div>
+          <h3 style="margin-top:14px">Available</h3>
+          <div class="file-list" id="file-list"></div>
+        </div>
+        <div class="file-col">
+          <h3>Display</h3>
+          <div class="file-view empty" id="file-view">Open a file to see it streamed, highlighted and animated word by word.</div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+const KEYWORDS=new Set(['fn','let','mut','const','use','async','await','pub','struct','impl','enum','match','if','else','for','while','return','true','false','null','move','ref','self','crate','mod','where','as','in','break','continue','static','trait','dyn']);
+const $=id=>document.getElementById(id);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const scrollBottom=()=>{const m=$('messages');m.scrollTop=m.scrollHeight;};
+
+function tokClass(w){
+  const t=w.trim();
+  if(t==='') return '';
+  if(/^["'`]/.test(t)||/["'`]$/.test(t)) return 'tok-str';
+  if(/^\/\//.test(t)||/^#/.test(t)||/^\/\*/.test(t)) return 'tok-com';
+  if(/^\d/.test(t)) return 'tok-num';
+  if(KEYWORDS.has(t)) return 'tok-kw';
+  if(/^[{}()\[\];,.:=+\-*/<>!?]+$/.test(t)) return 'tok-punct';
+  return '';
+}
+
+function appendWord(el,text,active){
+  const s=document.createElement('span');
+  s.className='word'+(active?' active':'');
+  s.textContent=text;
+  el.appendChild(s);
+  if(active){el.querySelectorAll('.word.active').forEach(w=>w.classList.remove('active'));s.classList.add('active');}
+  scrollBottom();
+}
+
+function addMsg(who,text,streaming){
+  const wrap=document.createElement('div');
+  wrap.className='msg '+who;
+  const whoEl=document.createElement('div');whoEl.className='who';whoEl.textContent=who==='user'?'YOU':'POMPEI';
+  const bub=document.createElement('div');bub.className='bubble';
+  if(streaming){bub.classList.add('typing');bub.innerHTML='<span></span><span></span><span></span>';}
+  else{bub.textContent=text;}
+  wrap.appendChild(whoEl);wrap.appendChild(bub);
+  $('messages').appendChild(wrap);scrollBottom();
+  return bub;
+}
+
+async function sendChat(){
+  const input=$('chat-input');const msg=input.value.trim();
+  if(!msg) return;
+  input.value='';input.disabled=true;$('send-btn').disabled=true;
+  addMsg('user',msg,false);
+  const bub=addMsg('assistant','',true);
+  const el=bub;let started=false;
+  try{
+    const resp=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:msg})});
+    if(!resp.ok||!resp.body) throw new Error('HTTP '+resp.status);
+    const reader=resp.body.getReader();const dec=new TextDecoder();let buf='';
+    while(true){
+      const {done,value}=await reader.read();
+      if(done) break;
+      buf+=dec.decode(value,{stream:true});
+      let idx;
+      while((idx=buf.indexOf('\n\n'))>=0){
+        const raw=buf.slice(0,idx);buf=buf.slice(idx+2);
+        const line=raw.split('\n').find(l=>l.startsWith('data: '));
+        if(!line) continue;
+        const data=JSON.parse(line.slice(6));
+        if(data.type==='word'){
+          if(!started){started=true;el.classList.remove('typing');el.textContent='';}
+          appendWord(el,data.word,true);
+        }else if(data.type==='error'){
+          el.classList.remove('typing');el.textContent='';appendWord(el,'⚠ '+data.error,false);
+        }else if(data.type==='done'){
+          el.classList.remove('typing');
+        }
+      }
+    }
+  }catch(e){
+    el.classList.remove('typing');
+    if(!el.textContent) appendWord(el,'⚠ '+e.message,false);
+  }
+  input.disabled=false;$('send-btn').disabled=false;input.focus();
+  scrollBottom();
+}
+
+async function loadStatus(){
+  try{
+    const r=await fetch('/api/status');const j=await r.json();
+    $('st-keys').textContent=j.keys;
+    $('st-model').textContent=j.model;
+    $('st-db').textContent=j.db?'NeonDB':'in-memory';
+  }catch(e){}
+}
+
+async function loadFiles(){
+  try{
+    const r=await fetch('/api/files');const j=await r.json();
+    const list=$('file-list');list.innerHTML='';
+    (j.files||[]).forEach(f=>{
+      const b=document.createElement('button');b.className='file-item';b.textContent=f;
+      b.onclick=()=>{$('file-name').value=f;openFile(f);};
+      list.appendChild(b);
+    });
+  }catch(e){}
+}
+
+async function openFile(name){
+  const view=$('file-view');view.classList.remove('empty');
+  try{
+    const r=await fetch('/api/file?name='+encodeURIComponent(name));
+    const ct=r.headers.get('content-type')||'';
+    if(ct.includes('application/json')){
+      const j=await r.json();
+      if(j.error){view.innerHTML='<div class="fname"></div><span style="color:#f87171">⚠ '+j.error+'</span>';return;}
+      view.innerHTML='<div class="fname">'+j.name+'</div>';
+      const words=j.content.split(/(\s+)/);
+      for(const w of words){
+        if(w==='') continue;
+        const s=document.createElement('span');
+        s.className='word '+tokClass(w);
+        s.textContent=w;
+        view.appendChild(s);
+        await sleep(14);
+      }
+    }else{
+      const blob=await r.blob();const a=document.createElement('a');
+      a.href=URL.createObjectURL(blob);a.download=name;a.click();
+    }
+  }catch(e){
+    view.innerHTML='<span style="color:#f87171">⚠ '+e.message+'</span>';
+  }
+}
+
+document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{
+  document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+  document.querySelectorAll('.view').forEach(x=>x.classList.remove('active'));
+  t.classList.add('active');
+  $('view-'+t.dataset.view).classList.add('active');
+}));
+$('send-btn').addEventListener('click',sendChat);
+$('chat-input').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendChat();}});
+$('open-file-btn').addEventListener('click',()=>{const n=$('file-name').value.trim();if(n)openFile(n);});
+$('file-name').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const n=$('file-name').value.trim();if(n)openFile(n);}});
+
+loadStatus();loadFiles();
+addMsg('assistant','Pompei leader brain is online. Ask me anything, or open the Files tab to stream a file word by word.',false);
+</script>
+</body>
+</html>"##;
