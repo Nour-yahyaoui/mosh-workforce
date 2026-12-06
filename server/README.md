@@ -225,6 +225,37 @@ only persistence is off.
 
 Push a new `vX.Y.Z` tag to trigger it: `git tag vX.Y.Z && git push origin vX.Y.Z`.
 
+## Container package (GitHub Container Registry)
+
+A multi-stage `Dockerfile` at the repo root builds a slim, self-contained
+container image of the Mosh brain server. `.github/workflows/container.yml`
+builds and pushes it to the GitHub Container Registry (`ghcr.io`) so it shows up
+as a **container package** on the GitHub Packages page:
+
+1. **Build** — `rust:1.83-slim` compiles the server (`cargo build --release`).
+   The server's UI is embedded in `ui.rs`, so no frontend build is needed.
+2. **Runtime** — `debian:bookworm-slim` with just the `mosh-brain` binary and
+   CA certificates (for the Groq + WhatsApp HTTPS calls), running as a
+   non-root user on `0.0.0.0:8080`.
+
+It triggers automatically on every `v*` tag (pushing both a versioned tag and
+`latest`) and can be run manually from the Actions tab (**Run workflow** →
+optional `tag` input).
+
+Pull and run it:
+
+```bash
+docker pull ghcr.io/Nour-yahyaoui/mosh-workforce:latest
+docker run -p 8080:8080 \
+  -e GROQ_API_KEY_1=... -e GROQ_API_KEY_2=... \
+  -e GROQ_API_KEY_3=... -e GROQ_API_KEY_4=... -e GROQ_API_KEY_5=... \
+  ghcr.io/Nour-yahyaoui/mosh-workforce:latest
+# open http://localhost:8080
+```
+
+All runtime config (`GROQ_API_KEY_*`, `GROQ_MODEL`, `DATABASE_URL`,
+`WHATSAPP_*`, etc.) is supplied via environment variables — see [Configure](#configure).
+
 ## Project layout
 
 ```
