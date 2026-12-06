@@ -3,7 +3,7 @@
   <img src="logo.png" alt="Mosh logo" width="220" />
 </p>
 
-# Mosh
+# Mosh - workforce
 
 ### The AI Workforce Operating System
 
