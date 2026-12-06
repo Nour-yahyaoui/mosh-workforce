@@ -1,0 +1,18 @@
+# Keep the Docker build context small — only server/ is needed to build the image.
+.git
+**/.git
+.github
+
+# Build artifacts and dependency trees
+**/target
+**/node_modules
+web/dist
+remotion/dist
+dist
+
+# Local env / secrets
+.env
+**/.env
+
+# Docs and scratch
+*.md
