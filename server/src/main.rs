@@ -356,7 +356,12 @@ async fn chat(body: web::Json<ChatRequest>, state: web::Data<AppState>) -> HttpR
     }
 
     // Build context from recent history, record the user turn.
+    // Always inject the Mosh system prompt first so the model stays in character.
     let mut messages = Vec::new();
+    messages.push(brain::ChatMsg {
+        role: "system".into(),
+        content: brain::MOSH_SYSTEM_PROMPT.to_string(),
+    });
     {
         let mut hist = state.history.lock().await;
         messages.extend(hist.iter().skip(hist.len().saturating_sub(20)).cloned());
