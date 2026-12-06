@@ -19,7 +19,7 @@ const agents = [
       <div class="section-head reveal">
         <span class="label">FIG. 06 — WORKFORCE</span>
         <h2>A TEAM OF SPECIALIZED<br />AGENTS, ORGANIZED</h2>
-        <p>Pompei ships with a core set of agents and can engineer new ones when you need a role that doesn't yet exist.</p>
+        <p>Mosh ships with a core set of agents and can engineer new ones when you need a role that doesn't yet exist.</p>
       </div>
 
       <div class="agent-grid">

@@ -105,7 +105,7 @@ export const Intro: React.FC = () => {
           THE AI WORKFORCE OPERATING SYSTEM
         </div>
         <div style={{ fontSize: 78, fontWeight: 800, marginTop: 14, letterSpacing: -2 }}>
-          <GradientText>POMPEI</GradientText>
+          <GradientText>MOSH</GradientText>
         </div>
         <div style={{ fontSize: 22, color: C.muted, marginTop: 8 }}>
           One brain · A growing workforce · An extensible ecosystem
@@ -287,7 +287,7 @@ export const Factories: React.FC = () => {
           03 — EXTENSIBLE
         </div>
         <div style={{ fontSize: 44, fontWeight: 700, marginTop: 14, maxWidth: 900 }}>
-          When a capability is missing, <GradientText>Pompei builds it</GradientText>
+          When a capability is missing, <GradientText>Mosh builds it</GradientText>
         </div>
       </div>
 
@@ -377,7 +377,7 @@ export const Outro: React.FC = () => {
           <GradientText>Around your business</GradientText>
         </div>
         <div style={{ fontSize: 26, color: C.muted, marginTop: 20 }}>
-          Pompei — the AI Workforce Operating System
+          Mosh — the AI Workforce Operating System
         </div>
         <div style={{ fontSize: 20, color: C.faint, marginTop: 10, fontFamily: 'monospace' }}>
           OPEN SOURCE · CONTRIBUTE ON GITHUB

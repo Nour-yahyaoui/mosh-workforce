@@ -1,4 +1,4 @@
-//! Pompei — Leader Brain. A raw Actix-web server.
+//! Mosh — Leader Brain. A raw Actix-web server.
 //!
 //! - `POST /api/chat`  : streaming chat. Rotates through five Groq API keys,
 //!   streams the reply back word-by-word over SSE. History is kept in memory
@@ -55,7 +55,7 @@ async fn health() -> HttpResponse {
 #[get("/api/status")]
 async fn status(state: web::Data<AppState>) -> HttpResponse {
     HttpResponse::Ok().json(json!({
-        "name": "pompei-brain",
+        "name": "mosh-brain",
         "model": state.model,
         "groq_url": state.groq_url,
         "keys": state.pool.len(),
@@ -208,7 +208,7 @@ fn content_type(n: &str) -> &'static str {
 }
 
 const SAMPLE_WELCOME: &str =
-    "# Pompei Leader Brain\n\nWelcome to Pompei. Ask the brain anything, or open a file to see it stream word by word.\n";
+    "# Mosh Leader Brain\n\nWelcome to Mosh. Ask the brain anything, or open a file to see it stream word by word.\n";
 
 async fn ensure_sample_file(dir: &PathBuf) {
     let sample = dir.join("welcome.md");
@@ -253,7 +253,7 @@ async fn main() -> std::io::Result<()> {
     });
 
     log::info!(
-        "Pompei Leader Brain — model {}, {} groq key(s), db={}",
+        "Mosh Leader Brain — model {}, {} groq key(s), db={}",
         state.model,
         key_count,
         if state.db.enabled() { "NeonDB" } else { "in-memory" }

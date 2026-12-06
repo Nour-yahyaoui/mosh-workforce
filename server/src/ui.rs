@@ -7,7 +7,7 @@ pub const INDEX: &str = r##"<!doctype html>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>POMPEI — Leader Brain</title>
+<title>MOSH — Leader Brain</title>
 <style>
   :root{
     --bg:#070b16; --bg2:#0c1224;
@@ -127,7 +127,7 @@ pub const INDEX: &str = r##"<!doctype html>
   <aside class="sidebar glass">
     <div class="brand">
       <div class="logo">P</div>
-      <div><h1>POMPEI</h1><small>LEADER BRAIN</small></div>
+      <div><h1>MOSH</h1><small>LEADER BRAIN</small></div>
     </div>
     <div class="tagline">One brain. A growing workforce. One system. Chat with the brain, or ask for a file.</div>
     <div class="status">
@@ -149,7 +149,7 @@ pub const INDEX: &str = r##"<!doctype html>
     <section class="view active" id="view-chat">
       <div class="messages" id="messages"></div>
       <div class="composer">
-        <textarea id="chat-input" placeholder="Ask the Pompei brain anything…"></textarea>
+        <textarea id="chat-input" placeholder="Ask the Mosh brain anything…"></textarea>
         <button class="send" id="send-btn">Send</button>
       </div>
     </section>
@@ -203,7 +203,7 @@ function appendWord(el,text,active){
 function addMsg(who,text,streaming){
   const wrap=document.createElement('div');
   wrap.className='msg '+who;
-  const whoEl=document.createElement('div');whoEl.className='who';whoEl.textContent=who==='user'?'YOU':'POMPEI';
+  const whoEl=document.createElement('div');whoEl.className='who';whoEl.textContent=who==='user'?'YOU':'MOSH';
   const bub=document.createElement('div');bub.className='bubble';
   if(streaming){bub.classList.add('typing');bub.innerHTML='<span></span><span></span><span></span>';}
   else{bub.textContent=text;}
@@ -311,7 +311,7 @@ $('open-file-btn').addEventListener('click',()=>{const n=$('file-name').value.tr
 $('file-name').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const n=$('file-name').value.trim();if(n)openFile(n);}});
 
 loadStatus();loadFiles();
-addMsg('assistant','Pompei leader brain is online. Ask me anything, or open the Files tab to stream a file word by word.',false);
+addMsg('assistant','Mosh leader brain is online. Ask me anything, or open the Files tab to stream a file word by word.',false);
 </script>
 </body>
 </html>"##;

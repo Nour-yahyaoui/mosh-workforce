@@ -1,4 +1,4 @@
-//! Pompei brain — Groq streaming client.
+//! Mosh brain — Groq streaming client.
 //!
 //! Rotates through five Groq API keys (`apikey-1` … `apikey-5`), opens a
 //! streaming chat completion, and parses the Groq SSE byte stream into word

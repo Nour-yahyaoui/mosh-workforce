@@ -1,6 +1,6 @@
-# Pompei — Leader Brain
+# Mosh — Leader Brain
 
-Welcome to **Pompei**, the AI Workforce Operating System.
+Welcome to **Mosh**, the AI Workforce Operating System.
 
 This file is served by the Actix brain server and streamed back to the UI
 **word by word**, animated smoothly, with syntax highlighting.

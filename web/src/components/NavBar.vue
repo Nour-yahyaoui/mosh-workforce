@@ -19,12 +19,12 @@ onUnmounted(() => window.removeEventListener('scroll', onScroll))
   <header class="nav" :class="{ scrolled }">
     <div class="container nav-inner">
       <a href="#top" class="brand">
-        <img src="/logo-mark.png" alt="Pompei logo" class="mark" aria-hidden="true" />
-        <span class="brand-text">POMPEI<span class="sub">.os</span></span>
+        <img src="/logo-mark.png" alt="Mosh logo" class="mark" aria-hidden="true" />
+        <span class="brand-text">MOSH<span class="sub">.os</span></span>
       </a>
       <nav class="links" :class="{ open }">
         <a v-for="l in links" :key="l.href" :href="l.href" @click="open = false">{{ l.label }}</a>
-        <a href="https://github.com/Nour-yahyaoui/pompei-workforce" target="_blank" rel="noopener" class="gh">REPO ↗</a>
+        <a href="https://github.com/Nour-yahyaoui/mosh-workforce" target="_blank" rel="noopener" class="gh">REPO ↗</a>
       </nav>
       <button class="btn btn-primary cta" @click="open = !open">MENU</button>
     </div>

@@ -1,6 +1,6 @@
 <script setup>
-// The Remotion-rendered animation is served from /pompei.mp4 (web/public/).
-const videoSrc = '/pompei.mp4'
+// The Remotion-rendered animation is served from /mosh.mp4 (web/public/).
+const videoSrc = '/mosh.mp4'
 </script>
 
 <template>
@@ -32,7 +32,7 @@ const videoSrc = '/pompei.mp4'
         >
           Your browser does not support the video tag.
         </video>
-        <div class="video-tag">SEQ.01 / POMPEI OVERVIEW · REMOTION</div>
+        <div class="video-tag">SEQ.01 / MOSH OVERVIEW · REMOTION</div>
       </div>
     </div>
   </section>

@@ -8,11 +8,11 @@ import { Intro, CentralBrain, Workforce, Factories, Outro } from './Scenes'
 //   Workforce   6-9s   (90 frames)
 //   Factories   9-12s  (90 frames)
 //   Outro       12-15s (90 frames)
-export const PompeiExplainer: React.FC = () => {
+export const MoshExplainer: React.FC = () => {
   return (
     <Composition
-      id="pompei-explainer"
-      component={PompeiExplainerInner}
+      id="mosh-explainer"
+      component={MoshExplainerInner}
       durationInFrames={450}
       fps={30}
       width={1920}
@@ -21,7 +21,7 @@ export const PompeiExplainer: React.FC = () => {
   )
 }
 
-const PompeiExplainerInner: React.FC = () => {
+const MoshExplainerInner: React.FC = () => {
   return (
     <>
       <Sequence durationInFrames={90}>{Intro}</Sequence>
@@ -41,4 +41,4 @@ const PompeiExplainerInner: React.FC = () => {
   )
 }
 
-export default PompeiExplainer
+export default MoshExplainer

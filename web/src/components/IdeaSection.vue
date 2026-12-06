@@ -25,9 +25,9 @@
 
         <div class="card reveal">
           <div class="card-no">B</div>
-          <h3>THE POMPEI ANSWER</h3>
+          <h3>THE MOSH ANSWER</h3>
           <p>
-            Pompei brings these together into one ecosystem: a central brain that
+            Mosh brings these together into one ecosystem: a central brain that
             understands requests, a dynamic workforce of specialized agents, a
             reusable tool ecosystem, and the ability to engineer new agents and
             tools when a capability is missing.

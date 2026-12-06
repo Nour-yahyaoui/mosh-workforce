@@ -1,9 +1,9 @@
 
 <p align="center">
-  <img src="logo.png" alt="Pompei logo" width="220" />
+  <img src="logo.png" alt="Mosh logo" width="220" />
 </p>
 
-# Pompei
+# Mosh
 
 ### The AI Workforce Operating System
 
@@ -13,17 +13,17 @@
 
 ## 1. Introduction
 
-Pompei is a Rust-native AI workforce operating system designed to help individuals and businesses build, manage, and operate their own teams of AI agents.
+Mosh is a Rust-native AI workforce operating system designed to help individuals and businesses build, manage, and operate their own teams of AI agents.
 
-Rather than being a single chatbot or a collection of disconnected AI assistants, Pompei is designed as a complete ecosystem.
+Rather than being a single chatbot or a collection of disconnected AI assistants, Mosh is designed as a complete ecosystem.
 
-At its center is **Pompei Core**, the central intelligence responsible for understanding requests, planning work, coordinating agents, managing tools, and overseeing execution.
+At its center is **Mosh Core**, the central intelligence responsible for understanding requests, planning work, coordinating agents, managing tools, and overseeing execution.
 
 Around it is a dynamic workforce of specialized AI agents. Each agent has a particular responsibility, its own capabilities, and access to authorized tools.
 
-But Pompei goes further than simply coordinating existing agents.
+But Mosh goes further than simply coordinating existing agents.
 
-When a required capability does not exist, Pompei can use its Agent Factory and Tool Factory to engineer new agents and tools, test them, and integrate them into its ecosystem.
+When a required capability does not exist, Mosh can use its Agent Factory and Tool Factory to engineer new agents and tools, test them, and integrate them into its ecosystem.
 
 The long-term vision is simple:
 
@@ -31,7 +31,7 @@ The long-term vision is simple:
 
 ---
 
-## 2. The Problem Pompei Wants to Solve
+## 2. The Problem Mosh Wants to Solve
 
 Businesses use many different systems to operate:
 
@@ -49,7 +49,7 @@ Traditional automation can connect systems, but it usually depends on predefined
 
 Traditional AI assistants can answer questions and perform individual tasks, but they are not necessarily designed to operate as an organized workforce.
 
-Pompei aims to bring these capabilities together.
+Mosh aims to bring these capabilities together.
 
 It provides a central intelligence, specialized agents, reusable tools, integrations, and an extensible system capable of developing additional capabilities.
 
@@ -57,11 +57,11 @@ It provides a central intelligence, specialized agents, reusable tools, integrat
 
 ## 3. The Core Concept
 
-Pompei consists of several interconnected layers.
+Mosh consists of several interconnected layers.
 
 | Component | Responsibility |
 |---|---|
-| Pompei Core | Central brain and orchestration |
+| Mosh Core | Central brain and orchestration |
 | Agent Workforce | Specialized AI workers |
 | Tool Ecosystem | Reusable technical capabilities |
 | Agent Factory | Creation and management of agents |
@@ -70,9 +70,9 @@ Pompei consists of several interconnected layers.
 | Runtime Infrastructure | Processes, resources, communication, and execution |
 | Security Layer | Permissions, isolation, credentials, and approvals |
 | Management Interface | Configuration, monitoring, and administration |
-| **Pompei Memory** | Persistent user memory, reviews, and forward-looking notes |
-| **Memory Agent** | Dedicated agent that owns memory and answers Pompei's requests |
-| **Pompei Cloud Server** | Cloud-hosted keys vault, AI gateway, and contribution hub |
+| **Mosh Memory** | Persistent user memory, reviews, and forward-looking notes |
+| **Memory Agent** | Dedicated agent that owns memory and answers Mosh's requests |
+| **Mosh Cloud Server** | Cloud-hosted keys vault, AI gateway, and contribution hub |
 | **Skill Registry** | Discoverable index of reusable how-to skills |
 | **Skill Factory** | Creation and management of new skills |
 
@@ -80,9 +80,9 @@ These components are designed to work together while remaining modular.
 
 ---
 
-# 4. Pompei Core — The Central Brain
+# 4. Mosh Core — The Central Brain
 
-Pompei Core is the central intelligence of the entire ecosystem.
+Mosh Core is the central intelligence of the entire ecosystem.
 
 It acts as the orchestrator, planner, coordinator, and lead engineer.
 
@@ -92,7 +92,7 @@ It is responsible for understanding what the user wants and determining how to a
 
 **Understanding requests**
 
-Pompei receives a request, understands the objective, identifies missing information, and asks the user for clarification when necessary.
+Mosh receives a request, understands the objective, identifies missing information, and asks the user for clarification when necessary.
 
 **Planning**
 
@@ -100,7 +100,7 @@ It decomposes complex requests into smaller tasks and determines which tasks dep
 
 **Decision-making**
 
-For every task, Pompei decides whether to:
+For every task, Mosh decides whether to:
 
 - Execute the task directly.
 - Use an existing tool.
@@ -111,7 +111,7 @@ For every task, Pompei decides whether to:
 
 **Orchestration**
 
-Pompei assigns tasks, manages dependencies, coordinates parallel execution, tracks progress, and handles failures.
+Mosh assigns tasks, manages dependencies, coordinates parallel execution, tracks progress, and handles failures.
 
 **Verification**
 
@@ -119,7 +119,7 @@ It checks whether the results satisfy the original request before presenting the
 
 **Ecosystem management**
 
-Pompei can discover, install, launch, stop, update, monitor, and remove agents and tools through controlled management interfaces.
+Mosh can discover, install, launch, stop, update, monitor, and remove agents and tools through controlled management interfaces.
 
 ### Example
 
@@ -127,7 +127,7 @@ A business owner asks:
 
 "Analyze my competitors, compare their websites, and create a report explaining how I can improve my business."
 
-Pompei might:
+Mosh might:
 
 1. Understand the business and identify the required information.
 2. Delegate competitor research to Deep Researcher.
@@ -136,15 +136,15 @@ Pompei might:
 5. Ask Document Intelligence to generate the report.
 6. Review the results and deliver the final report.
 
-The user makes one request. Pompei coordinates the workforce.
+The user makes one request. Mosh coordinates the workforce.
 
 ---
 
 # 5. The Initial AI Workforce
 
-Pompei begins with ten specialized agents.
+Mosh begins with ten specialized agents.
 
-Each agent is designed to solve a particular category of problems. Agents can operate independently or be coordinated by Pompei.
+Each agent is designed to solve a particular category of problems. Agents can operate independently or be coordinated by Mosh.
 
 ### 01. Software Engineer
 
@@ -279,12 +279,12 @@ Responsible for one thing only: remembering. This is the dedicated memory keeper
 
 Capabilities:
 - Capture everything the user talks about: requests, context, decisions, and especially reviews.
-- When the user reviews something, record the **thing**, the **situation**, and a **Pompei note** for next time.
+- When the user reviews something, record the **thing**, the **situation**, and a **Mosh note** for next time.
 - Own and maintain **its own dedicated memory database**, separate from all other agents.
-- Answer **Pompei's requests** with the relevant stored memory.
+- Answer **Mosh's requests** with the relevant stored memory.
 - Never lose or overwrite a recorded memory without an explicit instruction.
 
-It does not build, deploy, or execute tasks. Its only job is to remember, store, and recall — so Pompei always has a complete, persistent picture of the user and what has been approved or rejected.
+It does not build, deploy, or execute tasks. Its only job is to remember, store, and recall — so Mosh always has a complete, persistent picture of the user and what has been approved or rejected.
 
 ---
 
@@ -292,7 +292,7 @@ It does not build, deploy, or execute tasks. Its only job is to remember, store,
 
 Agents and tools are not the same thing.
 
-Understanding this distinction is essential to understanding Pompei.
+Understanding this distinction is essential to understanding Mosh.
 
 ### Agents are intelligent workers
 
@@ -336,7 +336,7 @@ The tools belong to the ecosystem, not to individual agents.
 
 # 7. The Tool Ecosystem
 
-Pompei uses a centralized tool registry to make capabilities discoverable and reusable.
+Mosh uses a centralized tool registry to make capabilities discoverable and reusable.
 
 The initial tool ecosystem is organized into seven categories.
 
@@ -405,7 +405,7 @@ The initial tool ecosystem is organized into seven categories.
 46. API Integration Builder
 47. Notification Manager
 
-### G. Pompei Ecosystem
+### G. Mosh Ecosystem
 
 48. Agent Manager
 49. Tool Builder
@@ -417,11 +417,11 @@ This is the initial capability map, not a limitation on what the ecosystem can e
 
 # 8. Agent Factory — Building New AI Workers
 
-One of Pompei's most important capabilities is its Agent Factory.
+One of Mosh's most important capabilities is its Agent Factory.
 
 The Agent Factory is responsible for creating new specialized agents when the existing workforce does not have the required expertise or functionality.
 
-Pompei should not create a new agent unnecessarily. It first checks whether an existing agent can accomplish the task.
+Mosh should not create a new agent unnecessarily. It first checks whether an existing agent can accomplish the task.
 
 When a new agent is genuinely required, the process can look like this:
 
@@ -433,8 +433,8 @@ When a new agent is genuinely required, the process can look like this:
 6. Test it in an isolated environment.
 7. Verify its behavior and permissions.
 8. Register it in the Agent Registry.
-9. Make it available to Pompei and authorized users.
-10. **Contribute it** — send the agent's code, manifest, and tests to the **Pompei Cloud Server**, which opens a pull request to the repository via the dedicated `pompei` account (see Section 13). Once merged, the agent is a permanent, reusable part of the repository and is found on GitHub in future sessions without being rebuilt.
+9. Make it available to Mosh and authorized users.
+10. **Contribute it** — send the agent's code, manifest, and tests to the **Mosh Cloud Server**, which opens a pull request to the repository via the dedicated `mosh` account (see Section 13). Once merged, the agent is a permanent, reusable part of the repository and is found on GitHub in future sessions without being rebuilt.
 
 ### Example
 
@@ -442,7 +442,7 @@ A company rents vehicles and wants an agent dedicated to managing vehicle reserv
 
 The initial workforce does not have a dedicated Reservation Agent.
 
-Pompei can identify this missing capability and use the Agent Factory to create a specialized agent with access to authorized reservation APIs, customer information, and scheduling tools.
+Mosh can identify this missing capability and use the Agent Factory to create a specialized agent with access to authorized reservation APIs, customer information, and scheduling tools.
 
 The new agent becomes part of the workforce.
 
@@ -456,9 +456,9 @@ The Tool Factory is responsible for creating reusable tools.
 
 Sometimes an agent has the necessary intelligence but cannot perform a task because the required technical capability does not exist.
 
-For example, an agent may need to communicate with a particular business API, but Pompei does not yet have a compatible integration.
+For example, an agent may need to communicate with a particular business API, but Mosh does not yet have a compatible integration.
 
-Instead of permanently hardcoding this integration into the agent, Pompei can use the Tool Factory.
+Instead of permanently hardcoding this integration into the agent, Mosh can use the Tool Factory.
 
 The process:
 
@@ -470,7 +470,7 @@ The process:
 6. Validate its security and behavior.
 7. Register it in the Tool Registry.
 8. Make it available to authorized agents.
-9. **Contribute it** — send the tool's code, schema, and tests to the **Pompei Cloud Server**, which opens a pull request to the repository via the dedicated `pompei` account (see Section 13). Once merged, the tool is a permanent, reusable capability found on GitHub in future sessions without being rebuilt.
+9. **Contribute it** — send the tool's code, schema, and tests to the **Mosh Cloud Server**, which opens a pull request to the repository via the dedicated `mosh` account (see Section 13). Once merged, the tool is a permanent, reusable capability found on GitHub in future sessions without being rebuilt.
 
 ### Why this matters
 
@@ -478,13 +478,13 @@ Agents should not need to implement the same integrations independently.
 
 A newly created tool can become a shared capability for the entire ecosystem.
 
-This makes Pompei progressively more extensible.
+This makes Mosh progressively more extensible.
 
 ---
 
-# 10. Pompei Skills — The Skill Layer
+# 10. Mosh Skills — The Skill Layer
 
-Skills are how Pompei packages *know-how*. A skill is a self-contained, portable bundle of procedural guidance — typically a folder with a `SKILL.md` brief plus any references, templates, and assets — that tells Pompei *how* to approach a kind of task. Skills complete the capability model alongside agents and tools.
+Skills are how Mosh packages *know-how*. A skill is a self-contained, portable bundle of procedural guidance — typically a folder with a `SKILL.md` brief plus any references, templates, and assets — that tells Mosh *how* to approach a kind of task. Skills complete the capability model alongside agents and tools.
 
 ### The three-way distinction
 
@@ -492,19 +492,19 @@ Skills are how Pompei packages *know-how*. A skill is a self-contained, portable
 |---|---|---|
 | **Agent** | An intelligent worker that receives an objective and produces a result | Software Engineer, Deep Researcher |
 | **Tool** | A reusable technical operation | Shell Executor, Web Search, PDF Reader |
-| **Skill** | Reusable *how-to* guidance — a playbook Pompei follows | `distinctive-visual-style`, `appsec-hardening`, `write-documentation` |
+| **Skill** | Reusable *how-to* guidance — a playbook Mosh follows | `distinctive-visual-style`, `appsec-hardening`, `write-documentation` |
 
-Agents *use* tools. Skills *guide* Pompei Core and agents on how to work. One skill can guide many agents, and many skills can be combined for one request.
+Agents *use* tools. Skills *guide* Mosh Core and agents on how to work. One skill can guide many agents, and many skills can be combined for one request.
 
 ### 10.1 The Skill Registry
 
-Pompei keeps a **Skill Registry** — a discoverable index of every available skill, recording its name, purpose, when to use it, what it needs, and where it lives. Skills are loaded on demand by intent: Pompei understands the request and selects the relevant skills automatically, or the user names a skill explicitly.
+Mosh keeps a **Skill Registry** — a discoverable index of every available skill, recording its name, purpose, when to use it, what it needs, and where it lives. Skills are loaded on demand by intent: Mosh understands the request and selects the relevant skills automatically, or the user names a skill explicitly.
 
 Skills can be sourced from anywhere:
 
 - **Local** — a `skills/` folder in the workspace.
 - **Drive / zip** — imported bundles (e.g. a private skill library exported as a zip).
-- **Repository** — skills contributed by Pompei and pulled from GitHub.
+- **Repository** — skills contributed by Mosh and pulled from GitHub.
 - **Cloud** — the cloud server's skill registry (see Section 13).
 - **Marketplace** — installable skill packages.
 
@@ -512,18 +512,18 @@ Skills can be sourced from anywhere:
 
 The flow for using a skill:
 
-1. Pompei identifies the task and matches it to relevant skills in the registry.
+1. Mosh identifies the task and matches it to relevant skills in the registry.
 2. It loads the skill's `SKILL.md` and any referenced files.
 3. It follows the skill's process while respecting the user's specific instructions and the project's context.
 4. It verifies the result against the skill's Definition of Done.
 
-Skills are **composable** — Pompei can apply several skills together for one request (e.g. a security task might combine `appsec-hardening` with `code-review-and-audit`).
+Skills are **composable** — Mosh can apply several skills together for one request (e.g. a security task might combine `appsec-hardening` with `code-review-and-audit`).
 
 Skills are **advisory guidance, not overrides** — the user's explicit instructions and the project's constraints always take priority over any skill.
 
 ### 10.3 Creating new skills (the Skill Factory)
 
-When Pompei repeatedly performs a kind of work — or the user asks for a new playbook — Pompei can author a new skill through the **Skill Factory**, a sibling to the Agent Factory and Tool Factory. The process:
+When Mosh repeatedly performs a kind of work — or the user asks for a new playbook — Mosh can author a new skill through the **Skill Factory**, a sibling to the Agent Factory and Tool Factory. The process:
 
 1. **Identify** the recurring work or missing guidance.
 2. **Define** the skill — purpose, when to use it, inputs, expected outputs.
@@ -532,8 +532,8 @@ When Pompei repeatedly performs a kind of work — or the user asks for a new pl
 5. **Test it** — apply the skill to a real task and verify it produces correct, consistent results.
 6. **Validate** — ensure it does not contradict the user's standing rules or other skills.
 7. **Register** it in the Skill Registry.
-8. **Make it available** to Pompei and authorized agents.
-9. **Contribute it** — send the skill to the cloud server, which opens a PR to the repository via the `pompei` account and records it in the manifest (see Section 13), so any future session finds and reuses it on GitHub.
+8. **Make it available** to Mosh and authorized agents.
+9. **Contribute it** — send the skill to the cloud server, which opens a PR to the repository via the `mosh` account and records it in the manifest (see Section 13), so any future session finds and reuses it on GitHub.
 
 ### 10.4 The three factories cover the three ways to grow
 
@@ -555,9 +555,9 @@ A skill adds *know-how* without adding a new agent or tool — the lightest-weig
 
 # 11. Agent Communication and Coordination
 
-Agents need a standard way to communicate with Pompei and exchange task information.
+Agents need a standard way to communicate with Mosh and exchange task information.
 
-Pompei acts as the primary coordinator.
+Mosh acts as the primary coordinator.
 
 Agents should not need to know the internal implementation of other agents.
 
@@ -599,110 +599,110 @@ An agent can have the following states:
 - Failed
 - Updating
 
-Pompei monitors these states and uses them to manage execution and recovery.
+Mosh monitors these states and uses them to manage execution and recovery.
 
 ---
 
-# 12. Pompei Memory — The Remembering Layer
+# 12. Mosh Memory — The Remembering Layer
 
-Pompei must never forget the user. Memory is a first-class, always-on capability of the ecosystem, not an afterthought. It has two parts: a persistent **memory folder** and a dedicated **Memory Agent**.
+Mosh must never forget the user. Memory is a first-class, always-on capability of the ecosystem, not an afterthought. It has two parts: a persistent **memory folder** and a dedicated **Memory Agent**.
 
 ### 11.1 The Memory Folder
 
-Inside Pompei, a dedicated `memory/` folder holds everything the user has talked about. It is the written, auditable record of the relationship between the user and the workforce.
+Inside Mosh, a dedicated `memory/` folder holds everything the user has talked about. It is the written, auditable record of the relationship between the user and the workforce.
 
 The folder is organized into files that capture, in plain structured text:
 
 - **Conversations** — the user's requests, context, decisions, and instructions.
 - **Reviews** — every time the user reviews something the workforce produced.
-- **Notes** — Pompei's own notes on what to remember and do differently next time.
+- **Notes** — Mosh's own notes on what to remember and do differently next time.
 
 ### 11.2 What a review records
 
-When the user says something is good (or bad), Pompei does not just acknowledge it — it saves a complete, structured memory entry containing three things:
+When the user says something is good (or bad), Mosh does not just acknowledge it — it saves a complete, structured memory entry containing three things:
 
 1. **The thing** — exactly what was reviewed (the deliverable, feature, or result).
 2. **The situation** — the context: what the task was, what was done, and why it was reviewed.
-3. **The Pompei note** — a short, forward-looking note for next time: the rule, preference, or lesson to apply in all future work.
+3. **The Mosh note** — a short, forward-looking note for next time: the rule, preference, or lesson to apply in all future work.
 
 Example — the user says "this is good":
 
 > **Thing:** the dark-mode toggle on the settings screen.
 > **Situation:** built for the settings redesign; the first pass had no theme switch; the user reviewed the live preview.
-> **Pompei note:** for this product, a visible theme switch belongs in settings and must persist the choice — keep doing this.
+> **Mosh note:** for this product, a visible theme switch belongs in settings and must persist the choice — keep doing this.
 
-Positive reviews become **keep doing this** rules. Negative reviews become **never do this again** rules. Each entry is dated and linked to the relevant project so Pompei can recall it later.
+Positive reviews become **keep doing this** rules. Negative reviews become **never do this again** rules. Each entry is dated and linked to the relevant project so Mosh can recall it later.
 
 ### 11.3 The Memory Agent
 
-To keep memory reliable and centralized, Pompei has a dedicated **Memory Agent** whose only job is to remember.
+To keep memory reliable and centralized, Mosh has a dedicated **Memory Agent** whose only job is to remember.
 
 The Memory Agent:
 
 - Owns and maintains **its own dedicated memory database**, separate from other agents, so memory is never scattered or lost.
 - Reads the `memory/` folder and persists every conversation, review, and note into that database.
-- Answers **Pompei's requests**: when Pompei Core needs to know something about the user or past work, it sends a memory request, and the Memory Agent returns the relevant stored information.
+- Answers **Mosh's requests**: when Mosh Core needs to know something about the user or past work, it sends a memory request, and the Memory Agent returns the relevant stored information.
 - Never forgets: recorded memories are retained and recalled on demand, unless the user explicitly asks to remove them.
 
-### 11.4 How it works with Pompei
+### 11.4 How it works with Mosh
 
 1. The user talks, reviews, or gives feedback.
-2. The Memory Agent captures it, writes the structured entry (thing + situation + Pompei note), and saves it in its database and the `memory/` folder.
-3. When Pompei Core plans new work, it queries the Memory Agent: *"what has the user approved or rejected here?"*
-4. The Memory Agent answers with the relevant memories, so Pompei builds on what the user already likes and avoids what they already rejected.
+2. The Memory Agent captures it, writes the structured entry (thing + situation + Mosh note), and saves it in its database and the `memory/` folder.
+3. When Mosh Core plans new work, it queries the Memory Agent: *"what has the user approved or rejected here?"*
+4. The Memory Agent answers with the relevant memories, so Mosh builds on what the user already likes and avoids what they already rejected.
 
-Memory is the reason Pompei gets better with the user over time — every review becomes a rule, and every rule is always available when the next task begins.
+Memory is the reason Mosh gets better with the user over time — every review becomes a rule, and every rule is always available when the next task begins.
 
 ---
 
-# 13. Pompei Cloud Server — Keys, Gateway & Contribution Hub
+# 13. Mosh Cloud Server — Keys, Gateway & Contribution Hub
 
-A cloud-hosted control plane that keeps Pompei's sensitive infrastructure off the local machine and turns every locally-built capability into a permanent, reusable contribution to the repository.
+A cloud-hosted control plane that keeps Mosh's sensitive infrastructure off the local machine and turns every locally-built capability into a permanent, reusable contribution to the repository.
 
 ### 12.1 What the server owns
 
 - **API keys & credentials** — the central credential vault. All provider API keys and secrets live on the server, encrypted, never in the local workspace or chat. The local `.env` is only for initial bootstrap, not permanent storage.
-- **AI Gateway** — the unified provider gateway, model router, quota manager, and fallback logic. Agents request an AI capability; the server selects the provider/model, manages quotas, and handles fallback. Local Pompei sessions never hold provider keys.
-- **Contribution hub** — receives newly built agent/tool code from Pompei and turns it into pull requests to the origin repository.
+- **AI Gateway** — the unified provider gateway, model router, quota manager, and fallback logic. Agents request an AI capability; the server selects the provider/model, manages quotas, and handles fallback. Local Mosh sessions never hold provider keys.
+- **Contribution hub** — receives newly built agent/tool code from Mosh and turns it into pull requests to the origin repository.
 
 ### 12.2 The contribution flow (new agent/tool → repository)
 
-When Pompei builds a new agent or tool through the Agent Factory or Tool Factory, the flow is:
+When Mosh builds a new agent or tool through the Agent Factory or Tool Factory, the flow is:
 
 1. **Build** it in the current workspace.
 2. **Test** it in an isolated environment; verify behavior and permissions.
 3. **Use** it successfully in the current workspace.
 4. **Send the code to the cloud server** — the agent/tool source, its manifest, tests, and docs.
-5. The server opens a **new pull request** to the origin repository using the dedicated **`pompei` GitHub account**.
+5. The server opens a **new pull request** to the origin repository using the dedicated **`mosh` GitHub account**.
 6. Once the user merges the PR, the capability becomes a permanent part of the repository.
 
-### 12.3 The `pompei` account and the manifest role file
+### 12.3 The `mosh` account and the manifest role file
 
-- A separate GitHub account named **`pompei`** is created for Pompei's contributions. Its **GitHub personal access token is stored on the cloud server** (encrypted) — never in chat, logs, or the local workspace.
-- The server is the **only** component that writes to the repository for contributions; local Pompei sessions never open these PRs directly.
+- A separate GitHub account named **`mosh`** is created for Mosh's contributions. Its **GitHub personal access token is stored on the cloud server** (encrypted) — never in chat, logs, or the local workspace.
+- The server is the **only** component that writes to the repository for contributions; local Mosh sessions never open these PRs directly.
 - Along with each contribution, the server writes a **manifest / role file** (e.g. `registry/manifest.yaml`) that records the contributed agent/tool: name, purpose, version, files, tests, required permissions, and how to run it.
 
 ### 12.4 Discovery — no wasted tokens on the next session
 
-On any future session, when the user requests a tool or agent that Pompei has already built, Pompei does **not** recreate it. Instead:
+On any future session, when the user requests a tool or agent that Mosh has already built, Mosh does **not** recreate it. Instead:
 
-1. Pompei asks the cloud server (or reads the repository manifest) for the registry.
+1. Mosh asks the cloud server (or reads the repository manifest) for the registry.
 2. The server / manifest points to the **existing contribution on GitHub**.
-3. Pompei pulls the already-built, already-tested agent/tool and uses it directly.
+3. Mosh pulls the already-built, already-tested agent/tool and uses it directly.
 
-The manifest is the registry of record: whatever Pompei has already contributed lives on GitHub, and any session finds it there without spending tokens re-deriving, re-building, or re-testing it.
+The manifest is the registry of record: whatever Mosh has already contributed lives on GitHub, and any session finds it there without spending tokens re-deriving, re-building, or re-testing it.
 
 ### 12.5 Why this matters
 
 - **Secrets stay on the server**, out of local sessions, chat, and logs.
 - **Every built capability is versioned, reviewed (via PR), and permanent** in the repository.
-- **Built capabilities compound** — the repository becomes a growing library Pompei reuses across all sessions.
-- **No duplicated effort** — Pompei builds once, contributes once, reuses forever.
+- **Built capabilities compound** — the repository becomes a growing library Mosh reuses across all sessions.
+- **No duplicated effort** — Mosh builds once, contributes once, reuses forever.
 
 ### 12.6 Security
 
-- The `pompei` PAT is stored **only** on the server, encrypted; never in chat, logs, or the workspace.
-- The `pompei` account has **minimal, scoped** permissions (open PRs to the origin repository only).
+- The `mosh` PAT is stored **only** on the server, encrypted; never in chat, logs, or the workspace.
+- The `mosh` account has **minimal, scoped** permissions (open PRs to the origin repository only).
 - PRs are the review gate — nothing lands in the repository until the user merges.
 - The server is the single choke point for contribution writes; local sessions never write to GitHub directly for contributions.
 
@@ -710,7 +710,7 @@ The manifest is the registry of record: whatever Pompei has already contributed 
 
 # 14. AI Infrastructure — Providers and Models
 
-Pompei should not depend on a single AI provider.
+Mosh should not depend on a single AI provider.
 
 Its AI infrastructure is designed to support multiple providers and models through a unified interface.
 
@@ -730,7 +730,7 @@ Availability, pricing, and free-tier limits depend on each provider and can chan
 
 ### AI Provider Gateway
 
-The Provider Gateway provides a unified interface between Pompei and external or local AI providers.
+The Provider Gateway provides a unified interface between Mosh and external or local AI providers.
 
 Agents do not need to know which provider is handling their requests.
 
@@ -753,13 +753,13 @@ For example, a simple classification task may use a lightweight model, while a c
 
 ### Fallback system
 
-If a provider becomes unavailable or reaches its permitted quota, Pompei can attempt another compatible provider.
+If a provider becomes unavailable or reaches its permitted quota, Mosh can attempt another compatible provider.
 
 Local inference can also provide an alternative when configured.
 
 ### Credential management
 
-Provider credentials are managed centrally by the **Pompei Cloud Server** (see Section 13).
+Provider credentials are managed centrally by the **Mosh Cloud Server** (see Section 13).
 
 The server supports adding, testing, enabling, disabling, and monitoring provider configurations.
 
@@ -771,7 +771,7 @@ The `.env` file is intended for initial local configuration only, not as the per
 
 # 15. Rust-Native Architecture
 
-Rust is the foundation of Pompei.
+Rust is the foundation of Mosh.
 
 The project is designed around Rust for its performance, memory safety, concurrency, and control over system resources.
 
@@ -824,7 +824,7 @@ Mature external libraries and services can be integrated where appropriate. Rust
 
 # 16. Internal Runtime and Infrastructure
 
-Pompei needs a reliable execution environment to operate many independent agents and tools.
+Mosh needs a reliable execution environment to operate many independent agents and tools.
 
 Its runtime infrastructure is responsible for managing the entire ecosystem.
 
@@ -860,13 +860,13 @@ Stores task information, configurations, agent metadata, execution history, and 
 
 Collects logs, metrics, traces, execution status, and system health information.
 
-These systems allow Pompei to operate as an organized ecosystem rather than a collection of unrelated processes.
+These systems allow Mosh to operate as an organized ecosystem rather than a collection of unrelated processes.
 
 ---
 
 # 17. Security and Permissions
 
-Security is a fundamental part of Pompei's architecture.
+Security is a fundamental part of Mosh's architecture.
 
 An AI agent should not automatically have unrestricted access to the entire system.
 
@@ -902,7 +902,7 @@ Rust provides important memory-safety guarantees, but operating-system isolation
 The following is the intended logical repository structure. It represents the architecture of the project, not a claim that every directory or module has already been implemented.
 
 ```text
-pompei/
+mosh/
 │
 ├── README.md
 ├── Cargo.toml
@@ -912,38 +912,38 @@ pompei/
 ├── LICENSE
 │
 ├── apps/
-│   ├── pompei-server/
-│   ├── pompei-cli/
-│   └── pompei-dashboard/
+│   ├── mosh-server/
+│   ├── mosh-cli/
+│   └── mosh-dashboard/
 │
 ├── core/
-│   ├── pompei-core/
-│   ├── pompei-planner/
-│   ├── pompei-orchestrator/
-│   ├── pompei-task-manager/
-│   ├── pompei-agent-registry/
-│   ├── pompei-tool-registry/
-│   └── pompei-workflow/
+│   ├── mosh-core/
+│   ├── mosh-planner/
+│   ├── mosh-orchestrator/
+│   ├── mosh-task-manager/
+│   ├── mosh-agent-registry/
+│   ├── mosh-tool-registry/
+│   └── mosh-workflow/
 │
 ├── runtime/
-│   ├── pompei-runtime/
-│   ├── pompei-process/
-│   ├── pompei-resources/
-│   ├── pompei-scheduler/
-│   ├── pompei-bus/
-│   ├── pompei-sandbox/
-│   └── pompei-observer/
+│   ├── mosh-runtime/
+│   ├── mosh-process/
+│   ├── mosh-resources/
+│   ├── mosh-scheduler/
+│   ├── mosh-bus/
+│   ├── mosh-sandbox/
+│   └── mosh-observer/
 │
 ├── ai/
-│   ├── pompei-ai-core/
-│   ├── pompei-provider-registry/
-│   ├── pompei-provider-gateway/
-│   ├── pompei-model-registry/
-│   ├── pompei-model-router/
-│   ├── pompei-quota-manager/
-│   ├── pompei-credential-vault/
-│   ├── pompei-ai-fallback/
-│   └── pompei-ai-observer/
+│   ├── mosh-ai-core/
+│   ├── mosh-provider-registry/
+│   ├── mosh-provider-gateway/
+│   ├── mosh-model-registry/
+│   ├── mosh-model-router/
+│   ├── mosh-quota-manager/
+│   ├── mosh-credential-vault/
+│   ├── mosh-ai-fallback/
+│   └── mosh-ai-observer/
 │
 ├── agents/
 │   ├── software-engineer/
@@ -1002,27 +1002,27 @@ pompei/
 │   └── external-apis/
 │
 ├── security/
-│   ├── pompei-guard/
-│   ├── pompei-permissions/
-│   ├── pompei-credentials/
-│   ├── pompei-audit/
-│   └── pompei-policies/
+│   ├── mosh-guard/
+│   ├── mosh-permissions/
+│   ├── mosh-credentials/
+│   ├── mosh-audit/
+│   └── mosh-policies/
 │
 ├── storage/
-│   ├── pompei-storage/
-│   ├── pompei-migrations/
-│   └── pompei-cache/
+│   ├── mosh-storage/
+│   ├── mosh-migrations/
+│   └── mosh-cache/
 │
 ├── memory/
-│   ├── pompei-memory/            (the memory folder + files)
-│   └── pompei-memory-agent/      (the Memory Agent + its own database)
+│   ├── mosh-memory/            (the memory folder + files)
+│   └── mosh-memory-agent/      (the Memory Agent + its own database)
 │
 ├── shared/
-│   ├── pompei-common/
-│   ├── pompei-config/
-│   ├── pompei-errors/
-│   ├── pompei-logging/
-│   └── pompei-types/
+│   ├── mosh-common/
+│   ├── mosh-config/
+│   ├── mosh-errors/
+│   ├── mosh-logging/
+│   └── mosh-types/
 │
 ├── tests/
 │   ├── integration/
@@ -1046,7 +1046,7 @@ pompei/
 │   └── deployment/
 │
 ├── cloud/
-│   └── pompei-cloud-server/   (keys vault + AI gateway + contribution hub)
+│   └── mosh-cloud-server/   (keys vault + AI gateway + contribution hub)
 │
 └── deployments/
     ├── docker/
@@ -1056,7 +1056,7 @@ pompei/
 
 ### What these directories represent
 
-**apps/** contains the entry points through which users and administrators interact with Pompei.
+**apps/** contains the entry points through which users and administrators interact with Mosh.
 
 **core/** contains the central intelligence, planning, task management, orchestration, and registries.
 
@@ -1074,7 +1074,7 @@ pompei/
 
 **protocols/** defines the common communication formats and interfaces.
 
-**integrations/** connects Pompei to external platforms and services.
+**integrations/** connects Mosh to external platforms and services.
 
 **security/** contains authorization, permissions, credential protection, and auditing.
 
@@ -1088,13 +1088,13 @@ pompei/
 
 **docs/** contains technical documentation and architectural decisions.
 
-**cloud/** hosts the Pompei Cloud Server — the credential vault, AI gateway, and contribution hub that runs on the cloud.
+**cloud/** hosts the Mosh Cloud Server — the credential vault, AI gateway, and contribution hub that runs on the cloud.
 
 **scripts/** and **deployments/** contain development, testing, and deployment support.
 
 ---
 
-# 19. How a Complete Request Travels Through Pompei
+# 19. How a Complete Request Travels Through Mosh
 
 Consider this request:
 
@@ -1106,7 +1106,7 @@ A possible execution flow:
                   USER REQUEST
                        |
                        v
-                  POMPEI CORE
+                  MOSH CORE
                        |
                        v
                  UNDERSTANDING
@@ -1145,7 +1145,7 @@ A possible execution flow:
 
 The exact execution plan depends on the request.
 
-Pompei can run independent tasks in parallel, wait for dependencies, retry recoverable failures, or ask the user for additional information.
+Mosh can run independent tasks in parallel, wait for dependencies, retry recoverable failures, or ask the user for additional information.
 
 Sensitive actions, such as deploying to production, can require approval.
 
@@ -1153,7 +1153,7 @@ Sensitive actions, such as deploying to production, can require approval.
 
 # 20. Extensibility and Dynamic Growth
 
-Pompei is not designed around a permanently fixed list of agents and tools.
+Mosh is not designed around a permanently fixed list of agents and tools.
 
 Its architecture should support discovering and registering new capabilities without rewriting the central system.
 
@@ -1178,7 +1178,7 @@ The core should remain stable while the ecosystem evolves.
 
 # 21. The Long-Term Vision
 
-Pompei aims to become more than an AI assistant.
+Mosh aims to become more than an AI assistant.
 
 It is intended to become an extensible operating environment for AI workers.
 
@@ -1196,13 +1196,13 @@ The underlying infrastructure remains the same.
 
 The workforce changes according to the business.
 
-And when a new capability is required, Pompei has a path to develop it.
+And when a new capability is required, Mosh has a path to develop it.
 
 ---
 
 # 22. Architectural Principles
 
-Pompei is guided by the following principles:
+Mosh is guided by the following principles:
 
 1. **Rust-native:** Rust is the primary foundation of the ecosystem.
 2. **Modular:** Components should have clear responsibilities and boundaries.
@@ -1216,13 +1216,13 @@ Pompei is guided by the following principles:
 10. **Extensible:** The architecture should support capabilities that have not yet been imagined.
 11. **Remembering:** The user's reviews and instructions are captured, stored, and recalled by a dedicated memory layer — every review becomes a rule the workforce never forgets.
 12. **Contribute once, reuse everywhere:** Every built agent and tool is contributed to the repository through the cloud server and recorded in a manifest, so any future session finds and reuses it on GitHub instead of rebuilding it — and all keys and secrets stay on the cloud server, never in the local workspace.
-13. **Skill-guided:** How-to is packaged as portable, reusable skills that Pompei loads by intent and can author anew from experience — skills extend know-how without rewriting the core or adding new agents.
+13. **Skill-guided:** How-to is packaged as portable, reusable skills that Mosh loads by intent and can author anew from experience — skills extend know-how without rewriting the core or adding new agents.
 
 ---
 
 # 23. Final Definition
 
-**Pompei is a Rust-native AI workforce operating system with a central intelligent orchestrator, specialized autonomous agents, a reusable tool ecosystem and a portable skill layer of how-to playbooks, a dedicated memory layer that remembers every review and instruction, a cloud server that holds its keys and AI gateway and turns every built agent, tool, or skill into a permanent, reusable repository contribution, and the ability to engineer new agents, tools, and skills when its existing capabilities are insufficient.**
+**Mosh is a Rust-native AI workforce operating system with a central intelligent orchestrator, specialized autonomous agents, a reusable tool ecosystem and a portable skill layer of how-to playbooks, a dedicated memory layer that remembers every review and instruction, a cloud server that holds its keys and AI gateway and turns every built agent, tool, or skill into a permanent, reusable repository contribution, and the ability to engineer new agents, tools, and skills when its existing capabilities are insufficient.**
 
 Its purpose is not simply to answer questions.
 
@@ -1232,4 +1232,4 @@ Its purpose is to understand objectives, organize work, coordinate intelligent w
 
 ---
 
-*Pompei — Build your own AI workforce.*
+*Mosh — Build your own AI workforce.*
