@@ -1,8 +1,10 @@
 # Pompei — Voiceover Script for ElevenLabs
 
-> Paste the text below into ElevenLabs to generate the narration. Estimated duration:
-> ~2 minutes 15 seconds at a natural narration pace. The video is timed to match.
-> Tune the voice (calm, technical, confident) to your preference.
+> ✅ The narration has been generated and is **baked into the current 3:01 video**
+> (`web/public/pompei.mp4`), mixed with typing/zoom SFX. The audio track is saved at
+> `web/docs/audio/pompei-voiceover.mp3` (3:01). The text below is the source script —
+> re-record or re-tune it in ElevenLabs (calm, technical, confident) if you want a
+> different voice; re-run `remotion/render.js` to rebuild the video with the new audio.
 
 ---
 
