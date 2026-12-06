@@ -143,6 +143,28 @@ pub const INDEX: &str = r##"<!doctype html>
   .agent-reply.empty{display:grid;place-items:center;color:var(--faint);text-align:center}
   .agent-reply.loading{color:var(--muted)}
   .agent-reply.error{color:#fca5a5}
+  /* tools view */
+  .tools-wrap{flex:1;display:flex;gap:16px;padding:18px;overflow:hidden}
+  .tool-col{flex:1;display:flex;flex-direction:column;overflow:hidden}
+  .tool-col h3{margin:0 0 12px;font-size:13px;letter-spacing:1.5px;color:var(--muted);text-transform:uppercase}
+  .tool-list{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding-right:4px}
+  .tool-item{background:var(--glass-strong);border:1px solid var(--glass-bd);border-radius:14px;padding:14px;cursor:pointer;transition:border-color .2s ease,background .2s ease}
+  .tool-item:hover{border-color:var(--cyan)}
+  .tool-item.active{border-color:var(--cyan);background:rgba(34,211,238,.06)}
+  .tool-item-head{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+  .tool-item-name{font-size:14px;font-weight:700}
+  .tool-cat{margin-left:auto;font-size:10px;letter-spacing:1px;color:var(--muted);text-transform:uppercase;border:1px solid var(--glass-bd);padding:2px 7px;border-radius:999px}
+  .tool-item-desc{font-size:12px;color:var(--muted);line-height:1.5}
+  .tool-run{background:var(--glass-strong);border:1px solid var(--glass-bd);border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:12px;flex:1;overflow:hidden}
+  .tool-run-head{display:flex;align-items:center;gap:10px}
+  .tool-run-head b{font-size:16px}
+  .tool-id{margin-left:auto;font-size:12px;color:var(--cyan)}
+  .tool-desc{font-size:13px;color:var(--muted);line-height:1.6}
+  .tool-run textarea{resize:none;flex:1;min-height:120px;padding:13px 15px;border-radius:14px;border:1px solid var(--glass-bd);background:rgba(2,6,16,.6);color:var(--text);font-size:13px;font-family:'SF Mono',ui-monospace,Menlo,monospace;outline:none}
+  .tool-run textarea:focus{border-color:var(--cyan)}
+  .tool-run-btns{display:flex;gap:10px}
+  .tool-run-btns .send.ghost{border-color:var(--glass-bd);color:var(--muted)}
+  .mono{font-family:'SF Mono',ui-monospace,Menlo,monospace}
 
   ::-webkit-scrollbar{width:9px;height:9px}
   ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:9px}
@@ -174,6 +196,7 @@ pub const INDEX: &str = r##"<!doctype html>
       <div class="tab active" data-view="chat">Chat</div>
       <div class="tab" data-view="files">Files</div>
       <div class="tab" data-view="agents">Agents</div>
+      <div class="tab" data-view="tools">Tools</div>
       <div class="spacer"></div>
       <div class="pill">streaming · word-by-word</div>
     </div>
@@ -272,6 +295,31 @@ pub const INDEX: &str = r##"<!doctype html>
             </div>
             <button class="send" id="research-send-btn">Research</button>
             <div class="agent-reply empty" id="research-reply">The research report will appear here.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="view-tools">
+      <div class="tools-wrap">
+        <div class="tool-col">
+          <h3>Tool ecosystem</h3>
+          <div class="tool-list" id="tool-list"></div>
+        </div>
+        <div class="tool-col">
+          <h3>Run a tool</h3>
+          <div class="tool-run">
+            <div class="tool-run-head">
+              <b id="tool-name">—</b>
+              <span class="tool-id mono" id="tool-id">—</span>
+            </div>
+            <p class="tool-desc" id="tool-desc">Select a tool to see its parameters.</p>
+            <textarea id="tool-args" placeholder='Arguments as JSON, e.g. {"text":"hello world"}'></textarea>
+            <div class="tool-run-btns">
+              <button class="send" id="tool-run-btn">Run tool</button>
+              <button class="send ghost" id="tool-sample-btn">Fill sample</button>
+            </div>
+            <div class="agent-reply empty" id="tool-result">The tool result will appear here.</div>
           </div>
         </div>
       </div>
@@ -423,6 +471,67 @@ async function testResearch(){
   }
 }
 
+let TOOLS=[];
+let SAMPLES={
+  text_stats:'{"text":"Mosh is a Rust-native AI workforce operating system. It coordinates specialized agents."}',
+  json_tool:'{"json":"{\\"name\\":\\"Mosh\\",\\"agents\\":[\\\"support\\\",\\\"research\\\"]}","mode":"pretty"}',
+  markdown_strip:'{"markdown":"# Mosh\\n\\n**One brain**, a *workforce*.\\n\\n## Layers\\n- Core\\n- Agents\\n\\n[link](https://example.com)"}',
+  slugify:'{"text":"Mosh — The AI Workforce OS!","sep":"-"}',
+  case_convert:'{"text":"hello world from mosh","to":"snake"}',
+  base64_codec:'{"data":"Hello Mosh","mode":"encode"}',
+  url_codec:'{"data":"Mosh brain? q=1","mode":"encode"}',
+  word_freq:'{"text":"the mosh brain the mosh workforce the mosh system","top":3}',
+  text_diff:'{"a":"one\\ntwo\\nthree","b":"one\\ntwo\\nfour"}',
+  random_gen:'{"kind":"uuid"}'
+};
+
+async function loadTools(){
+  try{
+    const r=await fetch('/api/tools');const j=await r.json();
+    TOOLS=(j.tools||[]);
+    const list=$('tool-list');list.innerHTML='';
+    TOOLS.forEach(t=>{
+      const b=document.createElement('div');b.className='tool-item';
+      b.innerHTML='<div class="tool-item-head"><span class="tool-item-name">'+t.name+'</span><span class="tool-cat">'+t.category+'</span></div><div class="tool-item-desc">'+t.description+'</div>';
+      b.onclick=()=>selectTool(t.id);
+      list.appendChild(b);
+    });
+  }catch(e){}
+}
+
+function selectTool(id){
+  const t=TOOLS.find(x=>x.id===id);if(!t)return;
+  document.querySelectorAll('.tool-item').forEach(el=>el.classList.remove('active'));
+  // mark active
+  const items=document.querySelectorAll('.tool-item');
+  items.forEach(el=>{if(el.textContent.includes(t.name))el.classList.add('active');});
+  $('tool-name').textContent=t.name;
+  $('tool-id').textContent=t.id;
+  $('tool-desc').textContent=t.description;
+  $('tool-args').value=SAMPLES[id]||'{}';
+  $('tool-result').textContent='Ready. Press "Run tool".';
+  $('tool-result').className='agent-reply empty';
+}
+
+async function runTool(){
+  const id=$('tool-id').textContent;
+  if(id==='—'){$('tool-result').textContent='Select a tool first.';$('tool-result').className='agent-reply empty';return;}
+  let args;
+  try{args=JSON.parse($('tool-args').value||'{}');}
+  catch(e){$('tool-result').textContent='⚠ Invalid JSON arguments: '+e.message;$('tool-result').className='agent-reply error';return;}
+  const out=$('tool-result');
+  out.textContent='Running '+id+'…';out.className='agent-reply loading';
+  try{
+    const r=await fetch('/api/tools/'+encodeURIComponent(id),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(args)});
+    const j=await r.json();
+    if(j.error){out.textContent='⚠ '+j.error;out.className='agent-reply error';return;}
+    out.textContent=JSON.stringify(j.result,null,2);
+    out.className='agent-reply';
+  }catch(e){
+    out.textContent='⚠ '+e.message;out.className='agent-reply error';
+  }
+}
+
 async function loadFiles(){
   try{
     const r=await fetch('/api/files');const j=await r.json();
@@ -476,9 +585,11 @@ $('agent-send-btn').addEventListener('click',testAgent);
 $('agent-msg').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();testAgent();}});
 $('research-send-btn').addEventListener('click',testResearch);
 $('research-topic').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();testResearch();}});
+$('tool-run-btn').addEventListener('click',runTool);
+$('tool-sample-btn').addEventListener('click',()=>{const id=$('tool-id').textContent;if(SAMPLES[id]){$('tool-args').value=SAMPLES[id];}});
 
-loadStatus();loadFiles();
-addMsg('assistant','Mosh leader brain is online. Ask me anything, open the Files tab to stream a file, or open the Agents tab to test the WhatsApp support agent and the research agent.',false);
+loadStatus();loadFiles();loadTools();
+addMsg('assistant','Mosh leader brain is online. Ask me anything, open the Files tab to stream a file, the Agents tab to test the WhatsApp support and research agents, or the Tools tab to run the Mosh tool ecosystem.',false);
 </script>
 </body>
 </html>"##;

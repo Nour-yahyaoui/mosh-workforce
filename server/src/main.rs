@@ -13,10 +13,15 @@
 //! - `GET  /api/agents/status`       — agent configuration + liveness
 //! - `POST /api/agents/support/test` — generate a support reply (dev helper)
 //! - `POST /api/agents/research`     — run a research query, return a report
+//!
+//! Tools:
+//! - `GET  /api/tools`            — list all registered tools
+//! - `POST /api/tools/{id}`       — invoke a tool with arguments
 
 mod agent;
 mod brain;
 mod db;
+mod tools;
 mod ui;
 
 use std::path::PathBuf;
@@ -189,6 +194,10 @@ fn agents_status(state: &AppState) -> Value {
             "model": state.model,
             "queries": state.research.queries(),
             "endpoint": "/api/agents/research",
+        },
+        "tools": {
+            "count": tools::registry().len(),
+            "endpoint": "/api/tools",
         }
     })
 }
@@ -233,6 +242,36 @@ async fn research_query(
         "depth": depth,
         "report": report,
     }))
+}
+
+/// `GET /api/tools` — list every registered Mosh tool.
+#[get("/api/tools")]
+async fn list_tools() -> HttpResponse {
+    let tools = tools::registry();
+    let list: Vec<Value> = tools.iter().map(tools::tool_json).collect();
+    HttpResponse::Ok().json(json!({
+        "count": list.len(),
+        "tools": list,
+    }))
+}
+
+/// `POST /api/tools/{id}` — invoke a tool by id with a JSON argument object.
+#[post("/api/tools/{id}")]
+async fn run_tool(
+    path: web::Path<String>,
+    body: web::Json<Value>,
+) -> HttpResponse {
+    let id = path.into_inner();
+    match tools::invoke(&id, &body.0) {
+        Ok(result) => HttpResponse::Ok().json(json!({
+            "tool": id,
+            "result": result,
+        })),
+        Err(e) => HttpResponse::BadRequest().json(json!({
+            "tool": id,
+            "error": e,
+        })),
+    }
 }
 
 #[post("/api/chat")]
@@ -450,6 +489,10 @@ async fn main() -> std::io::Result<()> {
     log::info!(
         "Research agent enabled — brain-powered research reports at /api/agents/research"
     );
+    log::info!(
+        "Tool ecosystem — {} tools registered at /api/tools",
+        tools::registry().len()
+    );
 
     HttpServer::new(move || {
         App::new()
@@ -467,6 +510,8 @@ async fn main() -> std::io::Result<()> {
             .service(agents_status_handler)
             .service(support_test)
             .service(research_query)
+            .service(list_tools)
+            .service(run_tool)
     })
     .bind(format!("{}:{}", bind, port))?
     .run()

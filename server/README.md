@@ -17,11 +17,17 @@ word**.
 - **NeonDB** — chat history is persisted to Neon (Postgres). If `DATABASE_URL`
   is missing or unreachable, the server runs in-memory so chat still works.
 - **UI** — `GET /` serves the glassmorphism, bold, sleek chat + file + agents
-  interface.
+  + tools interface.
 - **Agents — Customer Support (WhatsApp)** — the first Mosh agent. It receives
   inbound WhatsApp messages on the webhook, generates a reply with the Mosh
   brain (a customer-support system prompt + per-contact conversation memory),
   and sends it back through the WhatsApp Cloud API.
+- **Agents — Research** — the second Mosh agent. It turns a topic or question
+  into a structured report (summary, key findings, analysis, next steps) with
+  the Groq brain, keeping a short history of recent queries for context.
+- **Tool Ecosystem** — a central registry of reusable capabilities any agent
+  can call. The first ten tools cover text, JSON, Markdown, encoding and
+  generation utilities (`GET /api/tools`, `POST /api/tools/{id}`).
 
 ## Agents
 
@@ -50,6 +56,36 @@ redelivery. Non-text messages (image, voice, etc.) get a sensible fallback body.
 4. Set the webhook URL in the App dashboard to
    `https://<your-service>/webhook/whatsapp` with the verify token you choose.
 
+### Research — brain-powered
+
+The second agent. Brain-powered — no external credentials beyond the Groq keys.
+`POST /api/agents/research` takes `{ topic, focus?, depth? }` and returns a
+structured markdown report. `depth` is `brief`, `standard` (default) or `deep`.
+The agent keeps a capped history of recent queries so follow-up questions stay
+in context.
+
+## Tools
+
+Reusable capabilities shared across the agent workforce through a central
+registry in `src/tools.rs`. Each tool has an id, name, description, category,
+parameter list, and a handler.
+
+| Tool | Category | Purpose |
+|------|----------|---------|
+| `text_stats` | Text | Character / word / line / sentence counts + reading time |
+| `json_tool` | Data | Parse, pretty-print, minify or query JSON by dot-path |
+| `markdown_strip` | Text | Markdown → plain text + extracted headings |
+| `slugify` | Text | Text → URL-safe slug |
+| `case_convert` | Text | camel / snake / kebab / title / upper / lower |
+| `base64_codec` | Encoding | Base64 encode / decode |
+| `url_codec` | Encoding | URL percent-encode / decode |
+| `word_freq` | Text | Top word frequencies in a text |
+| `text_diff` | Text | Compare two texts (common / added / removed lines) |
+| `random_gen` | Generation | UUID / random string / number / choice |
+
+Invoke any tool with `POST /api/tools/{id}` and a JSON argument object; the
+result comes back as JSON. The UI has a **Tools** tab to browse and run them.
+
 ## Endpoints
 
 | Method | Path                       | Purpose                                         |
@@ -62,8 +98,11 @@ redelivery. Non-text messages (image, voice, etc.) get a sensible fallback body.
 | GET    | `/api/file`               | Return a file (`?name=…`)                      |
 | GET    | `/webhook/whatsapp`       | WhatsApp webhook verification handshake        |
 | POST   | `/webhook/whatsapp`       | Inbound WhatsApp messages (support agent)      |
-| GET    | `/api/agents/status`      | Agent configuration + liveness                 |
+| GET    | `/api/agents/status`      | Agent + tool configuration and liveness         |
 | POST   | `/api/agents/support/test` | Generate a support reply (`{ "message": "…" }`) |
+| POST   | `/api/agents/research`    | Research report (`{ "topic": "…", "focus"?, "depth"? }`) |
+| GET    | `/api/tools`              | List all registered tools                       |
+| POST   | `/api/tools/{id}`         | Invoke a tool with a JSON argument object      |
 
 ## Run locally
 
@@ -134,7 +173,8 @@ server/
 └── src/
     ├── main.rs         # Actix server, routes, streaming + webhook handlers
     ├── brain.rs        # Groq client, 5-key rotation, streaming + completion
-    ├── agent.rs        # Customer Support agent (WhatsApp Cloud API)
+    ├── agent.rs        # Agents: Customer Support (WhatsApp) + Research
+    ├── tools.rs        # Tool ecosystem: central registry + 10 tools
     ├── db.rs           # NeonDB (sqlx) with in-memory fallback
     └── ui.rs           # embedded glassmorphism HTML/CSS/JS
 ```
