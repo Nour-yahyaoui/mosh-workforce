@@ -132,6 +132,23 @@ pub const INDEX: &str = r##"<!doctype html>
   .agent-desc{font-size:13px;color:var(--muted);line-height:1.6;margin-top:12px}
   .agent-test{flex:1;display:flex;flex-direction:column;gap:12px;overflow:hidden}
   .agent-test textarea{resize:none;height:120px;padding:13px 15px;border-radius:14px;border:1px solid var(--glass-bd);background:rgba(255,255,255,.05);color:var(--text);font-size:14px;font-family:inherit;outline:none}
+  .workforce{margin-top:16px;background:var(--glass-strong);border:1px solid var(--glass-bd);border-radius:16px;padding:18px;overflow-y:auto;flex:1;display:flex;flex-direction:column}
+  .workforce-head{display:flex;flex-direction:column;gap:4px;margin-bottom:14px}
+  .workforce-head h3{margin:0;font-size:14px;letter-spacing:1.5px;color:var(--text);text-transform:uppercase}
+  .workforce-sub{margin:0;font-size:12px;color:var(--muted)}
+  .workforce-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;margin-bottom:14px}
+  .wf-card{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:14px;cursor:pointer;transition:.18s;outline:none}
+  .wf-card:hover{border-color:rgba(34,211,238,.5);transform:translateY(-2px)}
+  .wf-card.active{border-color:rgba(34,211,238,.8);background:rgba(34,211,238,.1);box-shadow:0 6px 20px rgba(34,211,238,.15)}
+  .wf-ico{font-size:22px;width:40px;height:40px;display:grid;place-items:center;border-radius:10px;background:rgba(34,211,238,.12);border:1px solid rgba(34,211,238,.25);margin-bottom:10px}
+  .wf-name{font-size:14px;font-weight:800;letter-spacing:.5px}
+  .wf-role{font-size:11px;color:#38bdf8;margin-top:2px;text-transform:uppercase;letter-spacing:1px}
+  .wf-desc{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.5}
+  .workforce-test{margin-top:auto;display:flex;flex-direction:column;gap:12px}
+  .wt-head{display:flex;align-items:center;gap:10px}
+  .wt-head b{font-size:15px;font-weight:800}
+  .wt-head .agent-state{margin-left:auto}
+  #wf-input{resize:none;height:100px;padding:13px 15px;border-radius:14px;border:1px solid var(--glass-bd);background:rgba(255,255,255,.05);color:var(--text);font-size:14px;font-family:inherit;outline:none}
   .agent-test textarea:focus{border-color:var(--cyan)}
   .agent-test input{padding:11px 14px;border-radius:12px;border:1px solid var(--glass-bd);background:rgba(255,255,255,.05);color:var(--text);font-size:14px;font-family:inherit;outline:none}
   .agent-test input:focus{border-color:var(--cyan)}
@@ -296,6 +313,28 @@ pub const INDEX: &str = r##"<!doctype html>
             <button class="send" id="research-send-btn">Research</button>
             <div class="agent-reply empty" id="research-reply">The research report will appear here.</div>
           </div>
+        </div>
+      </div>
+
+      <div class="workforce">
+        <div class="workforce-head">
+          <h3>Full Mosh Workforce</h3>
+          <p class="workforce-sub" id="workforce-sub">Loading the roster…</p>
+        </div>
+        <div class="workforce-grid" id="workforce-grid"></div>
+        <div class="workforce-test">
+          <div class="wt-head">
+            <b id="wf-agent-name">—</b>
+            <span class="tool-id mono" id="wf-agent-id">—</span>
+            <span class="agent-state" id="wf-agent-state">—</span>
+          </div>
+          <p class="tool-desc" id="wf-agent-desc">Select an agent to test it.</p>
+          <textarea id="wf-input" placeholder="Type a task for this agent…"></textarea>
+          <div class="tool-run-btns">
+            <button class="send" id="wf-run-btn">Run agent</button>
+            <button class="send ghost" id="wf-sample-btn">Fill sample</button>
+          </div>
+          <div class="agent-reply empty" id="wf-reply">The agent's reply will appear here.</div>
         </div>
       </div>
     </section>
@@ -471,6 +510,64 @@ async function testResearch(){
   }
 }
 
+// ---- Full Mosh Workforce ----
+const WF_ICONS={coder:'💻',qa:'🧪',analyst:'📊',writer:'✍️',summarizer:'📋',translator:'🌐',explainer:'💡',operator:'⚙️',security:'🛡️',docs:'📚',support:'💬',research:'🔬'};
+let WF_AGENTS=[];
+let WF_ACTIVE=null;
+const WF_SAMPLES={
+  coder:'Write a Rust function that reverses a string by chars.',
+  qa:'Review this logic for bugs: loop from i=0 to len, push arr[i] to out, then pop.',
+  analyst:'Analyze these quarterly sales figures and name the top trend.',
+  writer:'Write a short, punchy product update announcing the Mosh workforce.',
+  summarizer:'Summarize this in three bullets: Mosh is a Rust AI workforce OS that coordinates specialized agents, runs a tool ecosystem, and powers a brain-driven agent roster for support, research, code, analysis and more.',
+  translator:'Translate "The Mosh brain coordinates a growing workforce" into French.',
+  explainer:'Explain how an AI agent workforce works, simply.',
+  operator:'Break down "prepare a weekly status report" into steps and execute the outline.',
+  security:'Audit this snippet for vulnerabilities: let cmd = format!("run {}", user_input); system(cmd).',
+  docs:'Extract the key points and structure from this document: Mosh is a Rust-native AI workforce operating system. It runs a brain, a tool ecosystem, and a roster of agents including coder, qa, analyst, writer and security.'
+};
+async function loadWorkforce(){
+  try{
+    const r=await fetch('/api/agents');const j=await r.json();
+    WF_AGENTS=j.agents||[];
+    const wf=WF_AGENTS.filter(a=>a.workforce).flatMap(a=>a.workforce)||WF_AGENTS;
+    const grid=$('workforce-grid');grid.innerHTML='';
+    wf.forEach(a=>{
+      const c=document.createElement('div');c.className='wf-card';c.dataset.id=a.id;
+      c.innerHTML='<div class="wf-ico">'+(WF_ICONS[a.id]||'🤖')+'</div><div class="wf-name">'+a.name+'</div><div class="wf-role">'+a.role+'</div><div class="wf-desc">'+a.description+'</div>';
+      c.addEventListener('click',()=>selectWorkforce(a.id));
+      grid.appendChild(c);
+    });
+    $('workforce-sub').textContent=wf.length+' brain-powered agents · running on the Mosh brain';
+  }catch(e){$('workforce-sub').textContent='Could not load workforce: '+e.message;}
+}
+function selectWorkforce(id){
+  WF_ACTIVE=id;
+  const a=(WF_AGENTS.filter(x=>x.workforce).flatMap(x=>x.workforce)||WF_AGENTS).find(x=>x.id===id);
+  document.querySelectorAll('.wf-card').forEach(c=>c.classList.toggle('active',c.dataset.id===id));
+  if(a){
+    $('wf-agent-name').textContent=a.name;
+    $('wf-agent-id').textContent=a.id;
+    $('wf-agent-desc').textContent=a.description;
+    $('wf-agent-state').textContent='SELECTED';
+    $('wf-agent-state').className='agent-state on';
+    $('wf-input').placeholder='Type a task for '+a.name+'…';
+  }
+}
+async function runWorkforce(){
+  if(!WF_ACTIVE){$('wf-reply').textContent='Select an agent from the grid first.';$('wf-reply').className='agent-reply empty';return;}
+  const input=$('wf-input').value.trim();
+  const out=$('wf-reply');
+  if(!input){out.textContent='Enter a task for the agent.';out.className='agent-reply empty';return;}
+  out.textContent=WF_ACTIVE+' is working through the task…';out.className='agent-reply loading';
+  try{
+    const r=await fetch('/api/agents/'+encodeURIComponent(WF_ACTIVE),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({input:input})});
+    const j=await r.json();
+    if(j.error){out.textContent='⚠ '+j.error;out.className='agent-reply error';return;}
+    out.textContent=j.reply;out.className='agent-reply';
+  }catch(e){out.textContent='⚠ '+e.message;out.className='agent-reply error';}
+}
+
 let TOOLS=[];
 let SAMPLES={
   text_stats:'{"text":"Mosh is a Rust-native AI workforce operating system. It coordinates specialized agents."}',
@@ -587,9 +684,12 @@ $('research-send-btn').addEventListener('click',testResearch);
 $('research-topic').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();testResearch();}});
 $('tool-run-btn').addEventListener('click',runTool);
 $('tool-sample-btn').addEventListener('click',()=>{const id=$('tool-id').textContent;if(SAMPLES[id]){$('tool-args').value=SAMPLES[id];}});
+$('wf-run-btn').addEventListener('click',runWorkforce);
+$('wf-input').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();runWorkforce();}});
+$('wf-sample-btn').addEventListener('click',()=>{if(WF_ACTIVE&&WF_SAMPLES[WF_ACTIVE]){$('wf-input').value=WF_SAMPLES[WF_ACTIVE];}});
 
-loadStatus();loadFiles();loadTools();
-addMsg('assistant','Mosh leader brain is online. Ask me anything, open the Files tab to stream a file, the Agents tab to test the WhatsApp support and research agents, or the Tools tab to run the Mosh tool ecosystem.',false);
+loadStatus();loadFiles();loadTools();loadWorkforce();
+addMsg('assistant','Mosh leader brain is online. Ask me anything, open the Files tab to stream a file, the Agents tab to test the full workforce and the WhatsApp support + research agents, or the Tools tab to run the Mosh tool ecosystem.',false);
 </script>
 </body>
 </html>"##;

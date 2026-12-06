@@ -25,9 +25,13 @@ word**.
 - **Agents — Research** — the second Mosh agent. It turns a topic or question
   into a structured report (summary, key findings, analysis, next steps) with
   the Groq brain, keeping a short history of recent queries for context.
+- **Agents — Workforce** — a growing roster of **brain-powered agents** (coder,
+  QA, analyst, writer, summarizer, translator, explainer, operator, security,
+  docs). All run on the Mosh brain and are invoked the same way with
+  `POST /api/agents/{id}` and `{ "input": "…" }`.
 - **Tool Ecosystem** — a central registry of reusable capabilities any agent
-  can call. The first ten tools cover text, JSON, Markdown, encoding and
-  generation utilities (`GET /api/tools`, `POST /api/tools/{id}`).
+  can call. **30 tools** cover text, data, encoding, generation, time and web
+  utilities (`GET /api/tools`, `POST /api/tools/{id}`).
 
 ## Agents
 
@@ -64,6 +68,29 @@ structured markdown report. `depth` is `brief`, `standard` (default) or `deep`.
 The agent keeps a capped history of recent queries so follow-up questions stay
 in context.
 
+### Workforce — brain-powered agents
+
+The full Mosh workforce is a roster of **brain-powered agents**, each with a
+distinct responsibility and system prompt. They share one brain and one
+invocation path:
+
+| Agent | Role | Description |
+|-------|------|-------------|
+| `coder` | Engineering | Writes, explains, reviews and debugs code |
+| `qa` | Quality | Reviews outcomes for correctness and suggests tests |
+| `analyst` | Analysis | Analyzes data and text for clear insights |
+| `writer` | Content | Writes and polishes content for any audience |
+| `summarizer` | Compression | Condenses long text into a faithful summary |
+| `translator` | Localization | Translates text between languages |
+| `explainer` | Education | Explains concepts clearly for any level |
+| `operator` | Operations | General task execution and coordination |
+| `security` | Security | Reviews code and systems for security issues |
+| `docs` | Knowledge | Extracts, structures and summarizes knowledge |
+
+`GET /api/agents` lists the full roster (support + research + the 10 workforce
+agents). Invoke any with `POST /api/agents/{id}` and `{ "input": "…", "context"? }`.
+The UI **Agents** tab renders the roster as a grid with a live test panel.
+
 ## Tools
 
 Reusable capabilities shared across the agent workforce through a central
@@ -82,6 +109,26 @@ parameter list, and a handler.
 | `word_freq` | Text | Top word frequencies in a text |
 | `text_diff` | Text | Compare two texts (common / added / removed lines) |
 | `random_gen` | Generation | UUID / random string / number / choice |
+| `count_occurrences` | Text | Count how often a substring appears |
+| `reverse_text` | Text | Reverse a string (unicode-safe) |
+| `sort_lines` | Text | Sort text lines ascending / descending |
+| `dedupe_lines` | Text | Remove duplicate lines |
+| `extract_emails` | Web | Extract email addresses from text |
+| `extract_urls` | Web | Extract http(s) URLs from text |
+| `head_tail` | Text | Get the first/last N lines |
+| `number_format` | Data | Format a number with thousands separators |
+| `timestamp_now` | Time | Current Unix + ISO-8601 timestamp |
+| `date_format` | Time | Format a Unix timestamp to ISO-8601 |
+| `hash_tool` | Data | SHA-256 hash of any string |
+| `lorem_ipsum` | Generation | Generate placeholder text |
+| `password_gen` | Generation | Generate a secure random password |
+| `csv_parse` | Data | Parse CSV into JSON rows (quote-aware) |
+| `json_to_csv` | Data | Convert a JSON array to CSV |
+| `text_replace` | Text | Replace all occurrences of a substring |
+| `truncate_text` | Text | Truncate text to a max length |
+| `list_ops` | Data | Sort / reverse / dedupe a list |
+| `palindrome_check` | Text | Check if text is a palindrome |
+| `char_frequency` | Text | Character frequency table |
 
 Invoke any tool with `POST /api/tools/{id}` and a JSON argument object; the
 result comes back as JSON. The UI has a **Tools** tab to browse and run them.
@@ -101,6 +148,8 @@ result comes back as JSON. The UI has a **Tools** tab to browse and run them.
 | GET    | `/api/agents/status`      | Agent + tool configuration and liveness         |
 | POST   | `/api/agents/support/test` | Generate a support reply (`{ "message": "…" }`) |
 | POST   | `/api/agents/research`    | Research report (`{ "topic": "…", "focus"?, "depth"? }`) |
+| GET    | `/api/agents`             | List the full workforce roster                  |
+| POST   | `/api/agents/{id}`        | Run a workforce agent (`{ "input": "…", "context"? }`) |
 | GET    | `/api/tools`              | List all registered tools                       |
 | POST   | `/api/tools/{id}`         | Invoke a tool with a JSON argument object      |
 
@@ -187,8 +236,8 @@ server/
 └── src/
     ├── main.rs         # Actix server, routes, streaming + webhook handlers
     ├── brain.rs        # Groq client, 5-key rotation, streaming + completion
-    ├── agent.rs        # Agents: Customer Support (WhatsApp) + Research
-    ├── tools.rs        # Tool ecosystem: central registry + 10 tools
+    ├── agent.rs        # Agents: Support (WhatsApp) + Research + 10-agent workforce
+    ├── tools.rs        # Tool ecosystem: central registry + 30 tools
     ├── db.rs           # NeonDB (sqlx) with in-memory fallback
     └── ui.rs           # embedded glassmorphism HTML/CSS/JS
 ```

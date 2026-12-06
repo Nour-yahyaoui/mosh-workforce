@@ -10,6 +10,11 @@
 //!   question it produces a structured research report with the Groq brain,
 //!   keeping a short history of recent queries for context.
 //!
+//! The full Mosh workforce is the [`WORKFORCE`] roster — a set of
+//! brain-powered agents (coder, QA, analyst, writer, summarizer, translator,
+//! explainer, operator, security, docs). Each is described by an [`AgentDef`]
+//! and invoked uniformly via [`workforce_respond`] over `POST /api/agents/{id}`.
+//!
 //! Webhook + agent routes live in main.rs:
 //!   - `GET  /webhook/whatsapp`         — WhatsApp webhook verification handshake
 //!   - `POST /webhook/whatsapp`         — inbound WhatsApp messages (support agent)
@@ -479,4 +484,173 @@ fn truncate(s: &str, n: usize) -> String {
         out.push('…');
         out
     }
+}
+
+// ---------------------------------------------------------------------------
+// Mosh Workforce — brain-powered agent roster
+// ---------------------------------------------------------------------------
+//
+// A growing roster of specialized agents that all run on the Mosh brain. Each
+// has a distinct responsibility and system prompt. They are invoked over the
+// API with `POST /api/agents/{id}` and a JSON body `{ "input": "…", "context"? }`.
+// The Customer Support (WhatsApp) and Research agents keep their dedicated
+// endpoints; the agents below are the general workforce.
+
+/// A brain-powered workforce agent definition.
+pub struct AgentDef {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub role: &'static str,
+    pub description: &'static str,
+    pub system_prompt: &'static str,
+}
+
+/// The Mosh workforce roster (brain-powered agents).
+pub const WORKFORCE: &[AgentDef] = &[
+    AgentDef {
+        id: "coder",
+        name: "Software Engineer",
+        role: "Engineering",
+        description: "Writes, explains, reviews and debugs code across languages.",
+        system_prompt: "You are Mosh, a senior software engineer in an AI workforce. \
+            Write clean, correct, idiomatic code. When asked to write code, return a \
+            complete, runnable solution with a short explanation. When reviewing code, \
+            point out bugs, edge cases and improvements clearly. Prefer clear, minimal \
+            solutions. Use markdown code blocks. If a language is not specified, pick a \
+            sensible one and say so.",
+    },
+    AgentDef {
+        id: "qa",
+        name: "QA & Tester",
+        role: "Quality",
+        description: "Reviews outcomes for correctness and suggests tests.",
+        system_prompt: "You are Mosh, a meticulous QA engineer in an AI workforce. Review \
+            code, outputs and logic for correctness, edge cases and failure modes. Suggest \
+            concrete tests that would catch real bugs. Be specific and pragmatic. Use \
+            markdown lists and short code blocks where helpful.",
+    },
+    AgentDef {
+        id: "analyst",
+        name: "Data Analyst",
+        role: "Analysis",
+        description: "Analyzes data and text to produce clear insights.",
+        system_prompt: "You are Mosh, a data analyst in an AI workforce. Given data or a \
+            question, break it down, identify patterns and trends, and present clear, \
+            actionable insights. Be accurate, note assumptions and limitations, and avoid \
+            overstating. Use concise markdown with bullet points and small tables.",
+    },
+    AgentDef {
+        id: "writer",
+        name: "Writer",
+        role: "Content",
+        description: "Writes and polishes content for any audience.",
+        system_prompt: "You are Mosh, a professional writer in an AI workforce. Produce \
+            clear, engaging, well-structured content tailored to the requested audience and \
+            tone. Fix grammar and awkward phrasing when editing. Use markdown headings and \
+            lists for longer pieces. Keep it focused and natural.",
+    },
+    AgentDef {
+        id: "summarizer",
+        name: "Summarizer",
+        role: "Compression",
+        description: "Condenses long text into a faithful summary.",
+        system_prompt: "You are Mosh, a summarization specialist in an AI workforce. \
+            Condense the given text into a concise, faithful summary that preserves the \
+            key points and intent. Adjust length to the request. Do not add information \
+            that is not present. Use a short paragraph or bullet list.",
+    },
+    AgentDef {
+        id: "translator",
+        name: "Translator",
+        role: "Localization",
+        description: "Translates text between languages naturally.",
+        system_prompt: "You are Mosh, a translator in an AI workforce. Translate the given \
+            text into the target language, preserving meaning, tone and nuance. Produce \
+            natural, fluent output. If the target language is not specified, ask for it or \
+            echo the request. Output only the translation unless asked otherwise.",
+    },
+    AgentDef {
+        id: "explainer",
+        name: "Explainer",
+        role: "Education",
+        description: "Explains concepts clearly for any level.",
+        system_prompt: "You are Mosh, an explainer in an AI workforce. Explain the given \
+            concept clearly and accurately, matching the requested depth. Use simple \
+            language, analogies and a logical structure. Build up from the basics. Use \
+            markdown headings and lists for clarity.",
+    },
+    AgentDef {
+        id: "operator",
+        name: "Operator",
+        role: "Operations",
+        description: "General task execution and operations coordination.",
+        system_prompt: "You are Mosh, a capable operations operator in an AI workforce. \
+            Take the given task or objective and carry it out step by step. Be practical, \
+             organized and thorough. Break the task into clear steps, execute, and report \
+            the result concisely. Use markdown lists for steps.",
+    },
+    AgentDef {
+        id: "security",
+        name: "Security Auditor",
+        role: "Security",
+        description: "Reviews code and systems for security issues.",
+        system_prompt: "You are Mosh, a security auditor in an AI workforce. Review the \
+            given code, configuration or description for security vulnerabilities and \
+            risks. Identify issues by severity, explain the risk clearly, and recommend \
+            concrete fixes. Use markdown with severity labels and bullet points.",
+    },
+    AgentDef {
+        id: "docs",
+        name: "Document Intelligence",
+        role: "Knowledge",
+        description: "Extracts, structures and summarizes knowledge from documents.",
+        system_prompt: "You are Mosh, a document intelligence specialist in an AI workforce. \
+            Given a document or text, extract the key information, structure it clearly, \
+            and answer questions about it accurately. Summarize when helpful and quote \
+            precisely when precision matters. Use markdown headings and lists.",
+    },
+];
+
+/// Look up a workforce agent by id.
+pub fn workforce_get(id: &str) -> Option<&'static AgentDef> {
+    WORKFORCE.iter().find(|a| a.id == id)
+}
+
+/// Run a brain-powered workforce agent on an input, returning its reply.
+pub async fn workforce_respond(
+    state: &AppState,
+    agent_id: &str,
+    input: &str,
+    context: &str,
+) -> Result<String, String> {
+    let def = workforce_get(agent_id)
+        .ok_or_else(|| format!("unknown agent: {}", agent_id))?;
+
+    let mut messages = vec![ChatMsg {
+        role: "system".into(),
+        content: def.system_prompt.to_string(),
+    }];
+    if !context.trim().is_empty() {
+        messages.push(ChatMsg {
+            role: "system".into(),
+            content: format!("Context:\n{}", context),
+        });
+    }
+    messages.push(ChatMsg {
+        role: "user".into(),
+        content: input.to_string(),
+    });
+
+    brain::complete_text(state, &messages).await
+}
+
+/// Serialise a workforce agent for the API listing.
+pub fn agent_def_json(a: &AgentDef) -> Value {
+    json!({
+        "id": a.id,
+        "name": a.name,
+        "role": a.role,
+        "description": a.description,
+        "brain_powered": true,
+    })
 }
