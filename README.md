@@ -68,6 +68,11 @@ Pompei consists of several interconnected layers.
 | Runtime Infrastructure | Processes, resources, communication, and execution |
 | Security Layer | Permissions, isolation, credentials, and approvals |
 | Management Interface | Configuration, monitoring, and administration |
+| **Pompei Memory** | Persistent user memory, reviews, and forward-looking notes |
+| **Memory Agent** | Dedicated agent that owns memory and answers Pompei's requests |
+| **Pompei Cloud Server** | Cloud-hosted keys vault, AI gateway, and contribution hub |
+| **Skill Registry** | Discoverable index of reusable how-to skills |
+| **Skill Factory** | Creation and management of new skills |
 
 These components are designed to work together while remaining modular.
 
@@ -266,6 +271,19 @@ Capabilities:
 - Validate information across sources.
 - Produce structured research reports with references.
 
+### 11. Memory Agent — The Rememberer
+
+Responsible for one thing only: remembering. This is the dedicated memory keeper of the entire ecosystem.
+
+Capabilities:
+- Capture everything the user talks about: requests, context, decisions, and especially reviews.
+- When the user reviews something, record the **thing**, the **situation**, and a **Pompei note** for next time.
+- Own and maintain **its own dedicated memory database**, separate from all other agents.
+- Answer **Pompei's requests** with the relevant stored memory.
+- Never lose or overwrite a recorded memory without an explicit instruction.
+
+It does not build, deploy, or execute tasks. Its only job is to remember, store, and recall — so Pompei always has a complete, persistent picture of the user and what has been approved or rejected.
+
 ---
 
 # 6. Agents and Tools — Two Different Concepts
@@ -414,6 +432,7 @@ When a new agent is genuinely required, the process can look like this:
 7. Verify its behavior and permissions.
 8. Register it in the Agent Registry.
 9. Make it available to Pompei and authorized users.
+10. **Contribute it** — send the agent's code, manifest, and tests to the **Pompei Cloud Server**, which opens a pull request to the repository via the dedicated `pompei` account (see Section 13). Once merged, the agent is a permanent, reusable part of the repository and is found on GitHub in future sessions without being rebuilt.
 
 ### Example
 
@@ -449,6 +468,7 @@ The process:
 6. Validate its security and behavior.
 7. Register it in the Tool Registry.
 8. Make it available to authorized agents.
+9. **Contribute it** — send the tool's code, schema, and tests to the **Pompei Cloud Server**, which opens a pull request to the repository via the dedicated `pompei` account (see Section 13). Once merged, the tool is a permanent, reusable capability found on GitHub in future sessions without being rebuilt.
 
 ### Why this matters
 
@@ -460,7 +480,78 @@ This makes Pompei progressively more extensible.
 
 ---
 
-# 10. Agent Communication and Coordination
+# 10. Pompei Skills — The Skill Layer
+
+Skills are how Pompei packages *know-how*. A skill is a self-contained, portable bundle of procedural guidance — typically a folder with a `SKILL.md` brief plus any references, templates, and assets — that tells Pompei *how* to approach a kind of task. Skills complete the capability model alongside agents and tools.
+
+### The three-way distinction
+
+| Concept | What it is | Example |
+|---|---|---|
+| **Agent** | An intelligent worker that receives an objective and produces a result | Software Engineer, Deep Researcher |
+| **Tool** | A reusable technical operation | Shell Executor, Web Search, PDF Reader |
+| **Skill** | Reusable *how-to* guidance — a playbook Pompei follows | `distinctive-visual-style`, `appsec-hardening`, `write-documentation` |
+
+Agents *use* tools. Skills *guide* Pompei Core and agents on how to work. One skill can guide many agents, and many skills can be combined for one request.
+
+### 10.1 The Skill Registry
+
+Pompei keeps a **Skill Registry** — a discoverable index of every available skill, recording its name, purpose, when to use it, what it needs, and where it lives. Skills are loaded on demand by intent: Pompei understands the request and selects the relevant skills automatically, or the user names a skill explicitly.
+
+Skills can be sourced from anywhere:
+
+- **Local** — a `skills/` folder in the workspace.
+- **Drive / zip** — imported bundles (e.g. a private skill library exported as a zip).
+- **Repository** — skills contributed by Pompei and pulled from GitHub.
+- **Cloud** — the cloud server's skill registry (see Section 13).
+- **Marketplace** — installable skill packages.
+
+### 10.2 Integrating skills
+
+The flow for using a skill:
+
+1. Pompei identifies the task and matches it to relevant skills in the registry.
+2. It loads the skill's `SKILL.md` and any referenced files.
+3. It follows the skill's process while respecting the user's specific instructions and the project's context.
+4. It verifies the result against the skill's Definition of Done.
+
+Skills are **composable** — Pompei can apply several skills together for one request (e.g. a security task might combine `appsec-hardening` with `code-review-and-audit`).
+
+Skills are **advisory guidance, not overrides** — the user's explicit instructions and the project's constraints always take priority over any skill.
+
+### 10.3 Creating new skills (the Skill Factory)
+
+When Pompei repeatedly performs a kind of work — or the user asks for a new playbook — Pompei can author a new skill through the **Skill Factory**, a sibling to the Agent Factory and Tool Factory. The process:
+
+1. **Identify** the recurring work or missing guidance.
+2. **Define** the skill — purpose, when to use it, inputs, expected outputs.
+3. **Write the `SKILL.md`** — a clear, self-contained brief: the process, non-negotiables, checklists, and pitfalls.
+4. **Add references** — templates, examples, and assets the skill needs.
+5. **Test it** — apply the skill to a real task and verify it produces correct, consistent results.
+6. **Validate** — ensure it does not contradict the user's standing rules or other skills.
+7. **Register** it in the Skill Registry.
+8. **Make it available** to Pompei and authorized agents.
+9. **Contribute it** — send the skill to the cloud server, which opens a PR to the repository via the `pompei` account and records it in the manifest (see Section 13), so any future session finds and reuses it on GitHub.
+
+### 10.4 The three factories cover the three ways to grow
+
+A skill adds *know-how* without adding a new agent or tool — the lightest-weight extension. Together, the three factories cover the three dimensions of growth:
+
+- **Skill Factory** → new **how-to** (guidance)
+- **Agent Factory** → new **worker** (intelligence)
+- **Tool Factory** → new **capability** (operation)
+
+### 10.5 Skill quality bar
+
+- **Self-contained** — a skill works from its own folder without hidden context.
+- **Honest** — no fabricated steps, no invented file:line, no unsupported claims.
+- **Checkable** — includes a clear Definition of Done / verification step.
+- **Non-overlapping** — prefer composing skills over duplicating them.
+- **Respects user rules** — skills never override the user's standing instructions or security policy.
+
+---
+
+# 11. Agent Communication and Coordination
 
 Agents need a standard way to communicate with Pompei and exchange task information.
 
@@ -510,7 +601,112 @@ Pompei monitors these states and uses them to manage execution and recovery.
 
 ---
 
-# 11. AI Infrastructure — Providers and Models
+# 12. Pompei Memory — The Remembering Layer
+
+Pompei must never forget the user. Memory is a first-class, always-on capability of the ecosystem, not an afterthought. It has two parts: a persistent **memory folder** and a dedicated **Memory Agent**.
+
+### 11.1 The Memory Folder
+
+Inside Pompei, a dedicated `memory/` folder holds everything the user has talked about. It is the written, auditable record of the relationship between the user and the workforce.
+
+The folder is organized into files that capture, in plain structured text:
+
+- **Conversations** — the user's requests, context, decisions, and instructions.
+- **Reviews** — every time the user reviews something the workforce produced.
+- **Notes** — Pompei's own notes on what to remember and do differently next time.
+
+### 11.2 What a review records
+
+When the user says something is good (or bad), Pompei does not just acknowledge it — it saves a complete, structured memory entry containing three things:
+
+1. **The thing** — exactly what was reviewed (the deliverable, feature, or result).
+2. **The situation** — the context: what the task was, what was done, and why it was reviewed.
+3. **The Pompei note** — a short, forward-looking note for next time: the rule, preference, or lesson to apply in all future work.
+
+Example — the user says "this is good":
+
+> **Thing:** the dark-mode toggle on the settings screen.
+> **Situation:** built for the settings redesign; the first pass had no theme switch; the user reviewed the live preview.
+> **Pompei note:** for this product, a visible theme switch belongs in settings and must persist the choice — keep doing this.
+
+Positive reviews become **keep doing this** rules. Negative reviews become **never do this again** rules. Each entry is dated and linked to the relevant project so Pompei can recall it later.
+
+### 11.3 The Memory Agent
+
+To keep memory reliable and centralized, Pompei has a dedicated **Memory Agent** whose only job is to remember.
+
+The Memory Agent:
+
+- Owns and maintains **its own dedicated memory database**, separate from other agents, so memory is never scattered or lost.
+- Reads the `memory/` folder and persists every conversation, review, and note into that database.
+- Answers **Pompei's requests**: when Pompei Core needs to know something about the user or past work, it sends a memory request, and the Memory Agent returns the relevant stored information.
+- Never forgets: recorded memories are retained and recalled on demand, unless the user explicitly asks to remove them.
+
+### 11.4 How it works with Pompei
+
+1. The user talks, reviews, or gives feedback.
+2. The Memory Agent captures it, writes the structured entry (thing + situation + Pompei note), and saves it in its database and the `memory/` folder.
+3. When Pompei Core plans new work, it queries the Memory Agent: *"what has the user approved or rejected here?"*
+4. The Memory Agent answers with the relevant memories, so Pompei builds on what the user already likes and avoids what they already rejected.
+
+Memory is the reason Pompei gets better with the user over time — every review becomes a rule, and every rule is always available when the next task begins.
+
+---
+
+# 13. Pompei Cloud Server — Keys, Gateway & Contribution Hub
+
+A cloud-hosted control plane that keeps Pompei's sensitive infrastructure off the local machine and turns every locally-built capability into a permanent, reusable contribution to the repository.
+
+### 12.1 What the server owns
+
+- **API keys & credentials** — the central credential vault. All provider API keys and secrets live on the server, encrypted, never in the local workspace or chat. The local `.env` is only for initial bootstrap, not permanent storage.
+- **AI Gateway** — the unified provider gateway, model router, quota manager, and fallback logic. Agents request an AI capability; the server selects the provider/model, manages quotas, and handles fallback. Local Pompei sessions never hold provider keys.
+- **Contribution hub** — receives newly built agent/tool code from Pompei and turns it into pull requests to the origin repository.
+
+### 12.2 The contribution flow (new agent/tool → repository)
+
+When Pompei builds a new agent or tool through the Agent Factory or Tool Factory, the flow is:
+
+1. **Build** it in the current workspace.
+2. **Test** it in an isolated environment; verify behavior and permissions.
+3. **Use** it successfully in the current workspace.
+4. **Send the code to the cloud server** — the agent/tool source, its manifest, tests, and docs.
+5. The server opens a **new pull request** to the origin repository using the dedicated **`pompei` GitHub account**.
+6. Once the user merges the PR, the capability becomes a permanent part of the repository.
+
+### 12.3 The `pompei` account and the manifest role file
+
+- A separate GitHub account named **`pompei`** is created for Pompei's contributions. Its **GitHub personal access token is stored on the cloud server** (encrypted) — never in chat, logs, or the local workspace.
+- The server is the **only** component that writes to the repository for contributions; local Pompei sessions never open these PRs directly.
+- Along with each contribution, the server writes a **manifest / role file** (e.g. `registry/manifest.yaml`) that records the contributed agent/tool: name, purpose, version, files, tests, required permissions, and how to run it.
+
+### 12.4 Discovery — no wasted tokens on the next session
+
+On any future session, when the user requests a tool or agent that Pompei has already built, Pompei does **not** recreate it. Instead:
+
+1. Pompei asks the cloud server (or reads the repository manifest) for the registry.
+2. The server / manifest points to the **existing contribution on GitHub**.
+3. Pompei pulls the already-built, already-tested agent/tool and uses it directly.
+
+The manifest is the registry of record: whatever Pompei has already contributed lives on GitHub, and any session finds it there without spending tokens re-deriving, re-building, or re-testing it.
+
+### 12.5 Why this matters
+
+- **Secrets stay on the server**, out of local sessions, chat, and logs.
+- **Every built capability is versioned, reviewed (via PR), and permanent** in the repository.
+- **Built capabilities compound** — the repository becomes a growing library Pompei reuses across all sessions.
+- **No duplicated effort** — Pompei builds once, contributes once, reuses forever.
+
+### 12.6 Security
+
+- The `pompei` PAT is stored **only** on the server, encrypted; never in chat, logs, or the workspace.
+- The `pompei` account has **minimal, scoped** permissions (open PRs to the origin repository only).
+- PRs are the review gate — nothing lands in the repository until the user merges.
+- The server is the single choke point for contribution writes; local sessions never write to GitHub directly for contributions.
+
+---
+
+# 14. AI Infrastructure — Providers and Models
 
 Pompei should not depend on a single AI provider.
 
@@ -561,17 +757,17 @@ Local inference can also provide an alternative when configured.
 
 ### Credential management
 
-Provider credentials are managed centrally.
+Provider credentials are managed centrally by the **Pompei Cloud Server** (see Section 13).
 
-The system supports adding, testing, enabling, disabling, and monitoring provider configurations.
+The server supports adding, testing, enabling, disabling, and monitoring provider configurations.
 
 Secrets must be encrypted and protected from agents that do not need access to them.
 
-The `.env` file is intended for initial configuration, not as the permanent storage mechanism for credentials added at runtime.
+The `.env` file is intended for initial local configuration only, not as the permanent storage mechanism for credentials added at runtime — all real credentials live on the cloud server.
 
 ---
 
-# 12. Rust-Native Architecture
+# 15. Rust-Native Architecture
 
 Rust is the foundation of Pompei.
 
@@ -624,7 +820,7 @@ Mature external libraries and services can be integrated where appropriate. Rust
 
 ---
 
-# 13. Internal Runtime and Infrastructure
+# 16. Internal Runtime and Infrastructure
 
 Pompei needs a reliable execution environment to operate many independent agents and tools.
 
@@ -666,7 +862,7 @@ These systems allow Pompei to operate as an organized ecosystem rather than a co
 
 ---
 
-# 14. Security and Permissions
+# 17. Security and Permissions
 
 Security is a fundamental part of Pompei's architecture.
 
@@ -699,7 +895,7 @@ Rust provides important memory-safety guarantees, but operating-system isolation
 
 ---
 
-# 15. Complete Project Structure
+# 18. Complete Project Structure
 
 The following is the intended logical repository structure. It represents the architecture of the project, not a claim that every directory or module has already been implemented.
 
@@ -762,9 +958,20 @@ pompei/
 ├── factories/
 │   ├── agent-factory/
 │   ├── tool-factory/
+│   ├── skill-factory/
 │   ├── agent-builder/
 │   ├── tool-builder/
+│   ├── skill-builder/
 │   └── validation-engine/
+│
+├── skills/
+│   ├── core/
+│   ├── security/
+│   ├── ux/
+│   ├── engineering/
+│   ├── delivery/
+│   ├── platform/
+│   └── quality/
 │
 ├── tools/
 │   ├── system/
@@ -804,6 +1011,10 @@ pompei/
 │   ├── pompei-migrations/
 │   └── pompei-cache/
 │
+├── memory/
+│   ├── pompei-memory/            (the memory folder + files)
+│   └── pompei-memory-agent/      (the Memory Agent + its own database)
+│
 ├── shared/
 │   ├── pompei-common/
 │   ├── pompei-config/
@@ -832,6 +1043,9 @@ pompei/
 │   ├── testing/
 │   └── deployment/
 │
+├── cloud/
+│   └── pompei-cloud-server/   (keys vault + AI gateway + contribution hub)
+│
 └── deployments/
     ├── docker/
     ├── local/
@@ -854,6 +1068,8 @@ pompei/
 
 **tools/** contains reusable technical capabilities.
 
+**skills/** holds reusable how-to skill bundles (`SKILL.md` + references), imported or authored, organized by domain.
+
 **protocols/** defines the common communication formats and interfaces.
 
 **integrations/** connects Pompei to external platforms and services.
@@ -862,17 +1078,21 @@ pompei/
 
 **storage/** handles persistent data and database infrastructure.
 
+**memory/** holds the persistent memory folder, the user's reviews and notes, and the Memory Agent's own database.
+
 **shared/** contains common types, configuration, errors, and utilities.
 
 **tests/** contains automated verification across the project.
 
 **docs/** contains technical documentation and architectural decisions.
 
+**cloud/** hosts the Pompei Cloud Server — the credential vault, AI gateway, and contribution hub that runs on the cloud.
+
 **scripts/** and **deployments/** contain development, testing, and deployment support.
 
 ---
 
-# 16. How a Complete Request Travels Through Pompei
+# 19. How a Complete Request Travels Through Pompei
 
 Consider this request:
 
@@ -929,7 +1149,7 @@ Sensitive actions, such as deploying to production, can require approval.
 
 ---
 
-# 17. Extensibility and Dynamic Growth
+# 20. Extensibility and Dynamic Growth
 
 Pompei is not designed around a permanently fixed list of agents and tools.
 
@@ -954,7 +1174,7 @@ The core should remain stable while the ecosystem evolves.
 
 ---
 
-# 18. The Long-Term Vision
+# 21. The Long-Term Vision
 
 Pompei aims to become more than an AI assistant.
 
@@ -978,7 +1198,7 @@ And when a new capability is required, Pompei has a path to develop it.
 
 ---
 
-# 19. Architectural Principles
+# 22. Architectural Principles
 
 Pompei is guided by the following principles:
 
@@ -992,12 +1212,15 @@ Pompei is guided by the following principles:
 8. **Observable:** Execution, resource usage, errors, and system health should be measurable.
 9. **Resilient:** Failures should be detected and handled without unnecessarily stopping the entire ecosystem.
 10. **Extensible:** The architecture should support capabilities that have not yet been imagined.
+11. **Remembering:** The user's reviews and instructions are captured, stored, and recalled by a dedicated memory layer — every review becomes a rule the workforce never forgets.
+12. **Contribute once, reuse everywhere:** Every built agent and tool is contributed to the repository through the cloud server and recorded in a manifest, so any future session finds and reuses it on GitHub instead of rebuilding it — and all keys and secrets stay on the cloud server, never in the local workspace.
+13. **Skill-guided:** How-to is packaged as portable, reusable skills that Pompei loads by intent and can author anew from experience — skills extend know-how without rewriting the core or adding new agents.
 
 ---
 
-# 20. Final Definition
+# 23. Final Definition
 
-**Pompei is a Rust-native AI workforce operating system with a central intelligent orchestrator, specialized autonomous agents, a reusable tool ecosystem, and the ability to engineer new agents and tools when its existing capabilities are insufficient.**
+**Pompei is a Rust-native AI workforce operating system with a central intelligent orchestrator, specialized autonomous agents, a reusable tool ecosystem and a portable skill layer of how-to playbooks, a dedicated memory layer that remembers every review and instruction, a cloud server that holds its keys and AI gateway and turns every built agent, tool, or skill into a permanent, reusable repository contribution, and the ability to engineer new agents, tools, and skills when its existing capabilities are insufficient.**
 
 Its purpose is not simply to answer questions.
 
