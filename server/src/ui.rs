@@ -113,6 +113,31 @@ pub const INDEX: &str = r##"<!doctype html>
   .tok-kw{color:#c084fc} .tok-str{color:#86efac} .tok-com{color:#64748b;font-style:italic}
   .tok-num{color:#fbbf24} .tok-punct{color:#7dd3fc}
 
+  /* agents view */
+  .agents-wrap{flex:1;display:flex;gap:16px;padding:18px;overflow:hidden}
+  .agent-col{flex:1;display:flex;flex-direction:column;overflow:hidden}
+  .agent-col h3{margin:0 0 12px;font-size:13px;letter-spacing:1.5px;color:var(--muted);text-transform:uppercase}
+  .agent-card{background:var(--glass-strong);border:1px solid var(--glass-bd);border-radius:16px;padding:18px;overflow-y:auto;flex:1}
+  .agent-head{display:flex;align-items:center;gap:12px;padding-bottom:14px;border-bottom:1px solid rgba(255,255,255,.08)}
+  .agent-ico{font-size:26px;width:46px;height:46px;display:grid;place-items:center;border-radius:12px;background:rgba(34,211,238,.12);border:1px solid rgba(34,211,238,.3)}
+  .agent-name{font-size:16px;font-weight:800;letter-spacing:1px}
+  .agent-sub{font-size:12px;color:var(--muted);margin-top:2px}
+  .agent-state{margin-left:auto;font-size:11px;font-weight:700;padding:5px 10px;border-radius:999px;background:rgba(239,68,68,.15);color:#fca5a5;border:1px solid rgba(239,68,68,.4)}
+  .agent-state.on{background:rgba(52,211,153,.15);color:#6ee7b7;border-color:rgba(52,211,153,.4)}
+  .agent-meta{display:flex;flex-direction:column;gap:8px;padding:14px 0}
+  .agent-meta .row{display:flex;justify-content:space-between;align-items:center;font-size:13px;padding:8px 12px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06)}
+  .agent-meta .row span{color:var(--muted)}
+  .agent-meta .row b{font-weight:700;color:var(--text);max-width:60%;text-align:right;word-break:break-all}
+  .agent-meta .row b.mono{font-family:'SF Mono',ui-monospace,Menlo,monospace;font-size:12px}
+  .agent-desc{font-size:13px;color:var(--muted);line-height:1.6;margin-top:12px}
+  .agent-test{flex:1;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+  .agent-test textarea{resize:none;height:120px;padding:13px 15px;border-radius:14px;border:1px solid var(--glass-bd);background:rgba(255,255,255,.05);color:var(--text);font-size:14px;font-family:inherit;outline:none}
+  .agent-test textarea:focus{border-color:var(--cyan)}
+  .agent-reply{flex:1;overflow-y:auto;padding:16px;border-radius:14px;background:rgba(2,6,16,.6);border:1px solid rgba(255,255,255,.08);font-size:14px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
+  .agent-reply.empty{display:grid;place-items:center;color:var(--faint);text-align:center}
+  .agent-reply.loading{color:var(--muted)}
+  .agent-reply.error{color:#fca5a5}
+
   ::-webkit-scrollbar{width:9px;height:9px}
   ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:9px}
   ::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.2)}
@@ -142,6 +167,7 @@ pub const INDEX: &str = r##"<!doctype html>
     <div class="topbar">
       <div class="tab active" data-view="chat">Chat</div>
       <div class="tab" data-view="files">Files</div>
+      <div class="tab" data-view="agents">Agents</div>
       <div class="spacer"></div>
       <div class="pill">streaming · word-by-word</div>
     </div>
@@ -168,6 +194,43 @@ pub const INDEX: &str = r##"<!doctype html>
         <div class="file-col">
           <h3>Display</h3>
           <div class="file-view empty" id="file-view">Open a file to see it streamed, highlighted and animated word by word.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="view-agents">
+      <div class="agents-wrap">
+        <div class="agent-col">
+          <h3>Agents</h3>
+          <div class="agent-card" id="agent-support">
+            <div class="agent-head">
+              <span class="agent-ico" aria-hidden="true">💬</span>
+              <div>
+                <div class="agent-name">CUSTOMER SUPPORT</div>
+                <div class="agent-sub">WhatsApp · first agent</div>
+              </div>
+              <span class="agent-state" id="agent-state">—</span>
+            </div>
+            <div class="agent-meta">
+              <div class="row"><span>Channel</span><b id="ag-channel">WhatsApp Cloud API</b></div>
+              <div class="row"><span>Phone number ID</span><b id="ag-phone">—</b></div>
+              <div class="row"><span>Graph version</span><b id="ag-graph">—</b></div>
+              <div class="row"><span>Webhook</span><b id="ag-webhook" class="mono">—</b></div>
+              <div class="row"><span>Conversations</span><b id="ag-conv">—</b></div>
+            </div>
+            <p class="agent-desc">
+              Receives inbound WhatsApp messages on the webhook, generates a reply with the
+              Mosh brain, and sends it back — with per-contact conversation memory.
+            </p>
+          </div>
+        </div>
+        <div class="agent-col">
+          <h3>Test the agent</h3>
+          <div class="agent-test">
+            <textarea id="agent-msg" placeholder="Type a customer message to test the support agent…"></textarea>
+            <button class="send" id="agent-send-btn">Generate reply</button>
+            <div class="agent-reply empty" id="agent-reply">The agent's reply will appear here.</div>
+          </div>
         </div>
       </div>
     </section>
@@ -257,7 +320,37 @@ async function loadStatus(){
     $('st-keys').textContent=j.keys;
     $('st-model').textContent=j.model;
     $('st-db').textContent=j.db?'NeonDB':'in-memory';
+    // agents
+    const sup=(j.agents&&j.agents.support)||{};
+    const stateEl=$('agent-state');
+    if(sup.enabled){
+      stateEl.textContent='ONLINE';stateEl.classList.add('on');
+    }else{
+      stateEl.textContent='OFFLINE';stateEl.classList.remove('on');
+    }
+    $('ag-phone').textContent=sup.phone_number_id||'—';
+    $('ag-graph').textContent=sup.graph_version||'—';
+    $('ag-webhook').textContent=(sup.webhook_url?sup.webhook_url:'')+(sup.webhook_url?'':'/webhook/whatsapp');
+    $('ag-conv').textContent=sup.conversations!=null?sup.conversations:'—';
   }catch(e){}
+}
+
+async function testAgent(){
+  const msg=$('agent-msg').value.trim();
+  const out=$('agent-reply');
+  if(!msg){out.textContent='Type a message first.';out.className='agent-reply empty';return;}
+  out.textContent='Mosh support agent is thinking…';out.className='agent-reply loading';
+  try{
+    const r=await fetch('/api/agents/support/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:msg})});
+    const j=await r.json();
+    if(j.error){out.textContent='⚠ '+j.error;out.className='agent-reply error';return;}
+    out.textContent=j.reply;
+    out.className='agent-reply';
+    if(j.sent===true) out.textContent+='\n\n(sent to '+j.wa_id+' via WhatsApp)';
+    if(j.sent===false) out.textContent+='\n\n(reply generated, but sending failed)';
+  }catch(e){
+    out.textContent='⚠ '+e.message;out.className='agent-reply error';
+  }
 }
 
 async function loadFiles(){
@@ -309,9 +402,11 @@ $('send-btn').addEventListener('click',sendChat);
 $('chat-input').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendChat();}});
 $('open-file-btn').addEventListener('click',()=>{const n=$('file-name').value.trim();if(n)openFile(n);});
 $('file-name').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const n=$('file-name').value.trim();if(n)openFile(n);}});
+$('agent-send-btn').addEventListener('click',testAgent);
+$('agent-msg').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();testAgent();}});
 
 loadStatus();loadFiles();
-addMsg('assistant','Mosh leader brain is online. Ask me anything, or open the Files tab to stream a file word by word.',false);
+addMsg('assistant','Mosh leader brain is online. Ask me anything, open the Files tab to stream a file, or open the Agents tab to test the WhatsApp support agent.',false);
 </script>
 </body>
 </html>"##;
