@@ -1,0 +1,19 @@
+{
+  "name": "mosh-console",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Local control interface for the Mosh server. Configure a server URL and drive chat, agents, tools and files. Activity logging is built in; auth plugs in later.",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0"
+  },
+  "dependencies": {
+    "vue": "^3.4.21"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.0.4",
+    "vite": "^5.2.0"
+  }
+}
