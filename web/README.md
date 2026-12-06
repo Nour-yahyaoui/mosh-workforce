@@ -5,19 +5,26 @@ Built with **Vue 3 + Vite** and deployed to `mosh-workforce.vercel.app`.
 
 ## Theme & identity
 
-The page is built on the **Obsidian** theme: a near-black canvas with white text and a
-subtle technical grid, with **amber as the single accent color**. The brand identity is
-the Mosh logo (black + amber) — it appears as the hero mark, the nav/footer logo, and the
-system section — paired with the white geometric identity mark (`public/identity-mark.png`)
-used as a faint backdrop motif behind the hero diagram and system card.
+The page is built on a **cold, bold, soft** theme with **dark/light support**. The brand
+identity is the **minimalist white M emblem** (`public/logo.png` / `public/logo-mark.png`)
+— it appears as the hero mark, the nav/footer logo, and the system section, and as a
+faint backdrop motif behind the hero diagram and system card. The accent is a cold blue
+that stays bold in both themes.
+
+- **Dark** (default): deep cold navy-black canvas, soft white text, cool-blue accent.
+- **Light**: soft cool off-white canvas, deep text, deeper cold-blue accent for contrast.
+- The M emblem is white in dark mode and auto-inverts to dark in light mode (via the
+  `.emblem` class + `[data-theme]`).
+- A theme toggle in the nav switches between dark and light; the choice is saved to
+  `localStorage` and the initial theme is applied before paint to avoid a flash.
 
 ## What it contains
 
-- **Hero** — the Mosh logo as the identity mark, plus the idea: one brain, a growing
+- **Hero** — the M emblem as the identity mark, plus the idea: one brain, a growing
   workforce, an extensible ecosystem.
 - **The idea, architecture, workflow, workforce, superpowers** — sections that explain
   what Mosh is and how it works.
-- **System** — the Mosh system overview, logo, stats, and GitHub link.
+- **System** — the Mosh system overview, M emblem, stats, and GitHub link.
 
 > Note: the explainer video has been removed from the landing page. The Remotion
 > renderer and its source assets still live in [`../remotion`](../remotion) if you
