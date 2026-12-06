@@ -1,4 +1,8 @@
 
+<p align="center">
+  <img src="logo.png" alt="Pompei logo" width="220" />
+</p>
+
 # Pompei
 
 ### The AI Workforce Operating System

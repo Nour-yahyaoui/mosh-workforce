@@ -49,7 +49,7 @@ const nodes = [
           <!-- central node -->
           <div class="core">
             <div class="core-ring"></div>
-            <span class="core-text">P</span>
+            <img src="/logo-mark.png" alt="Pompei logo" class="core-logo" />
             <span class="core-tag">CORE · ORCHESTRATOR</span>
           </div>
           <!-- satellite nodes -->
@@ -146,10 +146,10 @@ const nodes = [
   border-radius: 0;
   animation: spin 18s linear infinite;
 }
-.core-text {
-  font-family: var(--font-mono);
-  font-size: 2.4rem; font-weight: 700;
-  color: var(--accent);
+.core-logo {
+  width: 64px; height: 64px;
+  object-fit: contain;
+  filter: drop-shadow(0 0 14px rgba(34, 211, 238, 0.6));
 }
 .core-tag {
   font-family: var(--font-mono);

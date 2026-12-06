@@ -19,7 +19,7 @@ onUnmounted(() => window.removeEventListener('scroll', onScroll))
   <header class="nav" :class="{ scrolled }">
     <div class="container nav-inner">
       <a href="#top" class="brand">
-        <span class="mark" aria-hidden="true"></span>
+        <img src="/logo-mark.png" alt="Pompei logo" class="mark" aria-hidden="true" />
         <span class="brand-text">POMPEI<span class="sub">.os</span></span>
       </a>
       <nav class="links" :class="{ open }">
@@ -57,16 +57,10 @@ onUnmounted(() => window.removeEventListener('scroll', onScroll))
   gap: 12px;
 }
 .mark {
-  width: 22px;
-  height: 22px;
-  border: 1.5px solid var(--accent);
-  position: relative;
-}
-.mark::before {
-  content: '';
-  position: absolute;
-  inset: 4px;
-  background: var(--accent);
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+  filter: drop-shadow(0 0 6px rgba(34, 211, 238, 0.35));
 }
 .brand-text {
   font-family: var(--font-mono);

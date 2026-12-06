@@ -13,7 +13,7 @@ const stats = [
       <div class="founder reveal">
         <div class="founder-card">
           <span class="label">FIG. 08 — THE SYSTEM</span>
-          <div class="initials">P</div>
+          <img src="/logo-mark.png" alt="Pompei logo" class="initials" />
           <h2>POMPEI</h2>
           <p class="role">THE AI WORKFORCE OPERATING SYSTEM</p>
           <p class="bio">
@@ -51,11 +51,10 @@ const stats = [
 }
 .initials {
   width: 56px; height: 56px;
+  object-fit: contain;
   border: 1.5px solid var(--accent);
-  display: grid; place-items: center;
-  font-family: var(--font-mono);
-  font-size: 1.8rem; font-weight: 700;
-  color: var(--accent);
+  display: block;
+  filter: drop-shadow(0 0 8px rgba(34, 211, 238, 0.4));
   margin: 18px 0 20px;
 }
 .founder-card h2 {

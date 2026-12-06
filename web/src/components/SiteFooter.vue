@@ -6,7 +6,7 @@ const year = new Date().getFullYear()
   <footer class="foot">
     <div class="container foot-inner">
       <div class="brand">
-        <span class="mark" aria-hidden="true"></span>
+        <img src="/logo-mark.png" alt="Pompei logo" class="mark" aria-hidden="true" />
         <div>
           <strong class="mono">POMPEI<span class="sub">.os</span></strong>
           <span class="tag mono">THE AI WORKFORCE OPERATING SYSTEM</span>
@@ -37,11 +37,10 @@ const year = new Date().getFullYear()
 .foot-inner { display: flex; flex-direction: column; gap: 20px; align-items: center; text-align: center; }
 .brand { display: flex; align-items: center; gap: 12px; }
 .mark {
-  width: 22px; height: 22px;
-  border: 1.5px solid var(--accent);
-  position: relative;
+  width: 30px; height: 30px;
+  object-fit: contain;
+  filter: drop-shadow(0 0 8px rgba(34, 211, 238, 0.4));
 }
-.mark::before { content: ''; position: absolute; inset: 4px; background: var(--accent); }
 .mono { font-family: var(--font-mono); }
 .brand strong { font-size: 1.05rem; }
 .sub { color: var(--accent); }
