@@ -1,7 +1,7 @@
 //! NeonDB (Postgres) persistence for chat history.
 //!
-//! Uses sqlx with the runtime tokio-rustls backend. If `DATABASE_URL` is not
-//! set or the connection fails, the server degrades to in-memory storage so
+//! Uses sqlx with the runtime-tokio + rustls (ring) backend. If `DATABASE_URL`
+//! is not set or the connection fails, the server degrades to in-memory storage so
 //! chat still works — durability is added automatically once Neon is wired up.
 
 use sqlx::PgPool;
