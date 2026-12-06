@@ -14,6 +14,10 @@ const nodes = [
     <div class="container hero-grid">
       <div class="hero-copy reveal">
         <span class="label">FIG. 01 — THE WORKFORCE OS</span>
+        <div class="hero-logo">
+          <img src="/identity-mark.png" alt="" class="hero-mark" aria-hidden="true" />
+          <img src="/logo.png" alt="Mosh logo" class="hero-identity" />
+        </div>
         <h1>
           ONE BRAIN.<br />
           <span class="hl">A WORKFORCE.</span><br />
@@ -84,6 +88,30 @@ const nodes = [
   font-weight: 700;
 }
 .hl { color: var(--accent); }
+.hero-logo {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  height: 96px;
+  margin: 18px 0 8px;
+}
+.hero-mark {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0.14;
+}
+.hero-identity {
+  position: relative;
+  width: 78%;
+  height: 78%;
+  object-fit: contain;
+  filter: drop-shadow(0 0 16px rgba(224, 164, 88, 0.5));
+}
 .lead { color: var(--muted); font-size: 1.08rem; max-width: 540px; }
 .actions { display: flex; gap: 14px; flex-wrap: wrap; margin: 28px 0 24px; }
 .repo-line {
@@ -104,7 +132,7 @@ const nodes = [
 }
 .repo-line a.mono:hover {
   border-color: var(--accent);
-  background: rgba(34, 211, 238, 0.06);
+  background: rgba(224, 164, 88, 0.07);
 }
 
 /* schematic diagram */
@@ -118,6 +146,18 @@ const nodes = [
     var(--surface);
   border-radius: var(--radius);
   overflow: hidden;
+}
+/* faint white identity mark as a backdrop motif */
+.diagram::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: url('/identity-mark.png');
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 60% auto;
+  opacity: 0.06;
+  pointer-events: none;
 }
 .wires {
   position: absolute; inset: 0; width: 100%; height: 100%;
@@ -148,7 +188,7 @@ const nodes = [
 .core-logo {
   width: 64px; height: 64px;
   object-fit: contain;
-  filter: drop-shadow(0 0 14px rgba(34, 211, 238, 0.6));
+  filter: drop-shadow(0 0 14px rgba(224, 164, 88, 0.6));
 }
 .core-tag {
   font-family: var(--font-mono);

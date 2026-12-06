@@ -80,7 +80,7 @@
   color: var(--text);
   padding: 30px;
   border: 1px solid var(--border);
-  background: rgba(34, 211, 238, 0.03);
+  background: rgba(224, 164, 88, 0.03);
   position: relative;
 }
 .quote-mark {

@@ -13,7 +13,10 @@ const stats = [
       <div class="founder reveal">
         <div class="founder-card">
           <span class="label">FIG. 08 — THE SYSTEM</span>
-          <img src="/logo-mark.png" alt="Mosh logo" class="initials" />
+          <div class="logo-block">
+            <img src="/identity-mark.png" alt="" class="back-mark" aria-hidden="true" />
+            <img src="/logo.png" alt="Mosh logo" class="logo" />
+          </div>
           <h2>MOSH</h2>
           <p class="role">THE AI WORKFORCE OPERATING SYSTEM</p>
           <p class="bio">
@@ -48,14 +51,33 @@ const stats = [
   border: 1px solid var(--border);
   padding: 40px;
   box-shadow: var(--shadow);
+  position: relative;
+  overflow: hidden;
 }
-.initials {
-  width: 56px; height: 56px;
-  object-fit: contain;
-  border: 1.5px solid var(--accent);
-  display: block;
-  filter: drop-shadow(0 0 8px rgba(34, 211, 238, 0.4));
+.logo-block {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 130px;
+  height: 130px;
   margin: 18px 0 20px;
+  border: 1.5px solid var(--accent);
+}
+.back-mark {
+  position: absolute;
+  inset: 0;
+  width: 86%;
+  height: 86%;
+  object-fit: contain;
+  opacity: 0.12;
+}
+.logo {
+  position: relative;
+  width: 74%;
+  height: 74%;
+  object-fit: contain;
+  filter: drop-shadow(0 0 10px rgba(224, 164, 88, 0.45));
 }
 .founder-card h2 {
   font-family: var(--font-mono);
