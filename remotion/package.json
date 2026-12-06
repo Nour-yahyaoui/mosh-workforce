@@ -1,0 +1,12 @@
+{
+  "name": "pompei-remotion",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Remotion animation explaining the Pompei AI Workforce Operating System.",
+  "scripts": {
+    "render": "node render.js"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^0.1.0"
+  }
+}
