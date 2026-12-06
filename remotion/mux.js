@@ -3,11 +3,11 @@ const { spawnSync } = require('child_process')
 const path = require('path')
 
 const FF = '/usr/local/lib/python3.11/dist-packages/imageio_ffmpeg/binaries/ffmpeg-linux-x86_64-v9.0.2'
-const silent = path.join(__dirname, 'out', 'pompei-silent.mp4')
-const voiceover = path.join(__dirname, '..', 'web', 'docs', 'audio', 'pompei-voiceover.mp3')
+const silent = path.join(__dirname, 'out', 'mosh-silent.mp4')
+const voiceover = path.join(__dirname, '..', 'web', 'docs', 'audio', 'mosh-voiceover.mp3')
 const typing = path.join(__dirname, 'sfx', 'typing.mp3')
 const zoom = path.join(__dirname, 'sfx', 'zoom.mp3')
-const OUT = path.join(__dirname, 'out', 'pompei.mp4')
+const OUT = path.join(__dirname, 'out', 'mosh.mp4')
 
 const typingAt = [2200, 55600, 61500, 66000, 106200, 111800, 144600, 149300]
 const zoomAt = [100, 51200, 108200, 165400, 234400, 315400, 375400, 429400, 477400]

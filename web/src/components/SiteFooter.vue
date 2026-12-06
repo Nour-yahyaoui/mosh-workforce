@@ -6,9 +6,9 @@ const year = new Date().getFullYear()
   <footer class="foot">
     <div class="container foot-inner">
       <div class="brand">
-        <img src="/logo-mark.png" alt="Pompei logo" class="mark" aria-hidden="true" />
+        <img src="/logo-mark.png" alt="Mosh logo" class="mark" aria-hidden="true" />
         <div>
-          <strong class="mono">POMPEI<span class="sub">.os</span></strong>
+          <strong class="mono">MOSH<span class="sub">.os</span></strong>
           <span class="tag mono">THE AI WORKFORCE OPERATING SYSTEM</span>
         </div>
       </div>
@@ -17,10 +17,10 @@ const year = new Date().getFullYear()
         <a href="#architecture">02 / Architecture</a>
         <a href="#workforce">03 / Workforce</a>
         <a href="#system">04 / System</a>
-        <a href="https://github.com/Nour-yahyaoui/pompei-workforce" target="_blank" rel="noopener">REPO ↗</a>
+        <a href="https://github.com/Nour-yahyaoui/mosh-workforce" target="_blank" rel="noopener">REPO ↗</a>
       </nav>
       <p class="copy mono">
-        © {{ year }} POMPEI — THE AI WORKFORCE OPERATING SYSTEM<br />
+        © {{ year }} MOSH — THE AI WORKFORCE OPERATING SYSTEM<br />
         RUST-NATIVE · ONE BRAIN · A GROWING WORKFORCE · ONE SYSTEM
       </p>
     </div>

@@ -1,6 +1,6 @@
-# Pompei — Build Plan
+# Mosh — Build Plan
 
-This file divides the Pompei project into ordered build phases. Each phase lists the
+This file divides the Mosh project into ordered build phases. Each phase lists the
 files to create, what it depends on, and the milestone to hit before moving on.
 
 Phases are sequenced so dependencies are satisfied before a layer is built:
@@ -14,7 +14,7 @@ files compile, its milestone is met, and it does not break earlier phases.
 |---|---|---|---|
 | 1 | Foundation | — | `shared/*`, root scaffolding |
 | 2 | Protocols | 1 | `protocols/*` |
-| 3 | Pompei Core | 1, 2 | `core/*` |
+| 3 | Mosh Core | 1, 2 | `core/*` |
 | 4 | Runtime Infrastructure | 1, 2 | `runtime/*` |
 | 5 | Security & Storage | 1, 2 | `security/*`, `storage/*` |
 | 6 | AI Infrastructure | 1, 2, 5 | `ai/*` |
@@ -35,11 +35,11 @@ files compile, its milestone is met, and it does not break earlier phases.
 **Depends on:** none
 
 **Files:**
-- `shared/pompei-common/` — common utilities
-- `shared/pompei-config/` — configuration loading
-- `shared/pompei-errors/` — error types
-- `shared/pompei-logging/` — logging and diagnostics
-- `shared/pompei-types/` — core domain types
+- `shared/mosh-common/` — common utilities
+- `shared/mosh-config/` — configuration loading
+- `shared/mosh-errors/` — error types
+- `shared/mosh-logging/` — logging and diagnostics
+- `shared/mosh-types/` — core domain types
 - Root: `Cargo.toml`, `Cargo.lock`, `.env.example`, `.gitignore`, `LICENSE`
 
 **Milestone:** the workspace compiles with the shared crates; types and config are reusable across all layers.
@@ -62,22 +62,22 @@ files compile, its milestone is met, and it does not break earlier phases.
 
 ---
 
-## Phase 3 — Pompei Core
+## Phase 3 — Mosh Core
 
 **Goal:** the central brain — understanding, planning, orchestration, and registries.
 
 **Depends on:** 1, 2
 
 **Files:**
-- `core/pompei-core/`
-- `core/pompei-planner/`
-- `core/pompei-orchestrator/`
-- `core/pompei-task-manager/`
-- `core/pompei-agent-registry/`
-- `core/pompei-tool-registry/`
-- `core/pompei-workflow/`
+- `core/mosh-core/`
+- `core/mosh-planner/`
+- `core/mosh-orchestrator/`
+- `core/mosh-task-manager/`
+- `core/mosh-agent-registry/`
+- `core/mosh-tool-registry/`
+- `core/mosh-workflow/`
 
-**Milestone:** Pompei Core takes a request, plans it, assigns tasks, coordinates agents, and tracks execution through the registries.
+**Milestone:** Mosh Core takes a request, plans it, assigns tasks, coordinates agents, and tracks execution through the registries.
 
 ---
 
@@ -88,13 +88,13 @@ files compile, its milestone is met, and it does not break earlier phases.
 **Depends on:** 1, 2
 
 **Files:**
-- `runtime/pompei-runtime/`
-- `runtime/pompei-process/`
-- `runtime/pompei-resources/`
-- `runtime/pompei-scheduler/`
-- `runtime/pompei-bus/`
-- `runtime/pompei-sandbox/`
-- `runtime/pompei-observer/`
+- `runtime/mosh-runtime/`
+- `runtime/mosh-process/`
+- `runtime/mosh-resources/`
+- `runtime/mosh-scheduler/`
+- `runtime/mosh-bus/`
+- `runtime/mosh-sandbox/`
+- `runtime/mosh-observer/`
 
 **Milestone:** processes start/stop/monitor, tasks are scheduled, and a sandbox + communication bus work.
 
@@ -107,14 +107,14 @@ files compile, its milestone is met, and it does not break earlier phases.
 **Depends on:** 1, 2
 
 **Files:**
-- `security/pompei-guard/`
-- `security/pompei-permissions/`
-- `security/pompei-credentials/`
-- `security/pompei-audit/`
-- `security/pompei-policies/`
-- `storage/pompei-storage/`
-- `storage/pompei-migrations/`
-- `storage/pompei-cache/`
+- `security/mosh-guard/`
+- `security/mosh-permissions/`
+- `security/mosh-credentials/`
+- `security/mosh-audit/`
+- `security/mosh-policies/`
+- `storage/mosh-storage/`
+- `storage/mosh-migrations/`
+- `storage/mosh-cache/`
 
 **Milestone:** least-privilege permission checks, audited actions, and a working database with migrations.
 
@@ -127,15 +127,15 @@ files compile, its milestone is met, and it does not break earlier phases.
 **Depends on:** 1, 2, 5 (the credential vault builds on security)
 
 **Files:**
-- `ai/pompei-ai-core/`
-- `ai/pompei-provider-registry/`
-- `ai/pompei-provider-gateway/`
-- `ai/pompei-model-registry/`
-- `ai/pompei-model-router/`
-- `ai/pompei-quota-manager/`
-- `ai/pompei-credential-vault/`
-- `ai/pompei-ai-fallback/`
-- `ai/pompei-ai-observer/`
+- `ai/mosh-ai-core/`
+- `ai/mosh-provider-registry/`
+- `ai/mosh-provider-gateway/`
+- `ai/mosh-model-registry/`
+- `ai/mosh-model-router/`
+- `ai/mosh-quota-manager/`
+- `ai/mosh-credential-vault/`
+- `ai/mosh-ai-fallback/`
+- `ai/mosh-ai-observer/`
 
 **Milestone:** agents request an AI capability and the gateway routes to a provider with quota and fallback, keys protected.
 
@@ -192,10 +192,10 @@ files compile, its milestone is met, and it does not break earlier phases.
 **Depends on:** 3, 5
 
 **Files:**
-- `memory/pompei-memory/` — the memory folder + files (conversations, reviews, notes)
-- `memory/pompei-memory-agent/` — the Memory Agent + its own database
+- `memory/mosh-memory/` — the memory folder + files (conversations, reviews, notes)
+- `memory/mosh-memory-agent/` — the Memory Agent + its own database
 
-**Milestone:** reviews are captured as **thing + situation + Pompei note**; the Memory Agent answers Pompei's requests from its own database.
+**Milestone:** reviews are captured as **thing + situation + Mosh note**; the Memory Agent answers Mosh's requests from its own database.
 
 ---
 
@@ -233,7 +233,7 @@ files compile, its milestone is met, and it does not break earlier phases.
 - `factories/skill-builder/`
 - `factories/validation-engine/`
 
-**Milestone:** Pompei builds, tests, validates, and registers a new agent/tool/skill, then contributes it via the cloud server.
+**Milestone:** Mosh builds, tests, validates, and registers a new agent/tool/skill, then contributes it via the cloud server.
 
 ---
 
@@ -244,9 +244,9 @@ files compile, its milestone is met, and it does not break earlier phases.
 **Depends on:** 5, 6, 11
 
 **Files:**
-- `cloud/pompei-cloud-server/` — keys vault + AI gateway + contribution hub, the `pompei` account PAT, and the manifest
+- `cloud/mosh-cloud-server/` — keys vault + AI gateway + contribution hub, the `mosh` account PAT, and the manifest
 
-**Milestone:** the server holds the keys, serves the AI gateway, and opens a PR to the repository when Pompei contributes a built capability; the manifest lets future sessions find it on GitHub without wasting tokens.
+**Milestone:** the server holds the keys, serves the AI gateway, and opens a PR to the repository when Mosh contributes a built capability; the manifest lets future sessions find it on GitHub without wasting tokens.
 
 ---
 
@@ -258,13 +258,13 @@ files compile, its milestone is met, and it does not break earlier phases.
 
 **Files:**
 - `integrations/github/`, `integrations/gmail/`, `integrations/whatsapp/`, `integrations/instagram/`, `integrations/databases/`, `integrations/external-apis/`
-- `apps/pompei-server/`, `apps/pompei-cli/`, `apps/pompei-dashboard/`
+- `apps/mosh-server/`, `apps/mosh-cli/`, `apps/mosh-dashboard/`
 - `tests/integration/`, `tests/end-to-end/`, `tests/performance/`, `tests/security/`, `tests/fixtures/`
 - `docs/architecture/`, `docs/agents/`, `docs/tools/`, `docs/protocols/`, `docs/security/`, `docs/providers/`, `docs/decisions/`
 - `scripts/development/`, `scripts/testing/`, `scripts/deployment/`
 - `deployments/docker/`, `deployments/local/`, `deployments/production/`
 
-**Milestone:** Pompei is usable end-to-end — server + CLI + dashboard, integrations connected, tests passing, docs written, and deployable.
+**Milestone:** Mosh is usable end-to-end — server + CLI + dashboard, integrations connected, tests passing, docs written, and deployable.
 
 ---
 

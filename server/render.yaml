@@ -1,14 +1,14 @@
-# Pompei Leader Brain — Render native config
+# Mosh Leader Brain — Render native config
 # Deploy: connect this repo to Render, then `render deploy` (or import render.yaml).
 # Render auto-detects the Rust runtime; this pins the build/start commands.
 
 services:
   - type: web
-    name: pompei-brain
+    name: mosh-brain
     runtime: rust
     plan: free
     buildCommand: cargo build --release
-    startCommand: ./target/release/pompei-brain
+    startCommand: ./target/release/mosh-brain
     healthCheckPath: /api/status
     autoDeploy: true
     env:

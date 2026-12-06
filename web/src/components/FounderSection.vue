@@ -13,8 +13,8 @@ const stats = [
       <div class="founder reveal">
         <div class="founder-card">
           <span class="label">FIG. 08 — THE SYSTEM</span>
-          <img src="/logo-mark.png" alt="Pompei logo" class="initials" />
-          <h2>POMPEI</h2>
+          <img src="/logo-mark.png" alt="Mosh logo" class="initials" />
+          <h2>MOSH</h2>
           <p class="role">THE AI WORKFORCE OPERATING SYSTEM</p>
           <p class="bio">
             An AI Workforce Operating System that grows around how your business actually
@@ -22,7 +22,7 @@ const stats = [
             and a reusable ecosystem of tools, skills, and memory — engineered to build
             new capabilities on demand and contribute them back to your repository.
           </p>
-          <a href="https://github.com/Nour-yahyaoui/pompei-workforce" target="_blank" rel="noopener" class="btn btn-primary">VIEW ON GITHUB ↗</a>
+          <a href="https://github.com/Nour-yahyaoui/mosh-workforce" target="_blank" rel="noopener" class="btn btn-primary">VIEW ON GITHUB ↗</a>
         </div>
 
         <div class="stats">

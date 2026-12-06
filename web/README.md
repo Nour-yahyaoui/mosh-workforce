@@ -1,17 +1,17 @@
-# Pompei — Landing Page
+# Mosh — Landing Page
 
-The public-facing landing page for **Pompei**, the AI Workforce Operating System.
-Built with **Vue 3 + Vite** and deployed to `pompei-workforce.vercel.app`.
+The public-facing landing page for **Mosh**, the AI Workforce Operating System.
+Built with **Vue 3 + Vite** and deployed to `mosh-workforce.vercel.app`.
 
 ## What it contains
 
-- **Hero** — the Pompei idea: one brain, a growing workforce, an extensible ecosystem.
-- **Animation** — a Remotion-produced explainer video (`public/pompei.mp4`, 3:01) embedded
+- **Hero** — the Mosh idea: one brain, a growing workforce, an extensible ecosystem.
+- **Animation** — a Remotion-produced explainer video (`public/mosh.mp4`, 3:01) embedded
   in the page, with an ElevenLabs voiceover and typing/zoom SFX baked in. The animation
   source lives in [`../remotion`](../remotion).
 - **The idea, architecture, workflow, workforce, superpowers** — sections that explain
-  what Pompei is and how it works.
-- **System** — the Pompei system overview, stats, and GitHub link.
+  what Mosh is and how it works.
+- **System** — the Mosh system overview, stats, and GitHub link.
 
 ## Develop
 
@@ -26,7 +26,7 @@ npm run preview  # preview the build
 
 The project is configured with `vercel.json` (framework: Vite, build: `npm run build`,
 output: `dist`). Connect the repo on Vercel with **Root Directory: `web`** to deploy to
-`pompei-workforce.vercel.app`.
+`mosh-workforce.vercel.app`.
 
 ## The animation
 
@@ -35,6 +35,6 @@ The canvas renderer (`render.js`) draws 9 slow, detailed scenes at 30 fps (1280�
 char-by-char typewriter cursor, anchored WordStream captions (words grow, then turn white
 and shrink out in place), smooth crossfades and slow zoom — following the long-video notes
 in the video-maker skill. `mux.js` mixes the ElevenLabs voiceover (`web/docs/audio/`) with
-keyboard-typing and zoom SFX, then the rendered `pompei.mp4` is copied into `public/` so
+keyboard-typing and zoom SFX, then the rendered `mosh.mp4` is copied into `public/` so
 the landing page can embed it. Re-render with `node render.js` (re-run `npm install` and
 `pip install imageio-ffmpeg` first if `node_modules` was cleaned).

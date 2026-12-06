@@ -1,6 +1,6 @@
 <script setup>
 const layers = [
-  { id: '01', name: 'POMPEI CORE', desc: 'The central brain — understanding, planning, decision-making, orchestration, verification.' },
+  { id: '01', name: 'MOSH CORE', desc: 'The central brain — understanding, planning, decision-making, orchestration, verification.' },
   { id: '02', name: 'AGENT WORKFORCE', desc: 'Specialized AI workers, each with a responsibility, capabilities, and authorized tools.' },
   { id: '03', name: 'TOOL ECOSYSTEM', desc: 'Reusable technical capabilities, shared across agents via a central registry.' },
   { id: '04', name: 'FACTORIES', desc: 'Agent, Tool, and Skill factories that build, test, and register new capabilities.' },
@@ -17,7 +17,7 @@ const layers = [
       <div class="section-head reveal">
         <span class="label">FIG. 04 — ARCHITECTURE</span>
         <h2>INTERCONNECTED LAYERS<br />MODULAR BY DESIGN</h2>
-        <p>Pompei is built as a set of layers that work together while keeping clear boundaries.</p>
+        <p>Mosh is built as a set of layers that work together while keeping clear boundaries.</p>
       </div>
 
       <div class="arch-grid">

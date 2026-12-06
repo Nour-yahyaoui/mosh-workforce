@@ -1,7 +1,7 @@
-# Pompei — Leader Brain
+# Mosh — Leader Brain
 
 A raw **Actix-web** server that is both the **brain** and the **server** for
-Pompei. No separate frontend: the glassmorphism UI is embedded as a string in
+Mosh. No separate frontend: the glassmorphism UI is embedded as a string in
 `src/ui.rs`. The server streams Groq chat replies **word by word** over SSE, and
 returns files that the UI displays **highlighted, streamed and animated word by
 word**.
@@ -56,7 +56,7 @@ GROQ_API_KEY_4=...
 GROQ_API_KEY_5=...
 GROQ_MODEL=llama-3.3-70b-versatile
 GROQ_BASE_URL=https://api.groq.com/openai/v1/chat/completions
-DATABASE_URL=postgres://...@ep-xxx.region.neon.tech/pompei?sslmode=require
+DATABASE_URL=postgres://...@ep-xxx.region.neon.tech/mosh?sslmode=require
 PORT=8080
 BIND=0.0.0.0
 FILES_DIR=files
@@ -73,7 +73,7 @@ tries the next one.
 2. Link a **NeonDB** add-on to the project — Render injects `DATABASE_URL`.
 3. Set the five `GROQ_API_KEY_*` values (and optionally `GROQ_MODEL`) in the
    Render dashboard / `render.yaml`.
-4. The web service starts at `./target/release/pompei-brain` on `0.0.0.0:8080`.
+4. The web service starts at `./target/release/mosh-brain` on `0.0.0.0:8080`.
 
 If Neon is not linked, the service still runs (in-memory history) — chat works,
 only persistence is off.

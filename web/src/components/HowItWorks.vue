@@ -1,8 +1,8 @@
 <script setup>
 const steps = [
-  { n: '01', title: 'UNDERSTAND', desc: 'Pompei Core receives the request and understands the objective, asking for clarification when needed.' },
+  { n: '01', title: 'UNDERSTAND', desc: 'Mosh Core receives the request and understands the objective, asking for clarification when needed.' },
   { n: '02', title: 'PLAN', desc: 'The request is decomposed into smaller tasks with their dependencies identified.' },
-  { n: '03', title: 'DECIDE', desc: 'For each task, Pompei chooses to execute directly, use a tool, or delegate to a specialized agent.' },
+  { n: '03', title: 'DECIDE', desc: 'For each task, Mosh chooses to execute directly, use a tool, or delegate to a specialized agent.' },
   { n: '04', title: 'COORDINATE', desc: 'Tasks are assigned, parallel work runs, dependencies are managed, and failures are handled.' },
   { n: '05', title: 'VERIFY', desc: 'Results are checked against the original request before the outcome is delivered.' },
   { n: '06', title: 'DELIVER', desc: 'The final result is presented — and any new capability is contributed back to the repo.' }

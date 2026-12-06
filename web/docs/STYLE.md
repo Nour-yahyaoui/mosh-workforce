@@ -1,6 +1,6 @@
-# Pompei — Visual Style Lock
+# Mosh — Visual Style Lock
 
-Locked visual direction for the **Pompei landing page**, following the
+Locked visual direction for the **Mosh landing page**, following the
 `ux/distinctive-visual-style` skill (3 distinct directions proposed, founder picked one).
 
 ## Selected direction: **Blueprint OS**
@@ -27,7 +27,7 @@ operating system — precise, technical, recognizable at 10 feet.
 
 Dark, monospace, single sharp accent (electric lime/amber), tight radii, asymmetric
 grid-driven engineering-console layout. Not chosen — blueprint schematic conveys the
-"operating system" idea more directly and is more distinctive for Pompei.
+"operating system" idea more directly and is more distinctive for Mosh.
 
 ## REJECTED: Direction 2 — Founder's Editorial
 

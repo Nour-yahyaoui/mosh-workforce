@@ -20,7 +20,7 @@ const nodes = [
           ONE SYSTEM.
         </h1>
         <p class="lead">
-          Pompei is a Rust-native operating system for AI workers. A central brain
+          Mosh is a Rust-native operating system for AI workers. A central brain
           understands your request, coordinates specialized agents, uses reusable tools,
           and engineers new capabilities — building an AI workforce around your business,
           not the other way around.
@@ -31,7 +31,7 @@ const nodes = [
         </div>
         <div class="repo-line">
           <span class="dot" aria-hidden="true"></span>
-          <a href="https://github.com/Nour-yahyaoui/pompei-workforce" target="_blank" rel="noopener" class="mono">GITHUB REPO ↗</a>
+          <a href="https://github.com/Nour-yahyaoui/mosh-workforce" target="_blank" rel="noopener" class="mono">GITHUB REPO ↗</a>
         </div>
       </div>
 
@@ -49,7 +49,7 @@ const nodes = [
           <!-- central node -->
           <div class="core">
             <div class="core-ring"></div>
-            <img src="/logo-mark.png" alt="Pompei logo" class="core-logo" />
+            <img src="/logo-mark.png" alt="Mosh logo" class="core-logo" />
             <span class="core-tag">CORE · ORCHESTRATOR</span>
           </div>
           <!-- satellite nodes -->

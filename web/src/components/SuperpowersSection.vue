@@ -13,7 +13,7 @@ const powers = [
     <div class="container">
       <div class="section-head reveal">
         <span class="label">FIG. 07 — CAPABILITIES</span>
-        <h2>WHAT MAKES POMPEI<br />DIFFERENT</h2>
+        <h2>WHAT MAKES MOSH<br />DIFFERENT</h2>
       </div>
       <div class="pgrid">
         <div v-for="p in powers" :key="p.id" class="card power reveal">

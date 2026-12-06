@@ -1,9 +1,9 @@
 [package]
-name = "pompei-brain"
+name = "mosh-brain"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.75"
-description = "Pompei — Leader Brain. Actix-web server: streaming Groq chat + file streaming with a glassmorphism UI."
+description = "Mosh — Leader Brain. Actix-web server: streaming Groq chat + file streaming with a glassmorphism UI."
 license = "MIT"
 
 [dependencies]
