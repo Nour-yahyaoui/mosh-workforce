@@ -2,7 +2,7 @@
 name = "mosh-brain"
 version = "0.2.0"
 edition = "2021"
-rust-version = "1.75"
+rust-version = "1.79"
 description = "Mosh — Leader Brain. Actix-web server: streaming Groq chat + file streaming with a glassmorphism UI."
 license = "MIT"
 
@@ -17,7 +17,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 sha2 = "0.10"
-sqlx = { version = "0.7", default-features = false, features = ["runtime-tokio-rustls", "postgres"] }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls-ring", "postgres"] }
 uuid = { version = "1", features = ["v4"] }
 log = "0.4"
 env_logger = "0.11"
