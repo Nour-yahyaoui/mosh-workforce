@@ -174,12 +174,12 @@ pub async fn complete_text(
 /// whitespace), so the UI can animate one word at a time.
 pub async fn word_stream(
     resp: reqwest::Response,
-) -> impl futures_util::Stream<Item = String> + 'static {
+) -> impl futures_util::Stream<Item = String> + Unpin + 'static {
     let mut byte_stream = resp.bytes_stream();
     let mut line_buf = String::new();
     let mut word_buf = String::new();
 
-    async_stream::stream! {
+    Box::pin(async_stream::stream! {
         while let Some(chunk) = byte_stream.next().await {
             match chunk {
                 Ok(c) => line_buf.push_str(&String::from_utf8_lossy(&c)),
@@ -218,5 +218,5 @@ pub async fn word_stream(
         if !word_buf.trim().is_empty() {
             yield std::mem::take(&mut word_buf);
         }
-    }
+    })
 }

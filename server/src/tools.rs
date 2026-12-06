@@ -74,7 +74,7 @@ pub fn registry() -> Vec<Tool> {
                     description: "Dot-path to extract when mode is extract (e.g. user.name).",
                 },
             ],
-            run: tool_json,
+            run: tool_json_run,
         },
         Tool {
             id: "markdown_strip",
@@ -432,10 +432,8 @@ pub fn registry() -> Vec<Tool> {
 }
 
 /// Look up a tool by id.
-pub fn get(id: &str) -> Option<&'static Tool> {
-    registry()
-        .into_iter()
-        .find(|t| t.id == id)
+pub fn get(id: &str) -> Option<Tool> {
+    registry().into_iter().find(|t| t.id == id)
 }
 
 /// Invoke a tool by id with a JSON argument object.
@@ -510,11 +508,11 @@ fn tool_text_stats(args: &Value) -> Result<Value, String> {
 }
 
 /// 2. JSON Tool
-fn tool_json(args: &Value) -> Result<Value, String> {
+fn tool_json_run(args: &Value) -> Result<Value, String> {
     let mode = opt_str(args, "mode", "pretty");
     let raw = match arg(args, "json") {
         Some(Value::String(s)) => s.clone(),
-        Some(v) => return parse_and_apply(v, &mode, args),
+        Some(v) => return parse_and_apply(v.clone(), &mode, args),
         None => return Err("missing argument: json".to_string()),
     };
     let parsed: Value = serde_json::from_str(&raw).map_err(|e| format!("invalid json: {}", e))?;
@@ -847,22 +845,24 @@ fn url_decode(s: &str) -> Result<String, String> {
 fn tool_word_freq(args: &Value) -> Result<Value, String> {
     let text = need_str(args, "text")?;
     let top = opt_num(args, "top", 10).max(1) as usize;
-    let mut map = Map::new();
+    let mut counts: std::collections::HashMap<String, u64> =
+        std::collections::HashMap::new();
     for w in text
         .split(|c: char| !c.is_alphanumeric())
         .map(|s| s.to_lowercase())
         .filter(|s| !s.is_empty())
     {
-        *map.entry(w.clone()).or_insert(0u64) += 1;
+        *counts.entry(w).or_insert(0) += 1;
     }
-    let mut entries: Vec<(String, u64)> = map.into_iter().collect();
+    let mut entries: Vec<(String, u64)> = counts.into_iter().collect();
     entries.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    let unique = entries.len();
     let words: Vec<Value> = entries
         .into_iter()
         .take(top)
         .map(|(word, count)| json!({ "word": word, "count": count }))
         .collect();
-    Ok(json!({ "words": words, "unique": words.len() }))
+    Ok(json!({ "words": words, "unique": unique }))
 }
 
 /// 9. Text Diff
@@ -905,7 +905,7 @@ fn tool_random_gen(args: &Value) -> Result<Value, String> {
         "uuid" => uuid::Uuid::new_v4().to_string(),
         "number" => {
             let max = opt_num(args, "length", 100).max(1);
-            (rand_u64(&mut state) % (max as u64)) as i64
+            ((rand_u64(&mut state) % (max as u64)) as i64).to_string()
         }
         "choice" => {
             let choices = arg(args, "choices")
@@ -1290,7 +1290,17 @@ fn tool_list_ops(args: &Value) -> Result<Value, String> {
             out.retain(|v| seen.insert(v.to_string()));
         }
         _ => {
-            out.sort_by(|a, b| sort_key(a).cmp(&sort_key(b)));
+            out.sort_by(|a, b| {
+                let ka = sort_key(a);
+                let kb = sort_key(b);
+                if ka.0 != kb.0 {
+                    ka.0.cmp(&kb.0)
+                } else if ka.0 == 0 {
+                    ka.1.partial_cmp(&kb.1).unwrap_or(std::cmp::Ordering::Equal)
+                } else {
+                    ka.2.cmp(&kb.2)
+                }
+            });
         }
     }
     Ok(json!({ "op": op, "list": out }))
@@ -1318,11 +1328,12 @@ fn tool_palindrome_check(args: &Value) -> Result<Value, String> {
 /// 30. Char Frequency
 fn tool_char_frequency(args: &Value) -> Result<Value, String> {
     let text = need_str(args, "text")?;
-    let mut map = Map::new();
+    let mut counts: std::collections::HashMap<String, u64> =
+        std::collections::HashMap::new();
     for c in text.chars() {
-        *map.entry(c.to_string()).or_insert(0u64) += 1;
+        *counts.entry(c.to_string()).or_insert(0) += 1;
     }
-    let mut entries: Vec<(String, u64)> = map.into_iter().collect();
+    let mut entries: Vec<(String, u64)> = counts.into_iter().collect();
     entries.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     let freq: Vec<Value> = entries
         .into_iter()

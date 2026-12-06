@@ -398,7 +398,8 @@ async fn chat(body: web::Json<ChatRequest>, state: web::Data<AppState>) -> HttpR
         let mut hist = st.history.lock().await;
         hist.push(brain::ChatMsg { role: "assistant".into(), content: full });
         if hist.len() > 40 {
-            hist.drain(0..hist.len() - 40);
+            let drop = hist.len() - 40;
+            hist.drain(0..drop);
         }
         drop(hist);
         let ev = json!({ "type": "done", "word": "" }).to_string();
