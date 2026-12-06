@@ -162,6 +162,20 @@ tries the next one. The WhatsApp agent is disabled until all three
 If Neon is not linked, the service still runs (in-memory history) — chat works,
 only persistence is off.
 
+## Package (GitHub Actions)
+
+`.github/workflows/package.yml` builds and packages Mosh automatically on every
+`v*` tag (and can be run manually from the Actions tab):
+
+1. Builds the landing page (`web/` → `web/dist`) and the server
+   (`server/` → `server/target/release/mosh-brain`).
+2. Stages a self-contained package (source + built web + server binary + a
+   `PACKAGE.txt` manifest).
+3. Publishes `mosh-workforce-<tag>.tar.gz` and `.zip` to the GitHub release
+   (via `softprops/action-gh-release`) and as workflow artifacts.
+
+Push a new `vX.Y.Z` tag to trigger it: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+
 ## Project layout
 
 ```
