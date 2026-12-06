@@ -32,7 +32,7 @@ use actix_web::{get, post, web, App, HttpResponse, HttpServer};
 use futures_util::StreamExt;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use tower_http::cors::Cors;
+use actix_cors::Cors;
 
 pub struct AppState {
     pub pool: brain::KeyPool,
