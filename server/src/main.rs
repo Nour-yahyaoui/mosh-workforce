@@ -198,6 +198,11 @@ fn agents_status(state: &AppState) -> Value {
         "tools": {
             "count": tools::registry().len(),
             "endpoint": "/api/tools",
+        },
+        "workforce": {
+            "count": agent::WORKFORCE.len(),
+            "agents": agent::WORKFORCE.iter().map(|a| a.id).collect::<Vec<_>>(),
+            "endpoint": "/api/agents",
         }
     })
 }
@@ -253,6 +258,75 @@ async fn list_tools() -> HttpResponse {
         "count": list.len(),
         "tools": list,
     }))
+}
+
+/// `GET /api/agents` — list the full Mosh workforce (support, research, + the
+/// brain-powered agent roster).
+#[get("/api/agents")]
+async fn list_agents(state: web::Data<AppState>) -> HttpResponse {
+    let wa = state.agent.whatsapp.as_ref();
+    let workforce: Vec<Value> = agent::WORKFORCE.iter().map(agent::agent_def_json).collect();
+    HttpResponse::Ok().json(json!({
+        "count": 2 + agent::WORKFORCE.len(),
+        "agents": [
+            {
+                "id": "support",
+                "name": "Customer Support",
+                "role": "Communication",
+                "description": "Customer support over the WhatsApp Cloud API.",
+                "channel": "whatsapp",
+                "enabled": state.agent.enabled(),
+                "phone_number_id": wa.map(|w| w.phone_number_id.clone()),
+            },
+            {
+                "id": "research",
+                "name": "Research",
+                "role": "Research",
+                "description": "Structured research reports from the Mosh brain.",
+                "channel": "brain",
+                "enabled": state.research.enabled(),
+                "queries": state.research.queries(),
+            },
+            { "workforce": workforce },
+        ]
+    }))
+}
+
+#[derive(Deserialize)]
+struct AgentRunRequest {
+    input: String,
+    #[serde(default)]
+    context: Option<String>,
+}
+
+/// `POST /api/agents/{id}` — invoke a brain-powered workforce agent by id and
+/// return its reply. Body: `{ "input": "…", "context"?: "…" }`.
+#[post("/api/agents/{id}")]
+async fn run_agent(
+    path: web::Path<String>,
+    body: web::Json<AgentRunRequest>,
+    state: web::Data<AppState>,
+) -> HttpResponse {
+    let id = path.into_inner();
+    let input = body.input.trim().to_string();
+    if input.is_empty() {
+        return HttpResponse::BadRequest().json(json!({ "error": "empty input" }));
+    }
+    let context = body.context.clone().unwrap_or_default();
+
+    match agent::workforce_respond(&state, &id, &input, &context).await {
+        Ok(reply) => HttpResponse::Ok().json(json!({
+            "agent": id,
+            "reply": reply,
+        })),
+        Err(e) => {
+            if e.starts_with("unknown agent") {
+                HttpResponse::NotFound().json(json!({ "agent": id, "error": e }))
+            } else {
+                HttpResponse::BadRequest().json(json!({ "agent": id, "error": e }))
+            }
+        }
+    }
 }
 
 /// `POST /api/tools/{id}` — invoke a tool by id with a JSON argument object.
@@ -493,6 +567,11 @@ async fn main() -> std::io::Result<()> {
         "Tool ecosystem — {} tools registered at /api/tools",
         tools::registry().len()
     );
+    log::info!(
+        "Workforce — {} brain-powered agents at /api/agents ({} total with support + research)",
+        agent::WORKFORCE.len(),
+        2 + agent::WORKFORCE.len()
+    );
 
     HttpServer::new(move || {
         App::new()
@@ -512,6 +591,8 @@ async fn main() -> std::io::Result<()> {
             .service(research_query)
             .service(list_tools)
             .service(run_tool)
+            .service(list_agents)
+            .service(run_agent)
     })
     .bind(format!("{}:{}", bind, port))?
     .run()
