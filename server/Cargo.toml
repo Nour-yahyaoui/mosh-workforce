@@ -22,6 +22,7 @@ uuid = { version = "1", features = ["v4"] }
 log = "0.4"
 env_logger = "0.11"
 actix-cors = "0.7"
+actix-icons = "1.0"
 
 [profile.release]
 opt-level = 2

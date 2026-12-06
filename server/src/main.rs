@@ -59,7 +59,7 @@ struct FileQuery {
 async fn index() -> HttpResponse {
     HttpResponse::Ok()
         .content_type("text/html; charset=utf-8")
-        .body(ui::INDEX)
+        .body(ui::index())
 }
 
 #[get("/api/health")]
