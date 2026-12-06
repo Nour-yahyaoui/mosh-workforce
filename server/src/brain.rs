@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 use crate::AppState;
 
 pub const GROQ_DEFAULT_URL: &str = "https://api.groq.com/openai/v1/chat/completions";
-pub const GROQ_DEFAULT_MODEL: &str = "llama-3.3-70b-versatile";
+pub const GROQ_DEFAULT_MODEL: &str = "openai/gpt-oss-120b";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ChatMsg {
