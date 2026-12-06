@@ -133,6 +133,12 @@ pub const INDEX: &str = r##"<!doctype html>
   .agent-test{flex:1;display:flex;flex-direction:column;gap:12px;overflow:hidden}
   .agent-test textarea{resize:none;height:120px;padding:13px 15px;border-radius:14px;border:1px solid var(--glass-bd);background:rgba(255,255,255,.05);color:var(--text);font-size:14px;font-family:inherit;outline:none}
   .agent-test textarea:focus{border-color:var(--cyan)}
+  .agent-test input{padding:11px 14px;border-radius:12px;border:1px solid var(--glass-bd);background:rgba(255,255,255,.05);color:var(--text);font-size:14px;font-family:inherit;outline:none}
+  .agent-test input:focus{border-color:var(--cyan)}
+  .research-opts{display:flex;gap:10px}
+  .research-opts input{flex:1}
+  .research-opts select{padding:11px 12px;border-radius:12px;border:1px solid var(--glass-bd);background:rgba(2,6,16,.6);color:var(--text);font-size:14px;font-family:inherit;outline:none;cursor:pointer}
+  .research-opts select:focus{border-color:var(--cyan)}
   .agent-reply{flex:1;overflow-y:auto;padding:16px;border-radius:14px;background:rgba(2,6,16,.6);border:1px solid rgba(255,255,255,.08);font-size:14px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
   .agent-reply.empty{display:grid;place-items:center;color:var(--faint);text-align:center}
   .agent-reply.loading{color:var(--muted)}
@@ -223,6 +229,28 @@ pub const INDEX: &str = r##"<!doctype html>
               Mosh brain, and sends it back — with per-contact conversation memory.
             </p>
           </div>
+
+          <div class="agent-card" id="agent-research">
+            <div class="agent-head">
+              <span class="agent-ico" aria-hidden="true">🔬</span>
+              <div>
+                <div class="agent-name">RESEARCH</div>
+                <div class="agent-sub">Brain · second agent</div>
+              </div>
+              <span class="agent-state on" id="research-state">ONLINE</span>
+            </div>
+            <div class="agent-meta">
+              <div class="row"><span>Channel</span><b>Mosh brain (Groq)</b></div>
+              <div class="row"><span>Model</span><b id="research-model">—</b></div>
+              <div class="row"><span>Powered by</span><b>LLM reasoning</b></div>
+              <div class="row"><span>Queries run</span><b id="research-queries">0</b></div>
+              <div class="row"><span>Endpoint</span><b id="research-endpoint" class="mono">/api/agents/research</b></div>
+            </div>
+            <p class="agent-desc">
+              Turns a topic or question into a structured report — summary, key findings,
+              analysis and next steps — with a short history of recent queries for context.
+            </p>
+          </div>
         </div>
         <div class="agent-col">
           <h3>Test the agent</h3>
@@ -230,6 +258,20 @@ pub const INDEX: &str = r##"<!doctype html>
             <textarea id="agent-msg" placeholder="Type a customer message to test the support agent…"></textarea>
             <button class="send" id="agent-send-btn">Generate reply</button>
             <div class="agent-reply empty" id="agent-reply">The agent's reply will appear here.</div>
+          </div>
+
+          <div class="agent-test">
+            <input id="research-topic" placeholder="Topic or question to research…" />
+            <div class="research-opts">
+              <input id="research-focus" placeholder="Focus (optional)" />
+              <select id="research-depth">
+                <option value="brief">Brief</option>
+                <option value="standard" selected>Standard</option>
+                <option value="deep">Deep</option>
+              </select>
+            </div>
+            <button class="send" id="research-send-btn">Research</button>
+            <div class="agent-reply empty" id="research-reply">The research report will appear here.</div>
           </div>
         </div>
       </div>
@@ -332,6 +374,16 @@ async function loadStatus(){
     $('ag-graph').textContent=sup.graph_version||'—';
     $('ag-webhook').textContent=(sup.webhook_url?sup.webhook_url:'')+(sup.webhook_url?'':'/webhook/whatsapp');
     $('ag-conv').textContent=sup.conversations!=null?sup.conversations:'—';
+    // research agent
+    const res=(j.agents&&j.agents.research)||{};
+    if(res.enabled){
+      const rs=$('research-state');rs.textContent='ONLINE';rs.classList.add('on');
+    }else{
+      const rs=$('research-state');rs.textContent='OFFLINE';rs.classList.remove('on');
+    }
+    $('research-model').textContent=res.model||'—';
+    $('research-queries').textContent=res.queries!=null?res.queries:0;
+    $('research-endpoint').textContent=res.endpoint||'/api/agents/research';
   }catch(e){}
 }
 
@@ -348,6 +400,24 @@ async function testAgent(){
     out.className='agent-reply';
     if(j.sent===true) out.textContent+='\n\n(sent to '+j.wa_id+' via WhatsApp)';
     if(j.sent===false) out.textContent+='\n\n(reply generated, but sending failed)';
+  }catch(e){
+    out.textContent='⚠ '+e.message;out.className='agent-reply error';
+  }
+}
+
+async function testResearch(){
+  const topic=$('research-topic').value.trim();
+  const focus=$('research-focus').value.trim();
+  const depth=$('research-depth').value;
+  const out=$('research-reply');
+  if(!topic){out.textContent='Enter a topic or question to research.';out.className='agent-reply empty';return;}
+  out.textContent='Mosh research agent is compiling a report…';out.className='agent-reply loading';
+  try{
+    const r=await fetch('/api/agents/research',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({topic:topic,focus:focus||undefined,depth:depth})});
+    const j=await r.json();
+    if(j.error){out.textContent='⚠ '+j.error;out.className='agent-reply error';return;}
+    out.textContent=j.report;
+    out.className='agent-reply';
   }catch(e){
     out.textContent='⚠ '+e.message;out.className='agent-reply error';
   }
@@ -404,9 +474,11 @@ $('open-file-btn').addEventListener('click',()=>{const n=$('file-name').value.tr
 $('file-name').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const n=$('file-name').value.trim();if(n)openFile(n);}});
 $('agent-send-btn').addEventListener('click',testAgent);
 $('agent-msg').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();testAgent();}});
+$('research-send-btn').addEventListener('click',testResearch);
+$('research-topic').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();testResearch();}});
 
 loadStatus();loadFiles();
-addMsg('assistant','Mosh leader brain is online. Ask me anything, open the Files tab to stream a file, or open the Agents tab to test the WhatsApp support agent.',false);
+addMsg('assistant','Mosh leader brain is online. Ask me anything, open the Files tab to stream a file, or open the Agents tab to test the WhatsApp support agent and the research agent.',false);
 </script>
 </body>
 </html>"##;
