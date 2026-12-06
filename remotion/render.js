@@ -1,13 +1,10 @@
 /**
- * Pompei Explainer — animation renderer
+ * Pompei Explainer — animation renderer (Blueprint OS direction)
  *
- * Reproduces the Remotion composition defined in src/Scenes.tsx + src/index.tsx
- * (Intro → Central Brain → Workforce → Factories → Outro) by drawing each frame
- * with @napi-rs/canvas, writing it as a PNG, and assembling the sequence into an
- * H.264 MP4 with ffmpeg.
- *
- * The Remotion source is the animation's source of truth; this script renders it to
- * a real video in environments where Remotion's headless-Chrome renderer is unavailable.
+ * Reproduces the Remotion composition (src/Scenes.tsx + src/index.tsx) in the
+ * Blueprint OS visual language: deep blueprint-navy canvas, cyan schematic lines,
+ * technical grid, annotated labels, square/minimal radii. Drawn with
+ * @napi-rs/canvas, frames written as PNG, assembled to H.264 MP4 with ffmpeg.
  */
 const { createCanvas } = require('@napi-rs/canvas')
 const { spawn, spawnSync } = require('child_process')
@@ -18,18 +15,20 @@ const W = 1280
 const H = 720
 const FPS = 30
 
-// ---- palette (matches Scenes.tsx) ----
+// ---- Blueprint OS palette (matches web/src/style.css + docs/STYLE.md) ----
 const C = {
-  bg: '#070a12',
-  surface: '#11182e',
-  text: '#eaf0ff',
-  muted: '#9aa6c7',
-  faint: '#6b7596',
-  accent: '#34e3d0',
-  accent2: '#8a7bff',
-  accent3: '#ff7ad9'
+  bg: '#0a1628',
+  bg2: '#081322',
+  surface: '#0e1d33',
+  surface2: '#122339',
+  text: '#e2f6ff',
+  muted: '#7fa8c9',
+  faint: '#4d6b87',
+  accent: '#22d3ee',
+  accent2: '#38bdf8',
+  grid: 'rgba(34, 211, 238, 0.12)',
+  border: 'rgba(34, 211, 238, 0.45)'
 }
-const GRAD = `linear-gradient(120deg, ${C.accent} 0%, ${C.accent2} 55%, ${C.accent3} 100%)`
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 const lerp = (a, b, t) => a + (b - a) * t
@@ -50,77 +49,114 @@ function interpolate(frame, stops, out) {
   return out[out.length - 1]
 }
 
-function roundRect(ctx, x, y, w, h, r) {
-  r = Math.min(r, w / 2, h / 2)
-  ctx.beginPath()
-  ctx.moveTo(x + r, y)
-  ctx.arcTo(x + w, y, x + w, y + h, r)
-  ctx.arcTo(x + w, y + h, x, y + h, r)
-  ctx.arcTo(x, y + h, x, y, r)
-  ctx.arcTo(x, y, x + w, y, r)
-  ctx.closePath()
+// ---- helpers ----
+function drawGrid(ctx) {
+  ctx.strokeStyle = 'rgba(34, 211, 238, 0.08)'
+  ctx.lineWidth = 1
+  const step = 40
+  for (let x = 0; x <= W; x += step) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke()
+  }
+  for (let y = 0; y <= H; y += step) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke()
+  }
 }
-function gradientText(ctx, text, x, y, size) {
-  const w = ctx.measureText(text).width
-  const g = ctx.createLinearGradient(x, y, x + w, y)
-  g.addColorStop(0, C.accent)
-  g.addColorStop(0.5, C.accent2)
-  g.addColorStop(1, C.accent3)
-  ctx.fillStyle = g
-  ctx.font = `800 ${size}px Arial, sans-serif`
+function rect(ctx, x, y, w, h) {
+  ctx.beginPath()
+  ctx.rect(x, y, w, h)
+}
+function node(ctx, x, y, w, h, label, sub) {
+  ctx.fillStyle = C.bg2
+  ctx.strokeStyle = C.accent
+  ctx.lineWidth = 1.5
+  rect(ctx, x, y, w, h)
+  ctx.fill()
+  ctx.stroke()
+  ctx.fillStyle = C.text
+  ctx.font = '700 20px "IBM Plex Mono", monospace'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(label, x + w / 2, y + (sub ? h / 2 - 10 : h / 2))
+  if (sub) {
+    ctx.fillStyle = C.faint
+    ctx.font = '10px "IBM Plex Mono", monospace'
+    ctx.fillText(sub, x + w / 2, y + h / 2 + 12)
+  }
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'alphabetic'
+}
+function schematicLabel(ctx, text, x, y, align = 'left') {
+  ctx.fillStyle = C.accent
+  ctx.font = '700 13px "IBM Plex Mono", monospace'
+  ctx.textAlign = align
   ctx.fillText(text, x, y)
+  if (align === 'left') {
+    ctx.strokeStyle = C.accent
+    ctx.lineWidth = 1
+    ctx.beginPath(); ctx.moveTo(x, y + 4); ctx.lineTo(x + ctx.measureText(text).width + 8, y + 4); ctx.stroke()
+  }
+}
+function wire(ctx, x1, y1, x2, y2, dash = '6 5') {
+  ctx.strokeStyle = C.accent
+  ctx.globalAlpha = 0.5
+  ctx.lineWidth = 1.5
+  ctx.setLineDash(dash.split(' ').map(Number))
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke()
+  ctx.setLineDash([])
+  ctx.globalAlpha = 1
 }
 
 // ---- scenes ----
 function drawIntro(ctx, frame) {
-  const bg = ctx.createRadialGradient(W / 2, H * 0.42, 0, W / 2, H * 0.42, 600)
-  bg.addColorStop(0, '#0c1426')
-  bg.addColorStop(1, C.bg)
-  ctx.fillStyle = bg
+  ctx.fillStyle = C.bg
   ctx.fillRect(0, 0, W, H)
+  drawGrid(ctx)
 
   const coreScale = clamp(spring(Math.max(0, frame - 6), FPS, { damping: 12 }), 0, 1.2)
   const titleOpacity = interpolate(frame, [18, 42], [0, 1])
 
+  // pulse rings (square, schematic)
   for (let i = 0; i < 3; i++) {
     const start = 20 + i * 14
-    const opacity = interpolate(frame, [start, start + 45], [0.45, 0])
+    const opacity = interpolate(frame, [start, start + 45], [0.5, 0])
     const scale = 1 + Math.max(0, frame - start) * 0.012
-    const d = 240 * scale
+    const d = 200 * scale
     ctx.strokeStyle = C.accent
     ctx.globalAlpha = opacity
     ctx.lineWidth = 1.5
-    ctx.beginPath()
-    ctx.arc(W / 2, H / 2 - 20, d / 2, 0, Math.PI * 2)
-    ctx.stroke()
+    ctx.strokeRect(W / 2 - d / 2, H / 2 - 20 - d / 2, d, d)
   }
   ctx.globalAlpha = 1
 
-  const cs = 150 * coreScale
-  ctx.save()
-  ctx.shadowColor = C.accent
-  ctx.shadowBlur = 60
-  ctx.fillStyle = GRAD
-  roundRect(ctx, W / 2 - cs / 2, H / 2 - 20 - cs / 2, cs, cs, 38)
-  ctx.fill()
-  ctx.restore()
-  ctx.fillStyle = '#04121a'
-  ctx.font = `800 ${cs * 0.62}px Arial, sans-serif`
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillText('P', W / 2, H / 2 - 14)
-  ctx.textAlign = 'left'
-  ctx.textBaseline = 'alphabetic'
+  // core node
+  const cs = 130 * coreScale
+  ctx.fillStyle = C.bg2
+  ctx.strokeStyle = C.accent
+  ctx.lineWidth = 2
+  rect(ctx, W / 2 - cs / 2, H / 2 - 20 - cs / 2, cs, cs)
+  ctx.fill(); ctx.stroke()
+  // inner dashed frame
+  ctx.setLineDash([6, 5])
+  ctx.strokeRect(W / 2 - cs / 2 + 10, H / 2 - 20 - cs / 2 + 10, cs - 20, cs - 20)
+  ctx.setLineDash([])
+  ctx.fillStyle = C.accent
+  ctx.font = `700 ${cs * 0.6}px "IBM Plex Mono", monospace`
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+  ctx.fillText('P', W / 2, H / 2 - 16)
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'
 
+  // title block
   ctx.globalAlpha = titleOpacity
   ctx.textAlign = 'center'
   ctx.fillStyle = C.accent
-  ctx.font = '22px monospace'
+  ctx.font = '16px "IBM Plex Mono", monospace'
   ctx.fillText('THE AI WORKFORCE OPERATING SYSTEM', W / 2, H / 2 + 60)
-  gradientText(ctx, 'POMPEI', W / 2, H / 2 + 110, 68)
+  ctx.fillStyle = C.text
+  ctx.font = '700 68px "IBM Plex Mono", monospace'
+  ctx.fillText('POMPEI', W / 2, H / 2 + 118)
   ctx.fillStyle = C.muted
-  ctx.font = '18px Arial, sans-serif'
-  ctx.fillText('One brain · A growing workforce · An extensible ecosystem', W / 2, H / 2 + 144)
+  ctx.font = '16px "IBM Plex Mono", monospace'
+  ctx.fillText('ONE BRAIN · A WORKFORCE · ONE SYSTEM', W / 2, H / 2 + 152)
   ctx.globalAlpha = 1
   ctx.textAlign = 'left'
 }
@@ -128,165 +164,139 @@ function drawIntro(ctx, frame) {
 function drawCentralBrain(ctx, frame) {
   ctx.fillStyle = C.bg
   ctx.fillRect(0, 0, W, H)
+  drawGrid(ctx)
   const enter = clamp(spring(frame, FPS, { damping: 14 }), 0, 1)
 
-  ctx.textAlign = 'center'
-  ctx.fillStyle = C.accent
-  ctx.font = '14px monospace'
-  ctx.fillText('01 — THE CENTRAL BRAIN', W / 2, 110)
+  schematicLabel(ctx, '01 — THE CENTRAL BRAIN', 60, 110)
   ctx.fillStyle = C.text
-  ctx.font = '700 38px Arial, sans-serif'
-  ctx.fillText('A ', W / 2 - 170, 160)
-  gradientText(ctx, 'single brain', W / 2 - 50, 160, 38)
-  ctx.fillStyle = C.text
-  ctx.fillText(' understands every request', W / 2 + 140, 160)
-
-  const d = 170 * enter
-  ctx.save()
-  ctx.shadowColor = C.accent2
-  ctx.shadowBlur = 50
-  ctx.strokeStyle = C.accent2
-  ctx.lineWidth = 2
-  const cg = ctx.createRadialGradient(W / 2, 400, 0, W / 2, 400, d / 2)
-  cg.addColorStop(0, C.accent2 + '33')
-  cg.addColorStop(1, C.bg)
-  ctx.fillStyle = cg
-  ctx.beginPath()
-  ctx.arc(W / 2, 400, d / 2, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.stroke()
-  ctx.restore()
-  ctx.font = `800 ${d * 0.45}px Arial, sans-serif`
-  ctx.fillStyle = C.text
-  ctx.fillText('🧠', W / 2, 400)
-
-  const tags = ['Understands', 'Plans', 'Decides', 'Orchestrates', 'Verifies']
-  ctx.font = '600 18px Arial, sans-serif'
-  const gaps = 16
-  const pad = 36
-  const widths = tags.map((t) => ctx.measureText(t).width + pad * 2)
-  const totalW = widths.reduce((s, w) => s + w, 0) + gaps * (tags.length - 1)
-  let x = W / 2 - totalW / 2
-  tags.forEach((t, i) => {
-    const w = widths[i]
-    roundRect(ctx, x, 540, w, 46, 23)
-    ctx.fillStyle = C.accent + '12'
-    ctx.fill()
-    ctx.strokeStyle = C.accent + '55'
-    ctx.lineWidth = 1
-    ctx.stroke()
-    ctx.fillStyle = C.text
-    ctx.fillText(t, x + w / 2, 569)
-    x += w + gaps
-  })
+  ctx.font = '700 38px "IBM Plex Mono", monospace'
   ctx.textAlign = 'left'
+  ctx.fillText('A SINGLE BRAIN UNDERSTANDS', 60, 158)
+  ctx.fillText('EVERY REQUEST', 60, 202)
+
+  // brain node with wires
+  const d = 150 * enter
+  const bx = W / 2 - d / 2, by = 300
+  ctx.fillStyle = C.bg2
+  ctx.strokeStyle = C.accent
+  ctx.lineWidth = 2
+  rect(ctx, bx, by, d, d)
+  ctx.fill(); ctx.stroke()
+  ctx.setLineDash([6, 5])
+  ctx.strokeRect(bx + 12, by + 12, d - 24, d - 24)
+  ctx.setLineDash([])
+  ctx.fillStyle = C.accent
+  ctx.font = `700 ${d * 0.5}px "IBM Plex Mono", monospace`
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+  ctx.fillText('🧠', W / 2, by + d / 2)
+
+  // wires out to capability nodes
+  const caps = ['UNDERSTAND', 'PLAN', 'DECIDE', 'ORCHESTRATE', 'VERIFY']
+  const totalW = 5 * 160 + 4 * 24
+  let sx = W / 2 - totalW / 2
+  caps.forEach((c, i) => {
+    const cx = sx + i * (160 + 24) + 80
+    const cy = 560
+    wire(ctx, W / 2, by + d, cx, cy)
+    node(ctx, cx - 70, cy - 24, 140, 48, c)
+    sx += 0
+  })
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'
 }
 
 function drawWorkforce(ctx, frame) {
   ctx.fillStyle = C.bg
   ctx.fillRect(0, 0, W, H)
+  drawGrid(ctx)
 
-  ctx.fillStyle = C.accent
-  ctx.font = '14px monospace'
-  ctx.fillText('02 — THE WORKFORCE', 50, 110)
+  schematicLabel(ctx, '02 — THE WORKFORCE', 60, 110)
   ctx.fillStyle = C.text
-  ctx.font = '700 38px Arial, sans-serif'
-  ctx.fillText('Specialized agents, ', 50, 160)
-  gradientText(ctx, 'organized together', 50 + ctx.measureText('Specialized agents, ').width, 160, 38)
+  ctx.font = '700 38px "IBM Plex Mono", monospace'
+  ctx.fillText('SPECIALIZED AGENTS,', 60, 158)
+  ctx.fillStyle = C.accent
+  ctx.fillText('ORGANIZED TOGETHER', 60, 202)
 
-  ctx.save()
-  ctx.shadowColor = C.accent
-  ctx.shadowBlur = 40
-  ctx.fillStyle = GRAD
-  roundRect(ctx, 50, 250, 120, 120, 26)
-  ctx.fill()
-  ctx.restore()
-  ctx.fillStyle = '#04121a'
-  ctx.font = '800 52px Arial, sans-serif'
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillText('P', 110, 312)
+  // central hub
+  ctx.fillStyle = C.bg2
+  ctx.strokeStyle = C.accent
+  ctx.lineWidth = 2
+  rect(ctx, 60, 280, 120, 120)
+  ctx.fill(); ctx.stroke()
+  ctx.fillStyle = C.accent
+  ctx.font = '700 52px "IBM Plex Mono", monospace'
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+  ctx.fillText('P', 120, 342)
 
-  const agents = ['Engineer', 'QA', 'Researcher', 'DevOps', 'Analyst', 'Communicator', 'Security', 'Operator']
+  // agent nodes
+  const agents = ['ENG', 'QA', 'RES', 'OPS', 'ANA', 'COM', 'MED', 'DOC']
   const startDelay = 30
-  const colX = 220
-  const colW = (W - colX - 50) / 2
+  const colX = 250
+  const colW = (W - colX - 60) / 2
   agents.forEach((a, i) => {
     const col = i % 2
     const row = Math.floor(i / 2)
     const enter = clamp(spring(Math.max(0, frame - startDelay - i * 8), FPS, { damping: 16 }), 0, 1)
     const x = colX + col * colW + 12
-    const y = 250 + row * 85
+    const y = 280 + row * 80
+    wire(ctx, 180, 340, x + 60, y + 28)
     ctx.globalAlpha = enter
-    ctx.translate(0, (1 - enter) * 36)
-    roundRect(ctx, x, y, colW - 24, 70, 14)
-    ctx.fillStyle = C.surface
-    ctx.fill()
-    ctx.strokeStyle = C.accent + '44'
-    ctx.lineWidth = 1
-    ctx.stroke()
-    ctx.fillStyle = C.text
-    ctx.font = '700 20px Arial, sans-serif'
-    ctx.textAlign = 'left'
-    ctx.textBaseline = 'alphabetic'
-    ctx.fillText(a, x + 18, y + 32)
-    ctx.fillStyle = C.muted
-    ctx.font = '14px Arial, sans-serif'
-    ctx.fillText('delegates & executes', x + 18, y + 54)
+    ctx.translate(0, (1 - enter) * 30)
+    node(ctx, x, y, colW - 24, 56, a, 'AGENT')
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.globalAlpha = 1
   })
-  ctx.textAlign = 'left'
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'
 }
 
 function drawFactories(ctx, frame) {
   ctx.fillStyle = C.bg
   ctx.fillRect(0, 0, W, H)
+  drawGrid(ctx)
 
-  ctx.fillStyle = C.accent
-  ctx.font = '14px monospace'
-  ctx.fillText('03 — EXTENSIBLE', 50, 110)
+  schematicLabel(ctx, '03 — EXTENSIBLE', 60, 110)
   ctx.fillStyle = C.text
-  ctx.font = '700 38px Arial, sans-serif'
-  ctx.fillText('When a capability is missing, ', 50, 160)
-  gradientText(ctx, 'Pompei builds it', 50 + ctx.measureText('When a capability is missing, ').width, 160, 38)
+  ctx.font = '700 38px "IBM Plex Mono", monospace'
+  ctx.fillText('WHEN A CAPABILITY IS', 60, 158)
+  ctx.fillStyle = C.accent
+  ctx.fillText('MISSING, POMPEI BUILDS IT', 60, 202)
 
   const blocks = [
-    { icon: '🛠️', title: 'Tool Factory', desc: 'builds and registers tools' },
-    { icon: '👥', title: 'Agent Factory', desc: 'builds new agents' },
-    { icon: '🧵', title: 'Skill Layer', desc: 'reusable playbooks' },
-    { icon: '🧠', title: 'Memory', desc: 'remembers reviews' }
+    { id: 'F01', title: 'TOOL FACTORY', desc: 'builds + registers' },
+    { id: 'F02', title: 'AGENT FACTORY', desc: 'builds new agents' },
+    { id: 'F03', title: 'SKILL LAYER', desc: 'reusable playbooks' },
+    { id: 'F04', title: 'MEMORY', desc: 'remembers reviews' }
   ]
-  const colW = (W - 100 - 16) / 2
+  const colW = (W - 120 - 18) / 2
   blocks.forEach((b, i) => {
     const col = i % 2
     const row = Math.floor(i / 2)
     const enter = clamp(spring(Math.max(0, frame - i * 12), FPS, { damping: 15 }), 0, 1)
-    const x = 50 + col * (colW + 16)
-    const y = 240 + row * 150
+    const x = 60 + col * (colW + 18)
+    const y = 280 + row * 160
     ctx.globalAlpha = enter
-    ctx.translate(0, (1 - enter) * 36)
-    roundRect(ctx, x, y, colW, 130, 16)
+    ctx.translate(0, (1 - enter) * 30)
     ctx.fillStyle = C.surface
-    ctx.fill()
-    ctx.strokeStyle = C.accent + '44'
+    ctx.strokeStyle = C.border
     ctx.lineWidth = 1
-    ctx.stroke()
-    roundRect(ctx, x + 24, y + 24, 60, 60, 16)
-    ctx.fillStyle = C.accent + '1f'
-    ctx.fill()
-    ctx.font = '28px Arial, sans-serif'
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText(b.icon, x + 54, y + 55)
-    ctx.textAlign = 'left'
-    ctx.textBaseline = 'alphabetic'
+    rect(ctx, x, y, colW, 140)
+    ctx.fill(); ctx.stroke()
+    schematicLabel(ctx, b.id, x + 20, y + 30)
     ctx.fillStyle = C.text
-    ctx.font = '700 22px Arial, sans-serif'
-    ctx.fillText(b.title, x + 100, y + 58)
+    ctx.font = '700 22px "IBM Plex Mono", monospace'
+    ctx.fillText(b.title, x + 20, y + 66)
     ctx.fillStyle = C.muted
-    ctx.font = '15px Arial, sans-serif'
-    ctx.fillText(b.desc, x + 100, y + 88)
+    ctx.font = '14px "IBM Plex Mono", monospace'
+    ctx.fillText(b.desc, x + 20, y + 96)
+    // corner ticks
+    ctx.strokeStyle = C.accent
+    ctx.lineWidth = 1.5
+    const t = 12
+    ctx.beginPath()
+    ctx.moveTo(x, y + t); ctx.lineTo(x, y); ctx.lineTo(x + t, y)
+    ctx.moveTo(x + colW - t, y); ctx.lineTo(x + colW, y); ctx.lineTo(x + colW, y + t)
+    ctx.moveTo(x, y + 140 - t); ctx.lineTo(x, y + 140); ctx.lineTo(x + t, y + 140)
+    ctx.moveTo(x + colW - t, y + 140); ctx.lineTo(x + colW, y + 140); ctx.lineTo(x + colW, y + 140 - t)
+    ctx.stroke()
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.globalAlpha = 1
   })
@@ -296,25 +306,27 @@ function drawFactories(ctx, frame) {
 function drawOutro(ctx, frame, total) {
   ctx.fillStyle = C.bg
   ctx.fillRect(0, 0, W, H)
+  drawGrid(ctx)
   const opacity = interpolate(frame, [total - 35, total - 12], [0, 1])
   const fadeOut = interpolate(frame, [total - 20, total], [1, 0])
   ctx.globalAlpha = opacity * fadeOut
   ctx.textAlign = 'center'
   ctx.fillStyle = C.accent
-  ctx.font = '22px monospace'
+  ctx.font = '22px "IBM Plex Mono", monospace'
   ctx.fillText('BUILD AN AI WORKFORCE', W / 2, 350)
-  gradientText(ctx, 'Around your business', W / 2, 410, 64)
+  ctx.fillStyle = C.text
+  ctx.font = '700 60px "IBM Plex Mono", monospace'
+  ctx.fillText('AROUND YOUR BUSINESS', W / 2, 418)
   ctx.fillStyle = C.muted
-  ctx.font = '22px Arial, sans-serif'
-  ctx.fillText('Pompei — the AI Workforce Operating System', W / 2, 470)
+  ctx.font = '18px "IBM Plex Mono", monospace'
+  ctx.fillText('POMPEI — THE AI WORKFORCE OPERATING SYSTEM', W / 2, 470)
   ctx.fillStyle = C.faint
-  ctx.font = '18px monospace'
-  ctx.fillText('Founded by Nour Yahyaoui · Tunisia', W / 2, 512)
+  ctx.font = '15px "IBM Plex Mono", monospace'
+  ctx.fillText('FOUNDED BY NOUR YAHYAOUI · TUNISIA', W / 2, 508)
   ctx.globalAlpha = 1
   ctx.textAlign = 'left'
 }
 
-// ---- main ----
 function getFfmpeg() {
   try {
     return require('imageio-ffmpeg').getFFmpegExe()
@@ -343,7 +355,7 @@ async function main() {
   const canvas = createCanvas(W, H)
   const ctx = canvas.getContext('2d')
 
-  console.log(`Rendering ${totalFrames} frames @ ${FPS}fps (${W}x${H}) → pompei.mp4`)
+  console.log(`Rendering ${totalFrames} frames @ ${FPS}fps (${W}x${H}) → pompei.mp4 [Blueprint OS]`)
   for (let f = 0; f < totalFrames; f++) {
     const scene = scenes.find((s) => f >= s.from && f < s.from + s.dur)
     scene.draw(ctx, f - scene.from, scene.dur - 1)
@@ -373,7 +385,6 @@ async function main() {
 
   const stat = fs.statSync(outPath)
   console.log(`✓ Done: ${outPath} (${(stat.size / 1024 / 1024).toFixed(2)} MB)`)
-  // clean up frames to keep the workspace lean
   fs.rmSync(framesDir, { recursive: true, force: true })
 }
 

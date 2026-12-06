@@ -1,26 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#070a12"/>
-      <stop offset="1" stop-color="#0b1020"/>
-    </linearGradient>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#34e3d0"/>
-      <stop offset="0.5" stop-color="#8a7bff"/>
-      <stop offset="1" stop-color="#ff7ad9"/>
-    </linearGradient>
-    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#34e3d0" stop-opacity="0.5"/>
-      <stop offset="1" stop-color="#34e3d0" stop-opacity="0"/>
-    </radialGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#22d3ee" stroke-width="0.5" opacity="0.12"/>
+    </pattern>
   </defs>
-  <rect width="1280" height="720" fill="url(#bg)"/>
-  <circle cx="640" cy="360" r="300" fill="url(#glow)"/>
-  <g font-family="Arial, sans-serif" text-anchor="middle">
-    <rect x="560" y="250" width="160" height="220" rx="34" fill="url(#g)"/>
-    <text x="640" y="390" font-size="92" font-weight="bold" fill="#04121a">P</text>
+  <rect width="1280" height="720" fill="#0a1628"/>
+  <rect width="1280" height="720" fill="url(#grid)"/>
+  <rect x="40" y="40" width="1200" height="640" fill="none" stroke="#22d3ee" stroke-width="1.5" opacity="0.5"/>
+  <g font-family="monospace" text-anchor="middle">
+    <rect x="540" y="250" width="200" height="220" fill="none" stroke="#22d3ee" stroke-width="2"/>
+    <rect x="560" y="270" width="160" height="180" fill="none" stroke="#22d3ee" stroke-width="1" stroke-dasharray="6 5" opacity="0.5"/>
+    <text x="640" y="390" font-size="110" font-weight="bold" fill="#22d3ee">P</text>
+    <text x="640" y="440" font-size="18" fill="#7fa8c9" letter-spacing="3">CORE · ORCHESTRATOR</text>
   </g>
-  <text x="640" y="560" font-family="Arial, sans-serif" font-size="56" font-weight="bold" fill="#eaf0ff" text-anchor="middle">POMPEI</text>
-  <text x="640" y="610" font-family="Arial, sans-serif" font-size="28" fill="#9aa6c7" text-anchor="middle">The AI Workforce Operating System</text>
-  <text x="640" y="652" font-family="Arial, sans-serif" font-size="20" fill="#6b7596" text-anchor="middle">One brain · A growing workforce · An extensible ecosystem</text>
+  <text x="640" y="560" font-family="monospace" font-size="54" font-weight="bold" fill="#e2f6ff" text-anchor="middle" letter-spacing="2">POMPEI</text>
+  <text x="640" y="610" font-family="monospace" font-size="24" fill="#7fa8c9" text-anchor="middle" letter-spacing="4">THE AI WORKFORCE OPERATING SYSTEM</text>
+  <text x="640" y="652" font-family="monospace" font-size="18" fill="#4d6b87" text-anchor="middle" letter-spacing="3">ONE BRAIN · A GROWING WORKFORCE · ONE SYSTEM</text>
 </svg>

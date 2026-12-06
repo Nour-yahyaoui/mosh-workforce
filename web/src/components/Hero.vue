@@ -1,7 +1,11 @@
 <script setup>
-const agents = [
-  'Engineer', 'QA', 'Researcher', 'DevOps', 'Analyst',
-  'Communicator', 'Video', 'Docs', 'Security', 'Operator'
+const nodes = [
+  { x: '78%', y: '22%', n: 'ENG', d: 'engineer' },
+  { x: '22%', y: '30%', n: 'QA', d: 'verify' },
+  { x: '82%', y: '58%', n: 'RES', d: 'research' },
+  { x: '18%', y: '62%', n: 'OPS', d: 'deploy' },
+  { x: '70%', y: '82%', n: 'SEC', d: 'security' },
+  { x: '30%', y: '84%', n: 'MEM', d: 'memory' }
 ]
 </script>
 
@@ -9,11 +13,11 @@ const agents = [
   <section id="top" class="hero">
     <div class="container hero-grid">
       <div class="hero-copy reveal">
-        <span class="pill"><span class="dot"></span> The AI Workforce Operating System</span>
+        <span class="label">FIG. 01 — THE WORKFORCE OS</span>
         <h1>
-          One brain.<br />
-          <span class="gradient-text">A growing workforce.</span><br />
-          An extensible ecosystem.
+          ONE BRAIN.<br />
+          <span class="hl">A WORKFORCE.</span><br />
+          ONE SYSTEM.
         </h1>
         <p class="lead">
           Pompei is a Rust-native operating system for AI workers. A central brain
@@ -22,133 +26,164 @@ const agents = [
           not the other way around.
         </p>
         <div class="actions">
-          <a href="#video" class="btn btn-primary">▶ Watch Pompei</a>
-          <a href="#idea" class="btn btn-ghost">Explore the idea</a>
+          <a href="#video" class="btn btn-primary">▶ PLAY BRIEF</a>
+          <a href="#idea" class="btn btn-ghost">READ THE SPEC</a>
         </div>
         <div class="founder-line">
           <span class="avatar">N</span>
-          <span>Founded by <strong>Nour Yahyaoui</strong> · 19 · Tunisia</span>
+          <span class="mono">NOUR YAHYAOUI · 19 · TUNISIA</span>
         </div>
       </div>
 
-      <div class="hero-visual reveal">
-        <div class="core">
-          <div class="core-ring"></div>
-          <div class="core-ring r2"></div>
-          <div class="core-dot">P</div>
+      <div class="hero-diagram reveal">
+        <div class="diagram">
+          <!-- schematic connector lines -->
+          <svg class="wires" viewBox="0 0 400 320" preserveAspectRatio="none" aria-hidden="true">
+            <line x1="200" y1="160" x2="312" y2="71" />
+            <line x1="200" y1="160" x2="88" y2="96" />
+            <line x1="200" y1="160" x2="328" y2="186" />
+            <line x1="200" y1="160" x2="72" y2="198" />
+            <line x1="200" y1="160" x2="280" y2="262" />
+            <line x1="200" y1="160" x2="120" y2="270" />
+          </svg>
+          <!-- central node -->
+          <div class="core">
+            <div class="core-ring"></div>
+            <span class="core-text">P</span>
+            <span class="core-tag">CORE · ORCHESTRATOR</span>
+          </div>
+          <!-- satellite nodes -->
+          <div
+            v-for="(n, i) in nodes"
+            :key="i"
+            class="node"
+            :style="{ left: n.x, top: n.y }"
+          >
+            <span class="node-name">{{ n.n }}</span>
+            <span class="node-desc">{{ n.d }}</span>
+          </div>
         </div>
-        <div class="orbit">
-          <span v-for="(a, i) in agents" :key="a" class="node" :style="{ '--i': i }">{{ a }}</span>
-        </div>
-        <div class="orbit-line"></div>
       </div>
     </div>
   </section>
 </template>
 
 <style scoped>
-.hero { padding: 80px 0 60px; position: relative; }
+.hero { padding: 72px 0 56px; }
 .hero-grid {
   display: grid;
-  grid-template-columns: 1.15fr 0.85fr;
-  gap: 56px;
+  grid-template-columns: 1.1fr 0.9fr;
+  gap: 48px;
   align-items: center;
 }
 .hero-copy h1 {
-  font-size: clamp(2.3rem, 6vw, 4rem);
-  line-height: 1.04;
-  letter-spacing: -0.03em;
+  font-family: var(--font-mono);
+  font-size: clamp(2.1rem, 5.5vw, 3.6rem);
+  line-height: 1.05;
+  letter-spacing: -0.01em;
   margin: 22px 0 20px;
-  font-weight: 800;
+  font-weight: 700;
 }
-.lead { color: var(--muted); font-size: 1.12rem; max-width: 540px; }
-.actions { display: flex; gap: 14px; flex-wrap: wrap; margin: 30px 0 26px; }
-.dot {
-  width: 8px; height: 8px; border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 12px var(--accent);
-}
+.hl { color: var(--accent); }
+.lead { color: var(--muted); font-size: 1.08rem; max-width: 540px; }
+.actions { display: flex; gap: 14px; flex-wrap: wrap; margin: 28px 0 24px; }
 .founder-line {
   display: inline-flex; align-items: center; gap: 10px;
-  color: var(--muted); font-size: 0.95rem;
 }
 .avatar {
-  width: 30px; height: 30px; border-radius: 50%;
-  background: var(--grad); color: #04121a;
-  display: grid; place-items: center; font-weight: 800;
+  width: 28px; height: 28px;
+  border: 1.5px solid var(--accent);
+  display: grid; place-items: center;
+  font-family: var(--font-mono); font-weight: 700; color: var(--accent);
+}
+.mono {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  color: var(--muted);
 }
 
-/* Visual: pulsing core + orbiting agents */
-.hero-visual {
+/* schematic diagram */
+.diagram {
   position: relative;
-  height: 380px;
-  display: grid;
-  place-items: center;
+  height: 340px;
+  border: 1px solid var(--border);
+  background:
+    linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 40px 40px,
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 40px 40px,
+    var(--surface);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.wires {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+}
+.wires line {
+  stroke: var(--accent-dim);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
 }
 .core {
-  position: relative;
+  position: absolute;
+  left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
   width: 120px; height: 120px;
-  display: grid; place-items: center;
-  z-index: 3;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  background: var(--bg-2);
+  border: 1.5px solid var(--accent);
+  z-index: 2;
 }
-.core-ring, .core-ring.r2 {
-  position: absolute; inset: 0;
-  border-radius: 50%;
-  border: 1px solid var(--border-strong);
-  animation: pulse 4s ease-in-out infinite;
-}
-.core-ring.r2 { animation-delay: 1.5s; }
-.core-dot {
-  width: 78px; height: 78px;
-  border-radius: 22px;
-  background: var(--grad);
-  color: #04121a;
-  display: grid; place-items: center;
-  font-size: 2rem; font-weight: 800;
-  box-shadow: 0 0 50px -6px rgba(52, 227, 208, 0.6);
-}
-@keyframes pulse {
-  0%, 100% { transform: scale(1); opacity: 0.5; }
-  50% { transform: scale(1.5); opacity: 0.15; }
-}
-.orbit {
+.core-ring {
   position: absolute;
-  width: 340px; height: 340px;
-  animation: spin 26s linear infinite;
+  inset: -10px;
+  border: 1px dashed var(--accent-dim);
+  border-radius: 0;
+  animation: spin 18s linear infinite;
 }
-.orbit-line {
-  position: absolute;
-  width: 300px; height: 300px;
-  border-radius: 50%;
-  border: 1px dashed var(--border);
+.core-text {
+  font-family: var(--font-mono);
+  font-size: 2.4rem; font-weight: 700;
+  color: var(--accent);
+}
+.core-tag {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.08em;
+  color: var(--faint);
+  margin-top: 2px;
 }
 .node {
   position: absolute;
-  top: 50%; left: 50%;
-  margin: -15px;
-  width: 64px; height: 64px;
-  border-radius: 16px;
-  background: var(--surface-2);
+  transform: translate(-50%, -50%);
   border: 1px solid var(--border-strong);
-  display: grid; place-items: center;
-  font-size: 0.72rem; font-weight: 600;
-  color: var(--muted);
-  transform:
-    rotate(calc(var(--i) * 36deg)) translateY(-150px) rotate(calc(var(--i) * -36deg));
-  animation: nodepulse 3s ease-in-out infinite;
-  animation-delay: calc(var(--i) * 0.2s);
+  background: var(--bg);
+  padding: 8px 10px;
+  display: flex; flex-direction: column;
+  align-items: center; gap: 1px;
+  z-index: 1;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
 }
-@keyframes nodepulse {
-  0%, 100% { border-color: var(--border-strong); }
-  50% { border-color: var(--accent); color: var(--text); }
+.node:hover {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), 0 0 18px -4px var(--accent);
+}
+.node-name {
+  font-family: var(--font-mono);
+  font-size: 0.85rem; font-weight: 700;
+  color: var(--text);
+}
+.node-desc {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.06em;
+  color: var(--faint);
+  text-transform: uppercase;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 @media (max-width: 860px) {
-  .hero-grid { grid-template-columns: 1fr; gap: 36px; }
-  .hero-visual { height: 320px; order: -1; }
-  .orbit { width: 290px; height: 290px; }
-  .orbit-line { width: 260px; height: 260px; }
-  .node { transform: rotate(calc(var(--i) * 36deg)) translateY(-130px) rotate(calc(var(--i) * -36deg)); }
+  .hero-grid { grid-template-columns: 1fr; gap: 32px; }
+  .diagram { height: 300px; order: -1; }
 }
 </style>

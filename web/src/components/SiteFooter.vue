@@ -6,23 +6,22 @@ const year = new Date().getFullYear()
   <footer class="foot">
     <div class="container foot-inner">
       <div class="brand">
-        <span class="logo" aria-hidden="true"></span>
+        <span class="mark" aria-hidden="true"></span>
         <div>
-          <strong>Pompei</strong>
-          <span class="tag">The AI Workforce Operating System</span>
+          <strong class="mono">POMPEI<span class="sub">.os</span></strong>
+          <span class="tag mono">THE AI WORKFORCE OPERATING SYSTEM</span>
         </div>
       </div>
       <nav class="foot-links">
-        <a href="#idea">Idea</a>
-        <a href="#architecture">Architecture</a>
-        <a href="#workforce">Workforce</a>
-        <a href="#founder">Founder</a>
-        <a href="https://github.com/Nour-yahyaoui/pompei-workforce" target="_blank" rel="noopener">GitHub</a>
+        <a href="#idea">01 / Idea</a>
+        <a href="#architecture">02 / Architecture</a>
+        <a href="#workforce">03 / Workforce</a>
+        <a href="#founder">04 / Founder</a>
+        <a href="https://github.com/Nour-yahyaoui/pompei-workforce" target="_blank" rel="noopener">REPO ↗</a>
       </nav>
-      <p class="copy">
-        © {{ year }} Pompei · Built by Nour Yahyaoui.
-        <br />
-        A Rust-native AI Workforce OS — one brain, a growing workforce, an extensible ecosystem.
+      <p class="copy mono">
+        © {{ year }} POMPEI · BUILT BY NOUR YAHYAOUI<br />
+        RUST-NATIVE AI WORKFORCE OS — ONE BRAIN, A GROWING WORKFORCE, ONE SYSTEM.
       </p>
     </div>
   </footer>
@@ -32,16 +31,23 @@ const year = new Date().getFullYear()
 .foot {
   border-top: 1px solid var(--border);
   margin-top: 40px;
-  padding: 48px 0 56px;
-  background: rgba(7, 10, 18, 0.6);
+  padding: 44px 0 52px;
+  background: rgba(10, 22, 40, 0.6);
 }
-.foot-inner { display: flex; flex-direction: column; gap: 22px; align-items: center; text-align: center; }
+.foot-inner { display: flex; flex-direction: column; gap: 20px; align-items: center; text-align: center; }
 .brand { display: flex; align-items: center; gap: 12px; }
-.brand .logo { width: 24px; height: 24px; border-radius: 8px; background: var(--grad); }
-.brand strong { font-size: 1.1rem; }
-.brand .tag { display: block; color: var(--muted); font-size: 0.8rem; }
+.mark {
+  width: 22px; height: 22px;
+  border: 1.5px solid var(--accent);
+  position: relative;
+}
+.mark::before { content: ''; position: absolute; inset: 4px; background: var(--accent); }
+.mono { font-family: var(--font-mono); }
+.brand strong { font-size: 1.05rem; }
+.sub { color: var(--accent); }
+.tag { display: block; color: var(--muted); font-size: 0.72rem; letter-spacing: 0.06em; }
 .foot-links { display: flex; gap: 20px; flex-wrap: wrap; justify-content: center; }
-.foot-links a { color: var(--muted); font-size: 0.9rem; }
-.foot-links a:hover { color: var(--text); }
-.copy { color: var(--faint); font-size: 0.85rem; line-height: 1.7; }
+.foot-links a { font-family: var(--font-mono); font-size: 0.8rem; color: var(--muted); }
+.foot-links a:hover { color: var(--accent); }
+.copy { color: var(--faint); font-size: 0.74rem; line-height: 1.8; letter-spacing: 0.04em; }
 </style>
