@@ -1,0 +1,114 @@
+name: Package
+
+# Build and package Mosh on every version tag, and attach the packages to the
+# GitHub release. Also runnable manually from the Actions tab.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    name: Build & package Mosh
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build landing page (web)
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build server (Actix brain)
+        working-directory: server
+        run: cargo build --release
+
+      - name: Ensure zip is available
+        run: command -v zip >/dev/null 2>&1 || sudo apt-get update -qq && sudo apt-get install -y zip
+
+      - name: Package
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME:-manual}"
+          STAGE="dist/mosh-workforce-${VERSION}"
+          mkdir -p "$STAGE"
+
+          # Copy the source tree, excluding heavy / generated directories.
+          tar \
+            --exclude='./.git' \
+            --exclude='./web/node_modules' \
+            --exclude='./server/target' \
+            --exclude='./web/dist' \
+            --exclude='./dist' \
+            --exclude='./.github' \
+            -cf - . | (cd "$STAGE" && tar -xf -)
+
+          # Overlay the built artifacts.
+          mkdir -p "$STAGE/web/dist"
+          cp -r web/dist/. "$STAGE/web/dist/"
+          cp server/target/release/mosh-brain "$STAGE/server/mosh-brain"
+
+          # Add a top-level manifest so the package is self-describing.
+          printf '%s\n' \
+            "Mosh Workforce — ${VERSION}" \
+            "==========================" \
+            "" \
+            "Contents" \
+            "  server/mosh-brain   Actix-web brain binary (Linux x86_64, stripped)" \
+            "  web/dist           Built landing page (static, ready to deploy)" \
+            "  server/             Source (Rust) — build with: cargo build --release" \
+            "  web/                Source (Vue 3 + Vite) — build with: npm ci && npm run build" \
+            "  remotion/           Remotion renderer source" \
+            "" \
+            "Run the brain" \
+            "  cd server && ./mosh-brain" \
+            "  Then open http://localhost:8080" \
+            "" \
+            "Deploy the landing page" \
+            "  Deploy web/dist to any static host (Vercel, Netlify, etc.)." \
+            > "$STAGE/PACKAGE.txt"
+
+          # Create the release packages.
+          cd dist
+          tar -czf "mosh-workforce-${VERSION}.tar.gz" "mosh-workforce-${VERSION}"
+          zip -rq "mosh-workforce-${VERSION}.zip" "mosh-workforce-${VERSION}"
+
+          echo "Packages created:"
+          ls -lh "mosh-workforce-${VERSION}.tar.gz" "mosh-workforce-${VERSION}.zip"
+
+      - name: Upload packages to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            dist/mosh-workforce-${{ github.ref_name }}.tar.gz
+            dist/mosh-workforce-${{ github.ref_name }}.zip
+
+      - name: Upload packages as workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: mosh-workforce-${{ github.ref_name }}
+          path: |
+            dist/mosh-workforce-${{ github.ref_name }}.tar.gz
+            dist/mosh-workforce-${{ github.ref_name }}.zip
+          if-no-files-found: error
