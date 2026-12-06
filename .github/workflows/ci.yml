@@ -1,0 +1,164 @@
+name: CI
+
+# Deploy-readiness check for Render. Reproduces Render's build + run environment
+# for the `mosh-brain` Rust/Actix service (see server/render.yaml) and smoke
+# tests it end-to-end against a Postgres service container (Render links NeonDB).
+#
+# Render config being mirrored:
+#   buildCommand: cargo build --release      (run in server/)
+#   startCommand: ./target/release/mosh-brain (run in server/)
+#   healthCheckPath: /api/status
+#   runtime: rust (latest stable)
+
+on:
+  push:
+    branches: [main, ci/verify]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Build, lint & smoke test (Render-equivalent)
+    runs-on: ubuntu-latest
+
+    # Dummy values — the server starts with these; real keys/DB are injected at
+    # deploy time. DATABASE_URL points at the Postgres service container below.
+    env:
+      PORT: "8080"
+      BIND: 0.0.0.0
+      FILES_DIR: files
+      RUST_LOG: info
+      DATABASE_URL: postgres://mosh:mosh@127.0.0.1:5432/mosh?sslmode=disable
+      GROQ_API_KEY_1: dummy-key-1
+      GROQ_API_KEY_2: dummy-key-2
+      GROQ_API_KEY_3: dummy-key-3
+      GROQ_API_KEY_4: dummy-key-4
+      GROQ_API_KEY_5: dummy-key-5
+      GROQ_MODEL: llama-3.3-70b-versatile
+      GROQ_BASE_URL: https://api.groq.com/openai/v1/chat/completions
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: mosh
+          POSTGRES_PASSWORD: mosh
+          POSTGRES_DB: mosh
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Rust (stable, same as Render runtime)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server
+
+      - name: Wait for Postgres
+        run: |
+          for i in $(seq 1 30); do
+            if (echo > /dev/tcp/127.0.0.1/5432) 2>/dev/null; then
+              echo "Postgres is up"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Postgres did not come up"
+          exit 1
+
+      - name: Lint (clippy)
+        working-directory: server
+        run: |
+          set -o pipefail
+          cargo clippy --all-targets --all-features 2>&1 | tee /tmp/clippy.log
+
+      - name: Unit tests
+        working-directory: server
+        run: cargo test
+
+      - name: Build (exact Render build command)
+        working-directory: server
+        run: cargo build --release
+
+      - name: Start server & smoke test (exact Render start command)
+        working-directory: server
+        run: |
+          set -euo pipefail
+
+          # Start the server exactly as Render does.
+          ./target/release/mosh-brain > /tmp/mosh-brain.log 2>&1 &
+          SERVER_PID=$!
+          echo "$SERVER_PID" > /tmp/mosh-brain.pid
+          cleanup() { kill "$SERVER_PID" 2>/dev/null || true; wait "$SERVER_PID" 2>/dev/null || true; }
+          trap cleanup EXIT
+
+          # Wait for the health endpoint (Render healthCheckPath is /api/status;
+          # /api/health is a lighter readiness probe).
+          echo "Waiting for server on :$PORT ..."
+          up=0
+          for i in $(seq 1 60); do
+            if curl -sf "http://127.0.0.1:${PORT}/api/health" >/dev/null 2>&1; then
+              echo "Server is up after ${i}s"
+              up=1
+              break
+            fi
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+              echo "Server process exited unexpectedly"
+              cat /tmp/mosh-brain.log
+              exit 1
+            fi
+            sleep 1
+          done
+          if [ "$up" -ne 1 ]; then
+            echo "Server did not become healthy in time"
+            cat /tmp/mosh-brain.log
+            exit 1
+          fi
+
+          # Smoke test key endpoints — fail on non-200 or any 5xx.
+          base="http://127.0.0.1:${PORT}"
+          for ep in / /api/health /api/status /api/tools /api/agents; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" "$base$ep")
+            echo "GET $ep -> $code"
+            if [ "$code" -ge 500 ]; then
+              echo "FAIL: $ep returned $code (5xx)"
+              cat /tmp/mosh-brain.log
+              exit 1
+            fi
+            if [ "$code" -ne 200 ]; then
+              echo "FAIL: $ep returned $code (expected 200)"
+              cat /tmp/mosh-brain.log
+              exit 1
+            fi
+          done
+
+          # Verify the health body is well-formed.
+          body=$(curl -sf "$base/api/health")
+          echo "health body: $body"
+          echo "$body" | grep -q '"status"' || { echo "FAIL: health body unexpected"; exit 1; }
+
+          echo "Smoke test passed."
+
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-logs
+          path: |
+            /tmp/mosh-brain.log
+            /tmp/clippy.log
+          if-no-files-found: ignore
