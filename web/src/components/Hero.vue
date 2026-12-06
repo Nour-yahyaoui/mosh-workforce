@@ -26,8 +26,7 @@ const nodes = [
           not the other way around.
         </p>
         <div class="actions">
-          <a href="#video" class="btn btn-primary">▶ PLAY BRIEF</a>
-          <a href="#idea" class="btn btn-ghost">READ THE SPEC</a>
+          <a href="#idea" class="btn btn-primary">READ THE SPEC</a>
         </div>
         <div class="repo-line">
           <span class="dot" aria-hidden="true"></span>
