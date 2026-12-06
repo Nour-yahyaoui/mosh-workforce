@@ -205,7 +205,8 @@ impl SupportAgent {
                 content: text.to_string(),
             });
             if hist.len() > 20 {
-                hist.drain(0..hist.len() - 20);
+                let drop = hist.len() - 20;
+                hist.drain(0..drop);
             }
             recent
         };

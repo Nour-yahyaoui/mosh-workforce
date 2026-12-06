@@ -365,7 +365,8 @@ async fn chat(body: web::Json<ChatRequest>, state: web::Data<AppState>) -> HttpR
             content: user_msg.clone(),
         });
         if hist.len() > 40 {
-            hist.drain(0..hist.len() - 40);
+            let drop = hist.len() - 40;
+            hist.drain(0..drop);
         }
     }
     messages.push(brain::ChatMsg {
