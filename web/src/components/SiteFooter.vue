@@ -6,7 +6,7 @@ const year = new Date().getFullYear()
   <footer class="foot">
     <div class="container foot-inner">
       <div class="brand">
-        <img src="/logo-mark.png" alt="Mosh logo" class="mark" aria-hidden="true" />
+        <img src="/logo-mark.png" alt="Mosh logo" class="mark emblem" aria-hidden="true" />
         <div>
           <strong class="mono">MOSH<span class="sub">.os</span></strong>
           <span class="tag mono">THE AI WORKFORCE OPERATING SYSTEM</span>
@@ -33,15 +33,15 @@ const year = new Date().getFullYear()
   margin-top: 40px;
   padding: 44px 0 52px;
   background:
-    radial-gradient(50% 100% at 50% 0%, rgba(224, 164, 88, 0.05), transparent 70%),
-    rgba(10, 10, 10, 0.6);
+    radial-gradient(50% 100% at 50% 0%, var(--accent-dim), transparent 70%),
+    color-mix(in srgb, var(--bg) 60%, transparent);
 }
 .foot-inner { display: flex; flex-direction: column; gap: 20px; align-items: center; text-align: center; }
 .brand { display: flex; align-items: center; gap: 12px; }
 .mark {
   width: 30px; height: 30px;
   object-fit: contain;
-  filter: drop-shadow(0 0 8px rgba(224, 164, 88, 0.45));
+  filter: drop-shadow(0 0 8px var(--accent-dim));
 }
 .mono { font-family: var(--font-mono); }
 .brand strong { font-size: 1.05rem; }

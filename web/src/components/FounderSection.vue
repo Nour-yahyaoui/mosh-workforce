@@ -14,8 +14,8 @@ const stats = [
         <div class="founder-card">
           <span class="label">FIG. 08 — THE SYSTEM</span>
           <div class="logo-block">
-            <img src="/identity-mark.png" alt="" class="back-mark" aria-hidden="true" />
-            <img src="/logo.png" alt="Mosh logo" class="logo" />
+            <img src="/logo-mark.png" alt="" class="back-mark" aria-hidden="true" />
+            <img src="/logo.png" alt="Mosh logo" class="logo emblem" />
           </div>
           <h2>MOSH</h2>
           <p class="role">THE AI WORKFORCE OPERATING SYSTEM</p>
@@ -77,7 +77,7 @@ const stats = [
   width: 74%;
   height: 74%;
   object-fit: contain;
-  filter: drop-shadow(0 0 10px rgba(224, 164, 88, 0.45));
+  filter: drop-shadow(0 0 10px var(--accent-dim));
 }
 .founder-card h2 {
   font-family: var(--font-mono);
