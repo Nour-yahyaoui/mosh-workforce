@@ -902,10 +902,10 @@ fn tool_random_gen(args: &Value) -> Result<Value, String> {
     let kind = opt_str(args, "kind", "uuid");
     let mut state = lcg_seed();
     let result = match kind.as_str() {
-        "uuid" => uuid::Uuid::new_v4().to_string(),
+        "uuid" => json!(uuid::Uuid::new_v4().to_string()),
         "number" => {
             let max = opt_num(args, "length", 100).max(1);
-            ((rand_u64(&mut state) % (max as u64)) as i64).to_string()
+            json!(((rand_u64(&mut state) % (max as u64)) as i64).to_string())
         }
         "choice" => {
             let choices = arg(args, "choices")
@@ -921,12 +921,12 @@ fn tool_random_gen(args: &Value) -> Result<Value, String> {
             let len = opt_num(args, "length", 16).clamp(1, 1024) as usize;
             let charset: Vec<char> =
                 "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".chars().collect();
-            (0..len)
+            json!((0..len)
                 .map(|_| {
                     let idx = (rand_u64(&mut state) as usize) % charset.len();
                     charset[idx]
                 })
-                .collect::<String>()
+                .collect::<String>())
         }
         other => return Err(format!("unknown kind: {}", other)),
     };
