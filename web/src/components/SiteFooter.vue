@@ -32,14 +32,16 @@ const year = new Date().getFullYear()
   border-top: 1px solid var(--border);
   margin-top: 40px;
   padding: 44px 0 52px;
-  background: rgba(10, 22, 40, 0.6);
+  background:
+    radial-gradient(50% 100% at 50% 0%, rgba(224, 164, 88, 0.05), transparent 70%),
+    rgba(10, 10, 10, 0.6);
 }
 .foot-inner { display: flex; flex-direction: column; gap: 20px; align-items: center; text-align: center; }
 .brand { display: flex; align-items: center; gap: 12px; }
 .mark {
   width: 30px; height: 30px;
   object-fit: contain;
-  filter: drop-shadow(0 0 8px rgba(34, 211, 238, 0.4));
+  filter: drop-shadow(0 0 8px rgba(224, 164, 88, 0.45));
 }
 .mono { font-family: var(--font-mono); }
 .brand strong { font-size: 1.05rem; }

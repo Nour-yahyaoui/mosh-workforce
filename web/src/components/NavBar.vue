@@ -40,7 +40,7 @@ onUnmounted(() => window.removeEventListener('scroll', onScroll))
   border-bottom: 1px solid var(--border);
 }
 .nav.scrolled {
-  background: rgba(10, 22, 40, 0.85);
+  background: rgba(10, 10, 10, 0.85);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   border-bottom-color: var(--border-strong);
@@ -60,7 +60,7 @@ onUnmounted(() => window.removeEventListener('scroll', onScroll))
   width: 26px;
   height: 26px;
   object-fit: contain;
-  filter: drop-shadow(0 0 6px rgba(34, 211, 238, 0.35));
+  filter: drop-shadow(0 0 6px rgba(224, 164, 88, 0.4));
 }
 .brand-text {
   font-family: var(--font-mono);
@@ -98,7 +98,7 @@ onUnmounted(() => window.removeEventListener('scroll', onScroll))
     align-items: flex-start;
     gap: 4px;
     padding: 16px 24px 22px;
-    background: rgba(10, 22, 40, 0.96);
+    background: rgba(10, 10, 10, 0.96);
     border-bottom: 1px solid var(--border-strong);
     transform: translateY(-12px);
     opacity: 0;

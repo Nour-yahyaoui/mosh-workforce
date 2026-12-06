@@ -3,12 +3,21 @@
 The public-facing landing page for **Mosh**, the AI Workforce Operating System.
 Built with **Vue 3 + Vite** and deployed to `mosh-workforce.vercel.app`.
 
+## Theme & identity
+
+The page is built on the **Obsidian** theme: a near-black canvas with white text and a
+subtle technical grid, with **amber as the single accent color**. The brand identity is
+the Mosh logo (black + amber) — it appears as the hero mark, the nav/footer logo, and the
+system section — paired with the white geometric identity mark (`public/identity-mark.png`)
+used as a faint backdrop motif behind the hero diagram and system card.
+
 ## What it contains
 
-- **Hero** — the Mosh idea: one brain, a growing workforce, an extensible ecosystem.
+- **Hero** — the Mosh logo as the identity mark, plus the idea: one brain, a growing
+  workforce, an extensible ecosystem.
 - **The idea, architecture, workflow, workforce, superpowers** — sections that explain
   what Mosh is and how it works.
-- **System** — the Mosh system overview, stats, and GitHub link.
+- **System** — the Mosh system overview, logo, stats, and GitHub link.
 
 > Note: the explainer video has been removed from the landing page. The Remotion
 > renderer and its source assets still live in [`../remotion`](../remotion) if you
