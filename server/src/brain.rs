@@ -112,6 +112,64 @@ fn truncate(s: &str, n: usize) -> String {
     }
 }
 
+/// Non-streaming completion: returns the full assistant message text. Used by
+/// agents (e.g. the WhatsApp support agent) that need the whole reply at once,
+/// not a word-by-word stream.
+pub async fn complete_text(
+    state: &AppState,
+    messages: &[ChatMsg],
+) -> Result<String, String> {
+    let client = reqwest::Client::new();
+    let url = state.groq_url.clone();
+    let model = state.model.clone();
+    let pool = &state.pool;
+    let n = pool.len();
+
+    if n == 0 {
+        return Err("No Groq API keys configured (set GROQ_API_KEY_1..5)".to_string());
+    }
+
+    let mut last_err = String::from("no keys");
+    for _ in 0..n {
+        let key = pool.next_key().unwrap();
+        let body = json!({
+            "model": model,
+            "messages": messages,
+            "stream": false,
+            "temperature": 0.7,
+        });
+        let resp = client
+            .post(&url)
+            .bearer_auth(key)
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| e.to_string())?;
+
+        if resp.status().is_success() {
+            let v: Value = resp.json().await.map_err(|e| e.to_string())?;
+            let text = v
+                .pointer("/choices/0/message/content")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .to_string();
+            return Ok(text);
+        }
+
+        let status = resp.status();
+        let text = resp.text().await.unwrap_or_default();
+        last_err = format!(
+            "{} {}: {}",
+            status.as_u16(),
+            status.canonical_reason().unwrap_or(""),
+            truncate(&text, 200)
+        );
+        log::warn!("Groq key attempt failed -> {}", last_err);
+    }
+
+    Err(format!("All {} Groq keys failed. Last: {}", n, last_err))
+}
+
 /// Parse a Groq SSE byte stream into word tokens (a word plus its trailing
 /// whitespace), so the UI can animate one word at a time.
 pub async fn word_stream(

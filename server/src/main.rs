@@ -6,7 +6,14 @@
 //! - `GET /api/file`   : returns a file. Text files are streamed to the UI,
 //!   highlighted and animated word by word; binary files are downloaded.
 //! - `GET /`           : the glassmorphism UI (embedded in ui.rs).
+//!
+//! Agents:
+//! - `GET  /webhook/whatsapp`        — WhatsApp webhook verification handshake
+//! - `POST /webhook/whatsapp`        — inbound WhatsApp messages (support agent)
+//! - `GET  /api/agents/status`       — agent configuration + liveness
+//! - `POST /api/agents/support/test` — generate a support reply (dev helper)
 
+mod agent;
 mod brain;
 mod db;
 mod ui;
@@ -18,7 +25,7 @@ use actix_web::web::Bytes;
 use actix_web::{get, post, web, App, HttpResponse, HttpServer};
 use futures_util::StreamExt;
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{json, Value};
 use tower_http::cors::Cors;
 
 pub struct AppState {
@@ -28,6 +35,7 @@ pub struct AppState {
     pub db: db::Db,
     pub history: tokio::sync::Mutex<Vec<brain::ChatMsg>>,
     pub files_dir: PathBuf,
+    pub agent: agent::SupportAgent,
 }
 
 #[derive(Deserialize)]
@@ -60,7 +68,123 @@ async fn status(state: web::Data<AppState>) -> HttpResponse {
         "groq_url": state.groq_url,
         "keys": state.pool.len(),
         "db": state.db.enabled(),
+        "agents": agents_status(&state),
     }))
+}
+
+// ---------------------------------------------------------------------------
+// Customer Support Agent — WhatsApp Cloud API
+// ---------------------------------------------------------------------------
+
+/// `GET /webhook/whatsapp` — verify the webhook subscription handshake.
+#[get("/webhook/whatsapp")]
+async fn whatsapp_verify(
+    q: web::Query<std::collections::HashMap<String, String>>,
+    state: web::Data<AppState>,
+) -> HttpResponse {
+    let mode = q.get("hub.mode").cloned().unwrap_or_default();
+    let token = q.get("hub.verify_token").cloned().unwrap_or_default();
+    let challenge = q.get("hub.challenge").cloned().unwrap_or_default();
+    match state.agent.verify(&mode, &token, &challenge) {
+        Some(c) => HttpResponse::Ok()
+            .content_type("text/plain; charset=utf-8")
+            .body(c),
+        None => HttpResponse::Forbidden().body("verification failed"),
+    }
+}
+
+/// `POST /webhook/whatsapp` — receive inbound WhatsApp messages. We acknowledge
+/// immediately and process in the background so Meta never times out / retries.
+#[post("/webhook/whatsapp")]
+async fn whatsapp_webhook(body: web::Bytes, state: web::Data<AppState>) -> HttpResponse {
+    let payload: Value = match serde_json::from_slice(&body) {
+        Ok(v) => v,
+        Err(e) => {
+            return HttpResponse::BadRequest()
+                .json(json!({ "error": format!("invalid json: {}", e) }))
+        }
+    };
+
+    if !state.agent.enabled() {
+        return HttpResponse::ServiceUnavailable().json(json!({
+            "error": "WhatsApp agent is not configured — set WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_ACCESS_TOKEN and WHATSAPP_VERIFY_TOKEN"
+        }));
+    }
+
+    let st = state.clone();
+    actix_web::rt::spawn(async move {
+        let summary = st.agent.handle_webhook(&st, &payload).await;
+        log::info!("[whatsapp-webhook] {}", summary);
+    });
+
+    HttpResponse::Ok().json(json!({ "status": "ok" }))
+}
+
+#[derive(Deserialize)]
+struct SupportTestRequest {
+    message: String,
+    #[serde(default)]
+    to: Option<String>,
+}
+
+/// `POST /api/agents/support/test` — run the support agent on a message and
+/// return the reply. If `to` is given and WhatsApp is configured, also send it.
+#[post("/api/agents/support/test")]
+async fn support_test(
+    body: web::Json<SupportTestRequest>,
+    state: web::Data<AppState>,
+) -> HttpResponse {
+    let msg = body.message.trim().to_string();
+    if msg.is_empty() {
+        return HttpResponse::BadRequest().json(json!({ "error": "empty message" }));
+    }
+    let wa_id = body
+        .to
+        .clone()
+        .unwrap_or_else(|| "test-customer".to_string());
+
+    let reply = state.agent.generate_reply(&state, &wa_id, &msg).await;
+
+    let sent = match &body.to {
+        Some(to) if state.agent.enabled() => {
+            match state.agent.send_text(to, &reply).await {
+                Ok(()) => Some(true),
+                Err(e) => {
+                    log::error!("[support-test] send failed: {}", e);
+                    Some(false)
+                }
+            }
+        }
+        _ => None,
+    };
+
+    HttpResponse::Ok().json(json!({
+        "wa_id": wa_id,
+        "reply": reply,
+        "sent": sent,
+    }))
+}
+
+/// Build the agents status block (used by /api/status and /api/agents/status).
+fn agents_status(state: &AppState) -> Value {
+    let wa = state.agent.whatsapp.as_ref();
+    json!({
+        "support": {
+            "name": "Customer Support",
+            "channel": "whatsapp",
+            "enabled": state.agent.enabled(),
+            "phone_number_id": wa.map(|w| w.phone_number_id.clone()),
+            "graph_version": wa.map(|w| w.graph_version.clone()),
+            "webhook_url": wa.map(|w| w.webhook_url.clone()),
+            "webhook_path": "/webhook/whatsapp",
+            "conversations": state.agent.conversations.lock().unwrap().len(),
+        }
+    })
+}
+
+#[get("/api/agents/status")]
+async fn agents_status_handler(state: web::Data<AppState>) -> HttpResponse {
+    HttpResponse::Ok().json(agents_status(&state))
 }
 
 #[post("/api/chat")]
@@ -243,6 +367,7 @@ async fn main() -> std::io::Result<()> {
     ensure_sample_file(&files_dir).await;
 
     let key_count = keys.len();
+    let agent = agent::SupportAgent::new(agent::WhatsAppConfig::from_env());
     let state = web::Data::new(AppState {
         pool: brain::KeyPool::new(keys),
         model,
@@ -250,6 +375,7 @@ async fn main() -> std::io::Result<()> {
         db,
         history: tokio::sync::Mutex::new(Vec::new()),
         files_dir,
+        agent,
     });
 
     log::info!(
@@ -260,6 +386,16 @@ async fn main() -> std::io::Result<()> {
     );
     if key_count == 0 {
         log::warn!("No GROQ_API_KEY_* set — chat will report an error until real keys are added.");
+    }
+    if state.agent.enabled() {
+        log::info!(
+            "Support agent (WhatsApp) enabled — phone_number_id={}, webhook=/webhook/whatsapp",
+            state.agent.whatsapp.as_ref().map(|w| w.phone_number_id.as_str()).unwrap_or("?")
+        );
+    } else {
+        log::warn!(
+            "Support agent (WhatsApp) not configured — set WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_ACCESS_TOKEN, WHATSAPP_VERIFY_TOKEN to enable."
+        );
     }
 
     HttpServer::new(move || {
@@ -273,6 +409,10 @@ async fn main() -> std::io::Result<()> {
             .service(chat)
             .service(list_files)
             .service(get_file)
+            .service(whatsapp_verify)
+            .service(whatsapp_webhook)
+            .service(agents_status_handler)
+            .service(support_test)
     })
     .bind(format!("{}:{}", bind, port))?
     .run()

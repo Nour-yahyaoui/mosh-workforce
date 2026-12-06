@@ -26,3 +26,12 @@ services:
       RUST_LOG: info
       # DATABASE_URL is injected automatically by the linked NeonDB add-on.
       # If you don't link Neon, the server runs in-memory (chat still works).
+      # --- WhatsApp Cloud API (Customer Support Agent) ---
+      # Set these in the Render dashboard (or here) to enable the support agent.
+      # Create a Meta app with the WhatsApp use case, connect a Messaging
+      # account, then create a system user + permanent access token.
+      WHATSAPP_PHONE_NUMBER_ID: ""
+      WHATSAPP_ACCESS_TOKEN: ""
+      WHATSAPP_VERIFY_TOKEN: ""
+      WHATSAPP_GRAPH_VERSION: v23.0
+      WHATSAPP_WEBHOOK_URL: ""
