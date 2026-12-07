@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '@/lib/api'
 import type { StatusResponse, WorkforceAgent } from '@/lib/types'
+import Markdown from '../Markdown'
 
 const SAMPLES: Record<string, string> = {
   coder: 'Write a Rust function that reverses a string by chars.',
@@ -246,8 +247,11 @@ export default function AgentsView() {
               }${support.state === 'error' ? ' error' : ''}`}
               style={{ marginTop: 10, minHeight: 90 }}
             >
-              {support.text ||
-                (support.loading ? 'The agent is thinking…' : 'The agent’s reply will appear here.')}
+              {support.text ? (
+                <Markdown>{support.text}</Markdown>
+              ) : (
+                (support.loading ? 'The agent is thinking…' : 'The agent’s reply will appear here.')
+              )}
             </div>
           </div>
 

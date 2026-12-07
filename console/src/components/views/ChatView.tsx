@@ -15,6 +15,7 @@ import {
   type PipelineStage,
 } from '@/lib/build'
 import { IconBolt, IconCheck, IconDownload } from '../icons'
+import Markdown from '../Markdown'
 
 type StreamStatus = 'streaming' | 'done' | 'error'
 
@@ -387,15 +388,21 @@ export default function ChatView() {
           ) : (
             <div key={m.id} className={`msg ${m.role}`}>
               <div className="who">{m.role === 'user' ? 'YOU' : 'MOSH'}</div>
-              <div className={`bubble${m.status === 'streaming' && !m.text ? ' typing' : ''}`}>
+              <div
+                className={`bubble${
+                  m.status === 'streaming' && !m.text ? ' typing' : ''
+                }${m.status === 'streaming' ? ' plain' : ''}`}
+              >
                 {m.status === 'streaming' && !m.text ? (
                   <>
                     <span />
                     <span />
                     <span />
                   </>
-                ) : (
+                ) : m.status === 'streaming' ? (
                   m.text
+                ) : (
+                  <Markdown>{m.text || ''}</Markdown>
                 )}
               </div>
             </div>
