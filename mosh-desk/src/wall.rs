@@ -87,10 +87,10 @@ async fn send(req: HttpRequest, app: web::Data<AppState>, body: web::Json<Send>)
     let result = match remote(reqwest::Method::POST, &format!("{}/api/wall/{}/requests",s.url,s.id), &s.key, Some(json!({"prompt":redact_db_urls(&body.message), "context":redact_db_urls(&body.context)}))).await { Ok(v) => v, Err(e) => return fail(&e) };
     let Some(rid) = result["request_id"].as_str() else { return fail("Invalid wall request receipt"); };
     let id = app.storage.next_id().await;
-    app.storage.append_chat_message(&body.chat_id, ChatMessage { id, role:"user".into(),author:"YOU".into(),text:body.message.clone(),status:"done".into(),ts:chrono::Utc::now().timestamp_millis(),skills:vec![],run:None }).await;
+    app.storage.append_chat_message(&body.chat_id, ChatMessage { interaction: None, id, role:"user".into(),author:"YOU".into(),text:body.message.clone(),status:"done".into(),ts:chrono::Utc::now().timestamp_millis(),skills:vec![],run:None }).await;
     app.storage.append_memory_turn(&body.chat_id,"user","User",&body.message,&[]).await;
     let aid = app.storage.next_id().await;
-    app.storage.append_chat_message(&body.chat_id, ChatMessage { id:aid,role:"assistant".into(),author:"ARENA WALL · MANUAL BRIDGE".into(),text:format!("Waiting for Arena. Tell the Arena conversation: check the wall.\n\nRequest: `{rid}`\n\nNo normal AI provider was called. This request expires within 15 minutes."),status:"waiting".into(),ts:chrono::Utc::now().timestamp_millis(),skills:vec![],run:None }).await;
+    app.storage.append_chat_message(&body.chat_id, ChatMessage { interaction: None, id:aid,role:"assistant".into(),author:"ARENA WALL · MANUAL BRIDGE".into(),text:format!("Waiting for Arena. Tell the Arena conversation: check the wall.\n\nRequest: `{rid}`\n\nNo normal AI provider was called. This request expires within 15 minutes."),status:"waiting".into(),ts:chrono::Utc::now().timestamp_millis(),skills:vec![],run:None }).await;
     s.pending = Some(rid.into()); s.status = "Waiting for Arena · say ‘check the wall’ in your Arena conversation.".into();
     let (sid, rid, url, key, chat_id) = (s.id.clone(),rid.to_string(),s.url.clone(),s.key.clone(),s.chat_id.clone());
     let receipt = rid.clone();

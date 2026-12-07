@@ -6,6 +6,7 @@ mod models;
 mod neon;
 mod wall;
 mod neon_schema;
+mod neon_pg;
 mod orchestrator;
 mod registry;
 mod storage;
@@ -17,7 +18,7 @@ use std::path::PathBuf;
 
 use actix_cors::Cors;
 use actix_web::web::Bytes;
-use actix_web::{delete, get, post, web, App, HttpResponse, HttpServer};
+use actix_web::{delete, get, post, web, App, HttpRequest, HttpResponse, HttpServer};
 use futures_util::StreamExt;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -336,6 +337,7 @@ struct SendMessageBody {
 
 #[post("/api/desk/chats/{id}/send")]
 async fn send_chat_message(
+    req: HttpRequest,
     app: web::Data<AppState>,
     id: web::Path<String>,
     body: web::Json<SendMessageBody>,
@@ -346,6 +348,7 @@ async fn send_chat_message(
     if text.is_empty() {
         return HttpResponse::BadRequest().json(json!({ "error": "message required" }));
     }
+    if neon::redact_db_urls(&text) != text { return HttpResponse::BadRequest().json(json!({"error":"Never paste a database connection string into chat. Use the private Neon connection prompt."})); }
 
     if app.storage.get_chat(&chat_id).await.is_none() {
         return HttpResponse::NotFound().json(json!({ "error": "chat not found" }));
@@ -366,7 +369,7 @@ async fn send_chat_message(
     app.storage
         .append_chat_message(
             &chat_id,
-            ChatMessage {
+            ChatMessage { interaction: None,
                 id: user_msg_id,
                 role: "user".to_string(),
                 author: "YOU".to_string(),
@@ -389,6 +392,10 @@ async fn send_chat_message(
         st.usage.last_active = now;
     }
 
+    if neon::looks_like_request(&text) || neon::active_chat(&app,&chat_id).await {
+        return neon::chat_turn(&req,&app,&chat_id,&text).await;
+    }
+
     // Consult Mosh Brain to decide whether specialized agents + skills are needed.
     let plan = orchestrator::plan_with_brain(&app.storage, &chat_id, &text, &skills).await;
 
@@ -405,7 +412,7 @@ async fn send_chat_message(
         app.storage
             .append_chat_message(
                 &chat_id,
-                ChatMessage {
+                ChatMessage { interaction: None,
                     id: run_msg_id,
                     role: "assistant".to_string(),
                     author: "MOSH-DESK · ORCHESTRATOR".to_string(),
@@ -431,7 +438,7 @@ async fn send_chat_message(
     app.storage
         .append_chat_message(
             &chat_id,
-            ChatMessage {
+            ChatMessage { interaction: None,
                 id: asst_msg_id,
                 role: "assistant".to_string(),
                 author: "MOSH BRAIN".to_string(),

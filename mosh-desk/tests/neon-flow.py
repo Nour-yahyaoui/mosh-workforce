@@ -105,7 +105,7 @@ def main():
             assert "current-chat-memory-marker" in json.dumps(CALLS)
             assert secret not in json.dumps(CALLS) and dburl not in json.dumps(CALLS)
             assert not admin.execute("SELECT EXISTS(SELECT 1 FROM pg_namespace WHERE nspname=%s)", (namespace,)).fetchone()[0]
-            approval = {**action, "hash": run["hash"], "confirmation": "CREATE " + namespace, "production_ack": True, "execution_approved": True}
+            approval = {**action, "hash": run["hash"], "confirmation": "APPLY " + run["hash"][:12], "production_ack": True, "execution_approved": True}
             for invalid in [{"hash": "stale"}, {"production_ack": False}, {"confirmation": "wrong"}, {"execution_approved": False}]:
                 assert request(base, "/api/desk/neon/execute", {**approval, **invalid})[0] == 409
             with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
@@ -142,8 +142,9 @@ def main():
                     # adopted via IF NOT EXISTS or have its tables modified.
                     admin.execute(sql.SQL("CREATE SCHEMA {} AUTHORIZATION {}").format(sql.Identifier(ns), sql.Identifier(role)))
                     run = planned["run"]
-                    status, result = request(base, "/api/desk/neon/execute", {**action, "hash": run["hash"], "confirmation": "CREATE " + ns, "execution_approved": True})
-                    assert status == 200 and result["run"]["phase"] == "verification_required", result
+                    status, result = request(base, "/api/desk/neon/execute", {**action, "hash": run["hash"], "confirmation": "APPLY " + run["hash"][:12], "execution_approved": True})
+                    assert status == 409 and "Schema changed" in result["error"], result
+                    assert request(base, "/api/desk/neon/revoke", action)[0] == 200
                     assert not admin.execute("SELECT 1 FROM information_schema.tables WHERE table_schema=%s", (ns,)).fetchall()
             for file in Path(tmp).rglob("*"):
                 if file.is_file():
