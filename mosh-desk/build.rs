@@ -3,6 +3,7 @@ use std::{env, fs, process::Command};
 fn main() {
     println!("cargo:rerun-if-changed=src/ui.rs");
     println!("cargo:rerun-if-changed=src/neon_ui.js");
+    println!("cargo:rerun-if-changed=src/wall_ui.js");
     println!("cargo:rerun-if-changed=src/vendor/markdown-it-15.0.3.min.js");
     println!("cargo:rerun-if-changed=../.git/HEAD");
     println!("cargo:rerun-if-changed=../.git/refs/heads");
@@ -14,6 +15,7 @@ fn main() {
     let mut source = fs::read("src/ui.rs").expect("read embedded mosh-desk UI");
     source.extend(fs::read("src/vendor/markdown-it-15.0.3.min.js").expect("read embedded Markdown parser"));
     source.extend(fs::read("src/neon_ui.js").expect("read embedded Neon interface"));
+    source.extend(fs::read("src/wall_ui.js").expect("read embedded wall interface"));
     let fingerprint = source.iter().fold(0xcbf29ce484222325_u64, |hash, byte| {
         (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3)
     });

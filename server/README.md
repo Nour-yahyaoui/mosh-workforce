@@ -88,6 +88,15 @@ chat/agent cooldowns, all-route exhaustion, cooldown recovery, invalid keys,
 unavailable models, fatal request errors, explicit model lists, continuation
 failover, and credential/error-body redaction. They also run in CI.
 
+## Manual Arena Wall
+
+The opt-in `/start-wall` and `/api/wall/...` routes provide an expiring,
+authenticated manual provider queue. Set `WALL_OWNER_KEY` through your secret
+manager and matching `MOSH_WALL_OWNER_KEY` on the local desk. Owner and worker
+credentials have different scopes; no hostname is treated as proof of Arena
+identity. Answers are text only, never automatic tool execution. See
+[the wall guide](../mosh-desk/WALL.md) for setup, the HTTP contract and limitations.
+
 ## Neon architecture role
 
 The `neon_db` workforce role emits structured schema drafts and independent Mosh

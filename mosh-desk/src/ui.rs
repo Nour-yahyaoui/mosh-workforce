@@ -769,6 +769,10 @@ dialog::backdrop { background: #0008; backdrop-filter: blur(4px); }.dialog-head 
   .sidebar { padding-top: 16px; padding-bottom: 16px; }.brand { height: 42px; }.rail-chat-controls { margin-top: 8px; gap: 4px; }.rail-chat-controls .icon-btn { height: 36px; width: 36px; }.sidebar > .rail-separator { margin: 14px 0; }.nav { gap: 6px; }.nav-item { height: 44px; }.rail-account .rail-separator { margin: 14px 0; }.avatar { width: 40px; height: 40px; }
 }
 .is-home .neon-chat-launch { display: none; }
+#wall-dialog .wall-consent { display: flex; align-items: flex-start; gap: 12px; line-height: 1.7; margin: 18px 0; }
+#wall-dialog .wall-consent input { width: 18px; height: 18px; flex: 0 0 18px; margin-top: 3px; }
+#wall-dialog section { margin-top: 20px; }
+#wall-status { border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; background: var(--surface-2); }
 .neon-dialog { width: min(960px, calc(100vw - 32px)); max-width: 960px; max-height: 90dvh; overflow-y: auto; padding: 28px; }
 .neon-dialog [hidden] { display: none !important; }.neon-dialog h3 { font-size: 19px; line-height: 1.5; margin: 20px 0 12px; }.neon-dialog p { line-height: 1.65; }.neon-dialog code { overflow-wrap: anywhere; }
 .neon-eyebrow { color: var(--muted); font-size: 10px; letter-spacing: 1.5px; }.neon-intro { color: var(--muted); margin: 14px 0 22px; }
@@ -1526,6 +1530,7 @@ async function sendMessage() {
   const input = $('chat-input');
   const text = input.value.trim();
   if (!text || STATE.busy) return;
+  if (text === '/start-wall') { input.value = ''; resizeChatInput(); await openWall(); return; }
 
   if (!STATE.activeChatId) {
     await createNewChat();
@@ -2138,6 +2143,7 @@ const HTML_TEMPLATE: &str = r##"<!doctype html>
             <input type="file" id="skill-file-input" multiple accept=".md,.txt,.json,.js,.html,.css,.rs,.py,.toml,.yaml,.yml,.csv" hidden />
             <button type="button" class="composer-attach" id="skill-btn" aria-label="Attach skill files" title="Attach skill files">__IC_SPARKLE__</button>
             <button type="button" class="composer-attach neon-chat-launch" data-neon-open aria-label="Design database from this chat" title="Neon database agent · use this chat">__IC_DATABASE__</button>
+            <button type="button" class="composer-attach" id="wall-open" aria-label="Open Arena Wall" title="Arena Wall · manual provider bridge"><span aria-hidden="true" style="font-size:20px">▦</span></button>
             <textarea id="chat-input" rows="1" aria-label="Ask mosh anything" aria-describedby="composer-help" placeholder="Ask mosh anything..."></textarea>
             <span class="composer-toolbar-label">Skills &amp; context</span>
             <button type="button" class="submit-command" id="send-btn" aria-label="Send message" title="Send message">__IC_ARROW__</button>
@@ -2312,6 +2318,16 @@ const HTML_TEMPLATE: &str = r##"<!doctype html>
     <button type="button" class="bottom-nav-item" data-tab="activity" aria-label="Activity">__IC_CHART__</button>
     <button type="button" class="bottom-nav-item" data-tab="settings" aria-label="Settings">__IC_SETTINGS__</button>
   </nav>
+  <dialog id="wall-dialog" aria-labelledby="wall-title" class="neon-dialog">
+    <div class="dialog-head"><div><span class="neon-eyebrow">MANUAL PROVIDER BRIDGE</span><h2 id="wall-title">Arena Wall</h2></div><button class="icon-btn" id="wall-close" aria-label="Close Arena Wall">__IC_CLOSE__</button></div>
+    <p>Send a hard problem from this chat, then tell your Arena conversation <b>“check the wall”</b>. Arena fetches the prompt and returns an answer when you ask. This is not an always-on Arena connection.</p>
+    <p class="hint">Answers are assistant text only. They cannot authorize agents, tools, deployments or SQL. Pairing identifies the holder of a scoped secret, not a verified Arena hostname.</p>
+    <p id="wall-status" role="status">Not paired</p>
+    <section id="wall-pair-stage"><label class="wall-consent"><input type="checkbox" id="wall-consent" /> I approve pairing this chat with the configured Mosh server for 30 minutes.</label><div class="dialog-actions"><button class="btn" id="wall-pair">Start wall · pair this chat</button></div><p class="hint">Server setup required: WALL_OWNER_KEY on the brain and matching MOSH_WALL_OWNER_KEY plus a pinned MOSH_WALL_URL on the desk. Keys stay in process environment, never saved desk settings.</p></section>
+    <section id="wall-bundle-stage" hidden><h3>Private worker pairing</h3><p>Download this one-time bundle and securely transfer it to the authorized worker environment. Do not paste its token into chat or commit it. Only its holder can read and answer this wall. Closing this dialog clears the bundle from this tab.</p><div class="dialog-actions"><button class="btn ghost" id="wall-download">Download private pairing bundle</button></div></section>
+    <section id="wall-send-stage" hidden><div class="field"><label for="wall-prompt">Problem for Arena</label><textarea id="wall-prompt" rows="5" maxlength="24000" placeholder="Describe the hard problem you want to send…"></textarea></div><button class="btn ghost" id="wall-preview">Preview this chat’s memory &amp; skills</button><div class="field"><label for="wall-context">Exact context preview (nothing is shared by default)</label><textarea id="wall-context" rows="5" readonly></textarea></div><label class="wall-consent"><input type="checkbox" id="wall-share" /> Include the context shown above with this prompt.</label><p class="hint">Review for secrets before sending. Database URLs are redacted, but arbitrary secrets are not automatically detectable. Only the selected chat is used. Pairing does not send any prompt.</p><div class="dialog-actions"><button class="btn" id="wall-send">Send to wall · wait for Arena</button></div></section>
+    <p class="neon-warning" id="wall-error" role="alert"></p><div class="dialog-actions"><button class="btn ghost" id="wall-revoke" hidden>Revoke wall &amp; cancel pending request</button></div>
+  </dialog>
   <dialog id="neon-dialog" aria-labelledby="neon-title" class="neon-dialog">
     <div class="dialog-head"><div><span class="neon-eyebrow">LOCAL AGENT · POSTGRESQL</span><h2 id="neon-title">Neon Database Architect</h2></div><button class="icon-btn" id="neon-close" aria-label="Close Neon agent">__IC_CLOSE__</button></div>
     <p class="neon-intro">From your idea to a reviewed schema. You stay in control of every database change.</p><p class="hint" id="neon-context-label"></p>
@@ -2336,6 +2352,7 @@ const HTML_TEMPLATE: &str = r##"<!doctype html>
 const ICONS = __ICONS_JSON__;
 __SCRIPT__
 __NEON_SCRIPT__
+__WALL_SCRIPT__
 </script>
 </body>
 </html>
@@ -2360,6 +2377,7 @@ pub fn index() -> String {
         .replace("__MARKDOWN_VENDOR__", include_str!("vendor/markdown-it-15.0.3.min.js"))
         .replace("__SCRIPT__", SCRIPT)
         .replace("__NEON_SCRIPT__", include_str!("neon_ui.js"))
+        .replace("__WALL_SCRIPT__", include_str!("wall_ui.js"))
         .replace("__ICONS_JSON__", &build_icons_json())
         .replace("__IC_BRAIN__", &ic("brain"))
         .replace("__IC_CHAT__", &ic("message-circle"))
