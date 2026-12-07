@@ -25,6 +25,7 @@ fn m(phase: &str, label: &str) -> AgentMechanic {
 /// still install cleanly when running offline or on an unmerged branch).
 pub fn builtin_catalog() -> Vec<AgentManifest> {
     vec![
+        serde_json::from_str(include_str!("../../registry/agents/neon_db/manifest.json")).expect("embedded Neon manifest"),
         AgentManifest {
             id: "coder".into(),
             brain_id: "coder".into(),

@@ -354,6 +354,10 @@ pub async fn handle_local_agent_gateway(
             )
         })?;
 
+    if manifest.id == "neon_db" {
+        return crate::neon::model_gateway(storage, req).await;
+    }
+
     let mem = storage.load_memory(&req.chat_id).await;
     let mut all_skill_ids = mem.skill_ids.clone();
     for sid in &req.skill_ids {

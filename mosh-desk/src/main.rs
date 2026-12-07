@@ -3,6 +3,8 @@
 
 mod build_info;
 mod models;
+mod neon;
+mod neon_schema;
 mod orchestrator;
 mod registry;
 mod storage;
@@ -28,6 +30,7 @@ use crate::storage::DeskStorage;
 pub struct AppState {
     pub storage: DeskStorage,
     pub port: u16,
+    pub neon: neon::NeonState,
 }
 
 fn resolve_paths() -> (PathBuf, PathBuf, PathBuf) {
@@ -1193,7 +1196,7 @@ async fn main() -> std::io::Result<()> {
         port
     );
 
-    let shared = web::Data::new(AppState { storage, port });
+    let shared = web::Data::new(AppState { storage, port, neon: neon::NeonState::new() });
 
     HttpServer::new(move || {
         App::new()
@@ -1203,6 +1206,7 @@ async fn main() -> std::io::Result<()> {
             .service(serve_ui)
             .service(health)
             .service(get_build_info)
+            .configure(neon::routes)
             .service(inspect_agents_gateway)
             .service(post_agents_gateway)
             .service(get_desk_state)

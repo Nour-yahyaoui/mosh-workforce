@@ -1,0 +1,182 @@
+//! A deliberately small schema DSL. Models never supply executable SQL.
+//! Rust validates identifiers/types/references and compiles additive DDL inside
+//! a fresh, server-chosen schema. No arbitrary expressions, URLs or functions.
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Plan {
+    pub summary: String,
+    #[serde(default)]
+    pub assumptions: Vec<String>,
+    pub tables: Vec<Table>,
+}
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Table {
+    pub name: String,
+    pub columns: Vec<Column>,
+    #[serde(default)]
+    pub indexes: Vec<Vec<String>>,
+}
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Column {
+    pub name: String,
+    pub kind: Kind,
+    #[serde(default)]
+    pub nullable: bool,
+    #[serde(default)]
+    pub primary_key: bool,
+    #[serde(default)]
+    pub unique: bool,
+    #[serde(default)]
+    pub default: Option<DefaultValue>,
+    #[serde(default)]
+    pub reference: Option<Reference>,
+}
+#[derive(Clone, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind { Uuid, Text, Integer, Bigint, Boolean, Numeric, Timestamp, Jsonb }
+impl Kind {
+    fn sql(&self) -> &'static str {
+        match self {
+            Self::Uuid => "uuid", Self::Text => "text", Self::Integer => "integer",
+            Self::Bigint => "bigint", Self::Boolean => "boolean", Self::Numeric => "numeric(18, 2)",
+            Self::Timestamp => "timestamp with time zone", Self::Jsonb => "jsonb",
+        }
+    }
+}
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DefaultValue { Uuid, Now, True, False }
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Reference { pub table: String, pub column: String }
+
+fn identifier(value: &str) -> Result<String, String> {
+    if value.is_empty() || value.len() > 48 || !value.as_bytes()[0].is_ascii_lowercase()
+        || !value.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_') {
+        return Err("Use lowercase SQL identifiers of 1–48 letters, digits or underscores, beginning with a letter".into());
+    }
+    Ok(format!("\"{value}\""))
+}
+
+pub fn compile(plan: &Plan, namespace: &str) -> Result<Vec<String>, String> {
+    let schema = identifier(namespace)?;
+    if !namespace.starts_with("mosh_") { return Err("A fresh mosh_ namespace is required".into()); }
+    if plan.summary.trim().is_empty() || plan.summary.len() > 4000 || plan.assumptions.len() > 16
+        || plan.assumptions.iter().any(|s| s.len() > 2000) || plan.tables.is_empty() || plan.tables.len() > 12 {
+        return Err("Plan must contain a summary and 1–12 tables, with bounded assumptions".into());
+    }
+    let mut names = HashSet::new();
+    let mut statements = vec![format!("CREATE SCHEMA {schema};")];
+    for table in &plan.tables {
+        let name = identifier(&table.name)?;
+        if !names.insert(&table.name) || table.columns.is_empty() || table.columns.len() > 24 || table.indexes.len() > 6 {
+            return Err("Duplicate table or table exceeds the column/index limits".into());
+        }
+        if table.columns.iter().filter(|c| c.primary_key).count() != 1 {
+            return Err("Every table requires exactly one primary key".into());
+        }
+        let mut column_names = HashSet::new();
+        let mut columns = Vec::new();
+        for column in &table.columns {
+            let column_name = identifier(&column.name)?;
+            if !column_names.insert(&column.name) || (column.primary_key && column.nullable) {
+                return Err("Duplicate column or nullable primary key".into());
+            }
+            let default = match &column.default {
+                None => "",
+                Some(DefaultValue::Uuid) if column.kind == Kind::Uuid => " DEFAULT pg_catalog.gen_random_uuid()",
+                Some(DefaultValue::Now) if column.kind == Kind::Timestamp => " DEFAULT CURRENT_TIMESTAMP",
+                Some(DefaultValue::True) if column.kind == Kind::Boolean => " DEFAULT true",
+                Some(DefaultValue::False) if column.kind == Kind::Boolean => " DEFAULT false",
+                _ => return Err("Default value is incompatible with the column type".into()),
+            };
+            columns.push(format!("  {column_name} {}{}{}{}{}", column.kind.sql(),
+                if column.nullable { "" } else { " NOT NULL" }, default,
+                if column.primary_key { " PRIMARY KEY" } else { "" },
+                if column.unique && !column.primary_key { " UNIQUE" } else { "" }));
+        }
+        statements.push(format!("CREATE TABLE {schema}.{name} (\n{}\n);", columns.join(",\n")));
+    }
+    // References are added only after every new table exists. They can never
+    // point outside this plan or alter an existing table in another schema.
+    for table in &plan.tables {
+        let table_name = identifier(&table.name)?;
+        for column in &table.columns {
+            if let Some(reference) = &column.reference {
+                let target = plan.tables.iter().find(|t| t.name == reference.table)
+                    .and_then(|t| t.columns.iter().find(|c| c.name == reference.column))
+                    .ok_or("Foreign key target is not part of this plan")?;
+                if !(target.primary_key || target.unique) || column.kind != target.kind {
+                    return Err("Foreign key requires a type-compatible unique target".into());
+                }
+                statements.push(format!("ALTER TABLE {schema}.{table_name} ADD FOREIGN KEY ({}) REFERENCES {schema}.{} ({});",
+                    identifier(&column.name)?, identifier(&reference.table)?, identifier(&reference.column)?));
+            }
+        }
+        let mut indexes = table.indexes.clone();
+        for column in &table.columns {
+            if column.reference.is_some() && !indexes.iter().any(|columns| columns.first() == Some(&column.name)) {
+                indexes.push(vec![column.name.clone()]);
+            }
+        }
+        for columns in indexes {
+            if columns.is_empty() || columns.len() > 4 { return Err("Indexes require 1–4 columns".into()); }
+            let mut seen = HashSet::new();
+            for name in &columns {
+                if !seen.insert(name) || !table.columns.iter().any(|c| &c.name == name) { return Err("Invalid index column".into()); }
+            }
+            let columns = columns.iter().map(|name| identifier(name)).collect::<Result<Vec<_>, _>>()?;
+            statements.push(format!("CREATE INDEX ON {schema}.{table_name} ({});", columns.join(", ")));
+        }
+    }
+    Ok(statements)
+}
+
+pub const SETTINGS: &[&str] = &[
+    "SET LOCAL statement_timeout = '15s';",
+    "SET LOCAL lock_timeout = '2s';",
+    "SET LOCAL search_path = pg_catalog;",
+];
+pub fn script(statements: &[String]) -> String {
+    format!("BEGIN;\n{}\n\n{}\n\nCOMMIT;", SETTINGS.join("\n"), statements.join("\n\n"))
+}
+
+pub const FORMAT: &str = r#"Return ONLY a JSON object with this shape (no SQL, no Markdown):
+{"summary":"what this schema supports","assumptions":["explicit assumptions and limitations"],"tables":[{"name":"projects","columns":[{"name":"id","kind":"uuid","primary_key":true,"default":"uuid"},{"name":"name","kind":"text"},{"name":"created_at","kind":"timestamp","default":"now"}],"indexes":[["name"]]}]}
+Allowed kinds: uuid,text,integer,bigint,boolean,numeric,timestamp,jsonb. Allowed defaults: uuid,now,true,false (strings), or null. Columns may have nullable,primary_key,unique booleans and reference:{"table":"other_table","column":"id"}. Every table needs exactly one primary key. Lowercase identifiers 1–48 ASCII characters. Max 12 tables, 24 columns per table, 6 indexes per table. References must target a compatible unique column within this plan. No SQL text, arbitrary expressions, extensions, roles, seed data, functions or policies. Foreign key indexes are added by the compiler. Work exclusively inside the fresh schema provided by the host. Do not claim end-to-end production readiness: application roles, RLS policies where appropriate, backups/PITR, migrations and load testing need separate review."#;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn sample() -> Plan { serde_json::from_str(r#"{"summary":"projects","tables":[{"name":"projects","columns":[{"name":"id","kind":"uuid","primary_key":true,"default":"uuid"}]}]}"#).unwrap() }
+    #[test]
+    fn ddl_is_additive_namespaced_and_cannot_be_model_sql() {
+        let plan = sample();
+        let sql = script(&compile(&plan, "mosh_test").unwrap());
+        assert!(sql.contains("CREATE SCHEMA \"mosh_test\";"));
+        assert!(sql.contains("PRIMARY KEY"));
+        assert!(sql.starts_with("BEGIN;"));
+        assert!(sql.ends_with("COMMIT;"));
+        let mut invalid = sample(); invalid.tables[0].name = "x; DROP SCHEMA public CASCADE".into();
+        assert!(compile(&invalid, "mosh_test").is_err());
+        assert!(compile(&plan, "public").is_err());
+        assert!(serde_json::from_str::<Plan>(r#"{"summary":"bad","tables":[],"sql":"DROP TABLE x"}"#).is_err());
+    }
+    #[test]
+    fn constraints_and_reference_boundaries_are_checked() {
+        let mut plan = sample();
+        plan.tables[0].columns[0].reference = Some(Reference { table: "external".into(), column: "id".into() });
+        assert!(compile(&plan, "mosh_test").is_err());
+        let mut plan = sample(); plan.tables[0].columns[0].nullable = true;
+        assert!(compile(&plan, "mosh_test").is_err());
+        let mut plan = sample(); plan.tables[0].columns[0].kind = Kind::Text;
+        assert!(compile(&plan, "mosh_test").is_err());
+        let mut plan = sample(); plan.tables[0].indexes.push(vec!["missing".into()]);
+        assert!(compile(&plan, "mosh_test").is_err());
+    }
+}
