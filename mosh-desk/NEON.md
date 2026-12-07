@@ -1,6 +1,8 @@
 # Neon Database Architect
 
-Open **Design a database** on Home or **Open Neon database agent** under Agents.
+Open **Design a database** on Home, the database icon beside the active chat
+composer, or **Open Neon database agent** under Agents. The dialog identifies the
+chat whose context it uses; a connected session stays tied to that original chat.
 The waving-hand greeting icon has been removed; the personalized greeting remains.
 
 ## User flow

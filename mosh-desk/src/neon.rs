@@ -36,7 +36,7 @@ impl Purpose { fn name(&self) -> &'static str { match self { Self::Testing => "t
 pub struct Review { pub approved: bool, pub good: Vec<String>, pub risks: Vec<String>, pub changes: Vec<String> }
 #[derive(Clone, Serialize)]
 struct View {
-    id: String, chat_id: String, purpose: Purpose, namespace: String,
+    id: String, chat_id: String, context_title: String, purpose: Purpose, namespace: String,
     phase: String, host: String, database: String, expires_in_seconds: u64,
     summary: String, assumptions: Vec<String>, reviews: Vec<Review>, sql: Option<String>, hash: Option<String>,
     error: Option<String>,
@@ -117,7 +117,7 @@ async fn grant(req: HttpRequest, app: web::Data<AppState>, body: web::Json<Grant
 }
 async fn grant_inner(req: &HttpRequest, app: &AppState, body: Grant) -> ResultJson {
     if !same_origin(req) || !body.access_granted { return Err(failure(StatusCode::FORBIDDEN, "Explicit Plug in permission is required")); }
-    if app.storage.get_chat(&body.chat_id).await.is_none() { return Err(failure(StatusCode::BAD_REQUEST, "Select a chat first")); }
+    let chat = app.storage.get_chat(&body.chat_id).await.ok_or_else(|| failure(StatusCode::BAD_REQUEST, "Select a chat first"))?;
     if body.connection_string.len() > 4096 { return Err(failure(StatusCode::BAD_REQUEST, "Connection string is too long")); }
     let slot = app.neon.slots.clone().try_acquire_owned().map_err(|_| failure(StatusCode::TOO_MANY_REQUESTS, "Disconnect an existing database before plugging in another"))?;
     let (options, host) = connection_options(&body.connection_string).map_err(|e| failure(StatusCode::BAD_REQUEST, &e))?;
@@ -142,7 +142,7 @@ async fn grant_inner(req: &HttpRequest, app: &AppState, body: Grant) -> ResultJs
     let id = Uuid::new_v4().to_string();
     let capability = Uuid::new_v4().to_string();
     let view = View {
-        id: id.clone(), chat_id: body.chat_id, purpose: body.purpose, namespace: format!("mosh_{}", &Uuid::new_v4().simple().to_string()[..16]),
+        id: id.clone(), chat_id: body.chat_id, context_title: redact_db_urls(&chat.title), purpose: body.purpose, namespace: format!("mosh_{}", &Uuid::new_v4().simple().to_string()[..16]),
         phase: "connected".into(), host, database, expires_in_seconds: 1800, summary: String::new(), assumptions: vec![], reviews: vec![], sql: None, hash: None, error: None,
     };
     app.neon.runs.lock().await.insert(id, Run { view: view.clone(), capability: capability.clone(), pool, expires: Instant::now()+Duration::from_secs(1800), metadata, statements: vec![], _slot: Arc::new(slot) });

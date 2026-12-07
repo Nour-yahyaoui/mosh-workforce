@@ -14,6 +14,8 @@ document.querySelectorAll('[data-neon-purpose]').forEach((button) => button.addE
 $('neon-back').addEventListener('click', () => { NEON.purpose = null; renderNeonAgent(); });
 function renderNeonAgent() {
   const run = NEON.run;
+  const contextTitle = run?.context_title || STATE.chats.find((chat) => chat.id === STATE.activeChatId)?.title || 'New conversation';
+  $('neon-context-label').textContent = 'Context: ' + contextTitle + (run && run.chat_id !== STATE.activeChatId ? ' · This session uses its original chat. Disconnect to choose another.' : ' · Only this chat’s memory and skills are used.');
   const phase = run?.phase || (NEON.purpose ? 'connection' : 'purpose');
   const finished = ['committed', 'verification_required'].includes(phase);
   $('neon-purpose-stage').hidden = phase !== 'purpose';
