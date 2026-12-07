@@ -1237,7 +1237,8 @@ Its purpose is to understand objectives, organize work, coordinate intelligent w
 # 24. Running `mosh-desk` & `mosh-brain` (Pure Rust)
 
 - **`mosh-brain` (`server/`)** — Cloud/leader Rust Actix-web brain (`:8080`) hosting orchestration planning (`POST /api/orchestrate/plan`), streaming chat, workforce agents (`coder`, `ui_builder`, `qa`, `analyst`, `writer`, `summarizer`, `translator`, `explainer`, `operator`, `security`, `docs`, `research`, `support`), and 30 reusable tools.
-- **`mosh-desk` (`mosh-desk/`)** — Local pure-Rust command console (`:3000`, zero TypeScript) managing:
+- **`mosh-desk` (`mosh-desk/`)** — Local Rust-served AI workspace (`:3000`, zero TypeScript) with a geometric M identity, centered command input, and shared monochrome light/dark themes. [Workspace guide](mosh-desk/README.md). Features:
+  - **Command-first navigation** — Home, Agents, and Activity in a narrow icon rail (bottom navigation on mobile). Tools and project files open from Home; connection and persistent Light / Dark / System preferences live in Settings.
   - **Skill uploads & local memory** (`.mosh-desk/skills/` and `.mosh-desk/memory/<chat_id>.json`).
   - **Permission-gated `/agents` installs** — checks local `/agents/<id>/manifest.json` and asks user permission before downloading missing agents from GitHub (`registry/agents/<id>/manifest.json`).
   - **Single `/agents` local gateway (`POST /agents`)** — every local agent sends requests exclusively to `mosh-desk`'s `/agents` URL; `mosh-desk` injects saved local memory + uploaded skills, calls `mosh-brain`, and merges sequential outputs with live inline SVG integration diagrams.
@@ -1254,3 +1255,11 @@ MOSH_BRAIN_URL=http://127.0.0.1:8080 make desk   # mosh-desk on :3000
 ---
 
 *Mosh — Build your own AI workforce.*
+
+### Long answers and streaming reliability
+
+- The brain explicitly requests up to **16,384 completion tokens** per model call instead of relying on a provider default. Override with `GROQ_MAX_COMPLETION_TOKENS` (1–65,536); choose a value supported by your configured model. Reasoning tokens may share this budget.
+- If the model reports `finish_reason: "length"`, chat and non-streaming agent replies request up to **three continuations**. This is bounded, not unlimited; if the limit is still reached, chat preserves the partial text and shows an error instead of pretending it finished.
+- `mosh-desk` no longer caps an entire chat response at 60 seconds. Brain and desk use 90-second **idle** read timeouts, and streamed chat responses include 15-second SSE heartbeats to keep proxies active while waiting.
+- UTF-8 and SSE frames are buffered across network chunks. Unexpected disconnects and model errors remain visible without replacing the answer already received.
+- CI runs an offline mock-model regression covering large Unicode replies, token-limit continuation, a stream lasting over 60 seconds, and interrupted-answer persistence. This does not require a real provider key.

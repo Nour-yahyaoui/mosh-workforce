@@ -19,3 +19,6 @@ node_modules/
 .mosh-desk/
 mosh-desk/.mosh-desk/
 
+
+# Local UI verification dependencies and browser artifacts
+.cache/

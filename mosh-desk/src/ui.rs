@@ -1,12 +1,13 @@
 //! Embedded `mosh-desk` UI served directly from Rust.
 //!
-//! Keeps the exact command-console design (`#0d1117`, sidebar + mobile bottom
-//! nav, Chat / Agents / Tools / Files / Activity / Usage / Settings) with zero
-//! TypeScript — adding skill file uploads, `/agents` GitHub permission + status,
-//! sequential execution through local `/agents`, inline SVG integration/merge
-//! topology shapes, and clean structured chats with live HTML artifact preview.
+//! A monochrome, command-first workspace with shared light/dark design tokens.
+//! Served by Rust, with skill uploads, permission-gated local agents, persistent
+//! chats, accessible navigation, and no TypeScript or frontend build step.
+
+const MARK: &str = r#"<svg viewBox="0 0 100 82" fill="currentColor" aria-hidden="true"><path d="M4 3Q4 0 7 2L50 36 93 2Q96 0 96 3V78Q96 80 94 80H80Q78 80 78 78V33L50 55 22 33V68L7 80Q4 82 4 78Z"/></svg>"#;
 
 const ICONS_LIST: &[&str] = &[
+    "home", "cube", "folder", "arrow-up", "panel-left", "x",
     "brain",
     "message-circle",
     "file-text",
@@ -46,6 +47,20 @@ const ICONS_LIST: &[&str] = &[
 ];
 
 fn ic(name: &str) -> String {
+    let paths = match name {
+        "chart-bar" => Some(r#"<rect x="3" y="13" width="4" height="8" rx="1"/><rect x="10" y="8" width="4" height="13" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/>"#),
+        "home" => Some(r#"<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/>"#),
+        "cube" => Some(r#"<path d="m12 3 9 5v9l-9 5-9-5V8Zm0 10L3 8m9 5 9-5m-9 5v9M3 8l9-5 9 5"/>"#),
+        "folder" => Some(r#"<path d="M3 7V5a2 2 0 0 1 2-2h5l2 4h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>"#),
+        "arrow-up" => Some(r#"<path d="M12 20V4m-7 7 7-7 7 7"/>"#),
+        "panel-left" => Some(r#"<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18"/>"#),
+        "x" => Some(r#"<path d="m6 6 12 12M6 18 18 6"/>"#),
+        "sparkles" => Some(r#"<path d="m12 2 2.6 7.4L22 12l-7.4 2.6L12 22l-2.6-7.4L2 12l7.4-2.6Z"/>"#),
+        _ => None,
+    };
+    if let Some(paths) = paths {
+        return format!(r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{paths}</svg>"#);
+    }
     actix_icons::get(name)
         .map(|i| i.svg().to_string())
         .unwrap_or_default()
@@ -70,31 +85,23 @@ fn build_icons_json() -> String {
 
 const STYLE: &str = r##"
 :root {
-  --bg: #0d1117;
-  --bg-2: #0f141c;
-  --surface: #161b22;
-  --surface-2: #1c2330;
-  --surface-3: #222b3a;
-  --border: #2d3441;
-  --border-light: #3a4252;
-  --text: #e6edf3;
-  --muted: #8b949e;
-  --faint: #6b7280;
-  --accent: #2dd4bf;
-  --accent-hover: #5eead4;
-  --accent-dim: #134e4a;
-  --blue: #60a5fa;
-  --purple: #c084fc;
-  --danger: #f87171;
-  --danger-bg: #3f1d1d;
-  --success: #4ade80;
-  --success-bg: #14351f;
-  --warn: #fbbf24;
-  --radius: 10px;
-  --radius-sm: 6px;
-  --radius-lg: 14px;
+  color-scheme: dark;
+  --bg: #050505; --bg-2: #080808; --surface: #0c0c0c; --surface-2: #171717; --surface-3: #202020;
+  --border: #222222; --border-light: #3f3f46; --text: #ffffff; --muted: #a1a1aa; --faint: #85858e;
+  --accent: #ffffff; --accent-hover: #dedede; --accent-dim: #3f3f46; --on-accent: #000000;
+  --blue: var(--text); --purple: var(--muted); --danger: var(--text); --danger-bg: var(--surface-2);
+  --success: var(--text); --success-bg: var(--border-light); --warn: var(--muted);
+  --radius: 14px; --radius-sm: 9px; --radius-lg: 20px;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --sans: Inter, Geist, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --shadow: 0 16px 50px #00000020; --ambient: #ffffff02;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ffffff; --bg-2: #fcfcfc; --surface: #ffffff; --surface-2: #f4f4f5; --surface-3: #eaeaea;
+  --border: #e5e5e7; --border-light: #c6c6cb; --text: #050505; --muted: #52525b; --faint: #71717a;
+  --accent: #050505; --accent-hover: #292929; --accent-dim: #d4d4d8; --on-accent: #ffffff;
+  --shadow: 0 14px 38px #00000007; --ambient: #00000002;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; }
@@ -122,7 +129,7 @@ svg { width: 1em; height: 1em; display: inline-block; vertical-align: middle; fl
 .logo {
   width: 36px; height: 36px; border-radius: 8px;
   display: grid; place-items: center;
-  background: var(--accent); color: #062e28; font-size: 19px; flex-shrink: 0;
+  background: var(--accent); color: var(--on-accent); font-size: 19px; flex-shrink: 0;
 }
 .brand h1 { font-size: 17px; font-weight: 800; letter-spacing: 2px; }
 .brand small { font-size: 9px; color: var(--accent); letter-spacing: 1.6px; font-weight: 700; }
@@ -182,7 +189,7 @@ textarea { resize: vertical; line-height: 1.5; }
 button.btn {
   padding: 9px 15px; border: none; border-radius: var(--radius);
   font-weight: 700; font-size: 13px; font-family: inherit; cursor: pointer;
-  background: var(--accent); color: #062e28;
+  background: var(--accent); color: var(--on-accent);
   display: inline-flex; align-items: center; gap: 6px;
   transition: background .15s; white-space: nowrap;
 }
@@ -208,9 +215,9 @@ button.btn.danger { background: var(--danger-bg); color: var(--danger); border: 
   font-size: 10px; padding: 2px 8px; border-radius: 999px;
   background: var(--surface-3); color: var(--muted); border: 1px solid var(--border);
 }
-.tag.accent { color: var(--accent); border-color: var(--accent-dim); background: rgba(45, 212, 191, 0.08); }
-.tag.ok { color: var(--success); border-color: var(--success-bg); background: rgba(74, 222, 128, 0.08); }
-.tag.warn { color: var(--warn); border-color: rgba(251, 191, 36, 0.35); }
+.tag.accent { color: var(--accent); border-color: var(--accent-dim); background: var(--surface-2); }
+.tag.ok { color: var(--success); border-color: var(--success-bg); background: var(--surface-2); }
+.tag.warn { color: var(--warn); border-color: var(--border-light); }
 
 /* ---- Chat view layout ---- */
 .chat-list {
@@ -289,8 +296,8 @@ button.btn.danger { background: var(--danger-bg); color: var(--danger); border: 
   padding: 12px 16px; border-radius: 12px; font-size: 14px; line-height: 1.65; word-break: break-word;
 }
 .msg.user .bubble {
-  background: linear-gradient(135deg, #2dd4bf, #14b8a6);
-  color: #042f2e; font-weight: 500; border-bottom-right-radius: 4px;
+  background: var(--surface-2);
+  color: var(--text); font-weight: 500; border-bottom-right-radius: 4px;
 }
 .msg.assistant .bubble {
   background: var(--surface); border: 1px solid var(--border); border-bottom-left-radius: 4px; width: 100%;
@@ -300,7 +307,7 @@ button.btn.danger { background: var(--danger-bg); color: var(--danger); border: 
 .skill-chip {
   display: inline-flex; align-items: center; gap: 6px;
   padding: 4px 10px; border-radius: 999px; font-size: 11px; font-family: var(--mono);
-  background: rgba(45, 212, 191, 0.12); color: var(--accent); border: 1px solid var(--accent-dim);
+  background: var(--surface-2); color: var(--accent); border: 1px solid var(--accent-dim);
 }
 .skill-chip button {
   background: none; border: none; color: inherit; cursor: pointer; font-weight: 700; font-size: 13px; line-height: 1;
@@ -328,10 +335,10 @@ button.btn.danger { background: var(--danger-bg); color: var(--danger); border: 
 .stage-cancelled, .stage-error { color: var(--danger); border-color: var(--danger); }
 
 .progress { height: 5px; background: var(--bg-2); border-radius: 999px; overflow: hidden; border: 1px solid var(--border); }
-.progress-bar { height: 100%; background: linear-gradient(90deg, var(--accent), var(--blue)); transition: width .35s ease; }
+.progress-bar { height: 100%; background: var(--text); transition: width .35s ease; }
 
 .svg-topology-wrap {
-  padding: 12px 14px; background: #0b0f15; border-bottom: 1px solid var(--border);
+  padding: 12px 14px; background: var(--bg-2); border-bottom: 1px solid var(--border);
   overflow-x: auto;
 }
 .svg-topology-wrap svg {
@@ -351,8 +358,8 @@ button.btn.danger { background: var(--danger-bg); color: var(--danger); border: 
   padding: 10px 12px; border-radius: var(--radius-sm); background: var(--bg-2);
   border: 1px solid var(--border); display: flex; flex-direction: column; gap: 4px;
 }
-.orch-agent-box.running { border-color: var(--blue); background: rgba(96, 165, 250, 0.06); }
-.orch-agent-box.done { border-color: rgba(74, 222, 128, 0.4); }
+.orch-agent-box.running { border-color: var(--blue); background: var(--surface-2); }
+.orch-agent-box.done { border-color: var(--border-light); }
 .orch-agent-top { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; }
 .orch-agent-task { font-size: 11px; color: var(--muted); line-height: 1.45; }
 .orch-mechanics { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
@@ -364,11 +371,11 @@ button.btn.danger { background: var(--danger-bg); color: var(--danger); border: 
 
 .perm-banner {
   padding: 11px 13px; border-radius: var(--radius-sm);
-  background: rgba(251, 191, 36, 0.07); border: 1px solid rgba(251, 191, 36, 0.35);
+  background: var(--surface-2); border: 1px solid var(--border-light);
   font-size: 12.5px; line-height: 1.55; color: var(--text);
 }
 .perm-banner.ready-local {
-  background: rgba(45, 212, 191, 0.07); border-color: var(--accent-dim);
+  background: var(--surface-2); border-color: var(--accent-dim);
 }
 
 .build-log {
@@ -442,7 +449,7 @@ details.agent-output-acc .acc-body { padding: 12px 14px; border-top: 1px solid v
   color: var(--accent); padding: 1px 6px; border-radius: 5px; border: 1px solid var(--border);
 }
 .md pre {
-  margin: 0 0 10px; padding: 11px 13px; background: #0a0e14;
+  margin: 0 0 10px; padding: 11px 13px; background: var(--bg-2);
   border: 1px solid var(--border); border-radius: var(--radius-sm);
   overflow-x: auto; font-size: 12px; line-height: 1.5; position: relative;
 }
@@ -534,6 +541,186 @@ table.act td.action { font-family: var(--mono); }
   .bottom-nav-item.active { color: var(--accent); }
   .main { padding-bottom: 60px; }
 }
+/* mosh-desk — a single layout, two token-driven themes. */
+[hidden] { display: none !important; }
+button, input, textarea, select { font: inherit; }
+button { color: inherit; }
+button, a, input, textarea, select, summary { -webkit-tap-highlight-color: transparent; }
+button { touch-action: manipulation; }
+button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--text); outline-offset: 5px; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.skip-link { position: fixed; top: -80px; left: 110px; z-index: 200; background: var(--text); color: var(--bg); padding: 12px 20px; border-radius: 8px; }
+.skip-link:focus { top: 16px; }
+body { font-size: 14px; }
+.app { grid-template-columns: 104px minmax(0, 1fr); height: 100dvh; }
+.sidebar { padding: 43px 22px 28px; overflow: visible; z-index: 60; align-items: center; }
+.brand { display: grid; place-items: center; width: 56px; height: 52px; padding: 0; background: none; color: var(--text); border: 0; cursor: pointer; margin: 0; }
+.brand svg { width: 45px; height: 39px; }
+.rail-separator { width: 40px; height: 1px; background: var(--border); margin: 46px 0 24px; }
+.nav { gap: 14px; margin: 0; width: 100%; align-items: center; }
+.nav-item { position: relative; width: 54px; height: 54px; padding: 0; justify-content: center; border-radius: 14px; color: var(--muted); }
+.nav-item.active { color: var(--text); background: var(--surface-3); }
+.nav-icon { display: grid; place-items: center; }
+.nav-item svg { width: 25px; height: 25px; }
+.nav-tooltip { position: absolute; left: calc(100% + 18px); font-size: 12px; font-weight: 500; background: var(--text); color: var(--bg); border-radius: 7px; padding: 7px 11px; pointer-events: none; opacity: 0; transform: translateX(-3px); transition: .15s; white-space: nowrap; }
+.nav-item:hover .nav-tooltip, .nav-item:focus-visible .nav-tooltip { opacity: 1; transform: none; }
+.rail-account { margin-top: auto; display: flex; align-items: center; flex-direction: column; }
+.rail-account .rail-separator { margin: 22px 0; }
+.avatar { width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface-3); color: var(--text); font-size: 22px; cursor: pointer; }
+.main { position: relative; background: var(--bg); }
+.topbar { min-height: 102px; padding: 27px 34px; border: 0; background: transparent; gap: 17px; position: relative; z-index: 10; }
+.pill { font-family: inherit; font-size: 14px; gap: 10px; padding: 11px 17px; background: transparent; cursor: pointer; color: var(--text); min-height: 44px; }
+.pill:hover { background: var(--surface-2); }
+.pill .dot { height: 9px; width: 9px; }
+.pill.online .dot { background: #28bd73; }
+.pill.offline .dot { background: var(--muted); }
+.status-chevron { color: var(--muted); font-size: 16px; line-height: 1; }
+.icon-btn { width: 42px; height: 42px; border: 0; background: transparent; border-radius: 50%; }
+.icon-btn svg { width: 22px; height: 22px; }
+.settings-trigger svg { width: 25px; height: 25px; }
+.history-trigger { color: var(--faint); }
+.view { padding: 10px clamp(24px, 4vw, 72px) 40px; gap: 0; }
+.view.chat-view { position: static; }
+.chat-main { width: 100%; max-width: 1150px; margin: 0 auto; }
+.chat-main.is-home { justify-content: center; padding: 0 40px 78px; }
+.home-welcome { text-align: center; flex-shrink: 0; margin: 0 auto 38px; }
+.hero-mark { width: 130px; height: 112px; margin: 0 auto 37px; color: var(--text); }
+.hero-mark svg { height: 100%; width: 100%; }
+.home-welcome h1 { font-size: clamp(36px, 4.1vw, 58px); font-weight: 650; letter-spacing: -2px; line-height: 1.2; margin-bottom: 13px; }
+.wave { display: inline-block; font-size: .8em; margin-left: 3px; vertical-align: .06em; }
+.home-welcome p { font-size: clamp(17px, 1.9vw, 25px); font-weight: 400; color: var(--muted); letter-spacing: -.45px; line-height: 1.5; }
+.chat-main:not(.is-home) .home-welcome { display: none; }
+.chat-main.is-home .messages, .chat-main.is-home .chat-header { display: none; }
+.composer-wrap { border: 0; background: transparent; padding: 10px 28px 22px; gap: 9px; }
+.is-home .composer-wrap { width: 100%; max-width: 970px; padding: 0; margin: 0 auto; }
+.composer { border: 1px solid var(--border-light); border-radius: 32px; padding: 10px; gap: 12px; align-items: center; min-height: 68px; background: var(--surface); transition: border-color .18s, box-shadow .18s; box-shadow: var(--shadow); }
+.is-home .composer { border-color: var(--border); border-radius: 50px; padding: 11px 13px 11px 21px; min-height: 82px; }
+.composer:focus-within { border-color: var(--text); box-shadow: 0 0 0 3px var(--surface-3); }
+.composer textarea { border: 0; background: transparent; outline: 0; box-shadow: none; padding: 9px 4px; min-height: 42px; height: 42px; max-height: 150px; resize: none; font-size: 16px; line-height: 24px; }
+.is-home .composer textarea { font-size: 18px; }
+.composer textarea:focus-visible { outline: 0; }
+.composer-attach { display: grid; place-items: center; width: 48px; min-width: 48px; height: 48px; border-radius: 50%; background: transparent; color: var(--text); border: 0; cursor: pointer; }
+.composer-attach:hover { background: var(--surface-2); }
+.composer-attach svg { width: 27px; height: 27px; }
+.submit-command { display: grid; place-items: center; width: 48px; min-width: 48px; height: 48px; border: 0; border-radius: 50%; background: var(--text); color: var(--bg); cursor: pointer; transition: opacity .15s, transform .15s; }
+.is-home .submit-command { width: 56px; min-width: 56px; height: 56px; }
+.submit-command svg { width: 25px; height: 25px; }
+.submit-command:hover { opacity: .8; transform: translateY(-1px); }
+.submit-command:disabled { opacity: .35; cursor: wait; transform: none; }
+.composer-hint { display: flex; justify-content: space-between; gap: 10px; font-size: 10px; color: var(--faint); padding: 1px 16px 0; }
+.is-home .composer-hint { visibility: hidden; height: 0; padding: 0; }
+.is-home .composer-wrap:focus-within .composer-hint { visibility: visible; }
+.quick-actions { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; margin-top: 30px; }
+.chat-main:not(.is-home) .quick-actions { display: none; }
+.quick-action { display: inline-flex; align-items: center; justify-content: center; gap: 12px; border-radius: 40px; padding: 14px 24px; border: 1px solid var(--border); background: transparent; color: var(--text); font-size: 14px; cursor: pointer; min-height: 49px; transition: background .15s, border-color .15s; }
+.quick-action svg { width: 22px; height: 22px; }
+.quick-action:hover { background: var(--surface-2); border-color: var(--border-light); }
+.chat-header { margin: 0 28px; padding: 0 0 16px; border: 0; min-height: 44px; }
+.chat-header-title { font-size: 15px; font-weight: 500; }
+.chat-header-meta { font-size: 10px; }
+.messages { padding: 24px 28px; gap: 28px; scroll-behavior: smooth; }
+.msg { animation: none; max-width: 85%; }
+.msg.assistant { max-width: 100%; }
+.msg-meta { text-transform: none; letter-spacing: 0; font-size: 11px; font-weight: 500; }
+.msg-meta .role-pill { border: 0; background: transparent; padding-left: 0; color: var(--text); }
+.msg .bubble { font-size: 15px; line-height: 1.8; border-radius: 18px; padding: 14px 19px; }
+.msg.user .bubble { border-radius: 22px 22px 5px 22px; color: var(--text); background: var(--surface-2); white-space: pre-wrap; }
+.msg.assistant .bubble { background: transparent; border: 0; padding: 4px 0; }
+.md { font-size: 15px; line-height: 1.8; }
+.md h1 { font-size: 24px; }.md h2 { font-size: 20px; }.md h3 { font-size: 17px; }
+.md pre { padding: 18px; border-radius: 13px; }
+.skill-chip, .tag.accent, .tag.ok, .tag.warn { color: var(--text); background: var(--surface-2); border-color: var(--border); }
+.chat-list { position: absolute; left: 0; top: 0; bottom: 0; z-index: 45; width: min(340px, 85vw); background: var(--bg-2); transform: translateX(-105%); visibility: hidden; transition: transform .2s, visibility .2s; box-shadow: var(--shadow); }
+.chat-list.open { transform: translateX(0); visibility: visible; }
+.chat-overlay.open { display: block; position: absolute; inset: 0; background: #00000050; z-index: 40; }
+.chat-list-head { gap: 8px; padding: 25px 18px; }.chat-list-title { flex: 1; }
+.chat-item { min-height: 54px; }.chat-item-del { width: 32px; height: 32px; }
+.chat-list-items { padding: 10px; }
+.chat-history-row { display: flex; gap: 3px; align-items: center; }.chat-history-row .chat-item { flex: 1; min-width: 0; }.chat-history-row .chat-item-del { border: 0; background: transparent; flex-shrink: 0; }
+body, .main, .sidebar, .composer, .card, .nav-item, .pill { transition: background-color .18s, color .18s, border-color .18s; }
+.page-heading { margin: 15px 0 34px; flex-shrink: 0; }
+.page-heading h1 { font-size: 32px; font-weight: 600; letter-spacing: -1px; margin-bottom: 9px; }
+.page-heading p, .settings-description { color: var(--muted); font-size: 14px; line-height: 1.6; }
+.card { padding: 24px; border-radius: 18px; box-shadow: none; background: var(--surface); }
+.card h3 { text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 600; color: var(--text); margin-bottom: 18px; }
+button.btn { border-radius: 30px; padding: 11px 18px; font-weight: 500; font-size: 12px; min-height: 40px; }
+button.btn.sm { border-radius: 20px; min-height: 34px; }
+button.btn.ghost { background: transparent; color: var(--text); }
+button.btn.danger { border-color: var(--border); }
+.row { flex-wrap: wrap; }.field { margin-bottom: 22px; gap: 9px; }
+.field label, dialog label { font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--text); }
+.field .hint, .hint { font-size: 11px; line-height: 1.7; color: var(--muted); }
+input, select, textarea { padding: 12px 14px; font-size: 13px; }
+.settings-layout { max-width: 800px; display: flex; flex-direction: column; gap: 24px; padding-bottom: 30px; }
+.settings-layout > .card { max-width: none !important; }
+.settings-description { margin: -7px 0 24px; }
+.theme-options { display: flex; gap: 15px; margin-bottom: 18px; }
+.theme-option { flex: 1; border: 1px solid var(--border); border-radius: 12px; padding: 10px; background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; text-align: left; }
+.theme-option[aria-pressed="true"] { border-color: var(--text); color: var(--text); }
+.theme-swatch { position: relative; display: block; height: 80px; border: 1px solid #b0b0b045; border-radius: 7px; margin-bottom: 12px; overflow: hidden; }
+.light-swatch { background: #fff; color: #050505; }.dark-swatch { background: #050505; color: #fff; }.system-swatch { background: linear-gradient(90deg,#fff 50%,#050505 50%); color: #888; }
+.theme-swatch:before { content: ''; position: absolute; inset: 0 auto 0 0; width: 18%; border-right: 1px solid #8884; background: #8881; }
+.theme-swatch i { position: absolute; width: 18px; height: 12px; border: 3px solid currentColor; border-top: 0; left: calc(59% - 9px); top: 18px; }
+.theme-swatch b { position: absolute; height: 10px; border: 1px solid #8886; width: 52%; left: 33%; top: 48px; border-radius: 20px; }
+.workspace-links .row { margin-bottom: 18px; }.workspace-links p { margin-bottom: 3px; }
+.advanced-panel { border-top: 1px solid var(--border); margin-top: 16px; padding: 22px 0; }
+.advanced-panel > summary { cursor: pointer; color: var(--muted); margin-bottom: 22px; font-size: 13px; }
+.grid { grid-template-columns: repeat(auto-fill,minmax(250px,1fr)); gap: 16px; }
+.wf-card { padding: 22px; border-radius: 15px; background: var(--bg); cursor: default; }.wf-card:hover { background: var(--bg); border-color: var(--border-light); }
+.wf-name { font-size: 15px; }.wf-role { font-size: 10px; color: var(--muted); margin-top: 8px; }.wf-desc { line-height: 1.7; margin-top: 12px; font-size: 12px; }
+.section-tabs { display: flex; gap: 6px; margin-top: 24px; }.section-tabs button { padding: 9px 17px; background: transparent; border: 1px solid var(--border); border-radius: 30px; cursor: pointer; }.section-tabs button.active { color: var(--bg); background: var(--text); }
+.text-link { background: none; border: 0; color: var(--text); padding: 12px 0 0; cursor: pointer; font-size: 12px; }
+.orch-card { box-shadow: none; }.orch-agent-box.running, .orch-agent-box.done { background: var(--surface-2); border-color: var(--border-light); }
+.orch-head { background: var(--bg-2); }.orch-plan-grid { grid-template-columns: repeat(auto-fit,minmax(180px,1fr)); }
+.svg-topology-wrap { background: var(--bg-2); }.svg-flow-active { animation-duration: 1.7s; }
+.perm-banner, .perm-banner.ready-local { background: var(--surface-2); border-color: var(--border-light); }
+.progress-bar { background: var(--text); }.stage-badge { border-color: var(--border-light); color: var(--text); }
+.split { gap: 25px; }.list { gap: 10px; }.list-item { background: var(--bg); padding: 16px; }.li-desc { line-height: 1.6; }
+dialog { margin: auto; width: min(470px, calc(100vw - 32px)); border: 1px solid var(--border); border-radius: 22px; background: var(--bg); color: var(--text); padding: 28px; box-shadow: var(--shadow); }
+dialog::backdrop { background: #0008; backdrop-filter: blur(4px); }.dialog-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }.dialog-head h2 { font-size: 21px; font-weight: 600; }dialog p { font-size: 13px; line-height: 1.7; color: var(--muted); margin-bottom: 20px; }dialog select { margin: 9px 0 14px; }.dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 26px; }
+.toast { position: fixed; bottom: 25px; left: 50%; transform: translateX(-50%); max-width: min(500px,90vw); z-index: 200; padding: 14px 22px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-size: 13px; box-shadow: var(--shadow); }
+@media (min-width: 761px) and (max-height: 740px) { .chat-main.is-home { padding-bottom: 30px; }.hero-mark { width: 96px; height: 85px; margin-bottom: 24px; }.home-welcome { margin-bottom: 27px; }.home-welcome h1 { font-size: 44px; }.quick-actions { margin-top: 24px; } }
+@media (max-width: 1000px) { .app { grid-template-columns: 82px minmax(0,1fr); }.sidebar { padding-left: 14px; padding-right: 14px; }.chat-main.is-home { padding-left: 28px; padding-right: 28px; }.quick-action { padding: 13px 19px; }.quick-actions { gap: 10px; }.topbar { padding: 20px 24px; min-height: 86px; } }
+@media (max-width: 760px) {
+  .app { grid-template-columns: minmax(0,1fr); }.sidebar { display: none; }.main { padding-bottom: calc(65px + env(safe-area-inset-bottom)); }
+  .topbar { min-height: 78px; padding: 16px 19px; gap: 12px; }.pill { padding: 9px 13px; font-size: 12px; }.icon-btn { width: 40px; height: 40px; }
+  .view { padding: 6px 20px 25px; }.view.chat-view { padding: 0; }
+  .chat-main.is-home { padding: 0 22px 32px; }.hero-mark { width: 95px; height: 82px; margin-bottom: 29px; }.home-welcome { margin-bottom: 28px; }.home-welcome h1 { font-size: 37px; letter-spacing: -1.5px; }.home-welcome p { font-size: 17px; letter-spacing: -.3px; }
+  .is-home .composer { min-height: 68px; gap: 5px; padding: 9px; }.is-home .composer textarea { font-size: 15px; }.is-home .submit-command { width: 46px; min-width: 46px; height: 46px; }.composer-attach { width: 38px; min-width: 38px; height: 42px; }.composer-attach svg { width: 23px; height: 23px; }
+  .quick-actions { gap: 9px; margin-top: 24px; }.quick-action { font-size: 12px; padding: 11px 14px; min-height: 44px; gap: 8px; }.quick-action svg { width: 17px; height: 17px; }
+  .bottom-nav { background: var(--bg-2); padding: 8px 20px calc(8px + env(safe-area-inset-bottom)); gap: 18px; z-index: 60; }
+  .bottom-nav-item { min-height: 43px; border-radius: 12px; padding: 10px; color: var(--muted); flex: 0 1 62px; }.bottom-nav-item svg { width: 23px; height: 23px; }.bottom-nav-item.active { color: var(--text); background: var(--surface-3); }
+  .messages { padding: 18px 22px; }.composer-wrap { padding: 10px 14px 14px; }.composer { gap: 6px; padding: 7px; }.composer-hint span:first-child { display: none; }.composer-hint { justify-content: center; }.chat-header { margin: 0 22px; }.chat-header-meta { display: none; }
+  .page-heading { margin: 12px 0 25px; }.page-heading h1 { font-size: 27px; }.page-heading p { font-size: 13px; }.card { padding: 19px; }.split { flex-direction: column; overflow-y: auto; }.col { flex: none; min-height: 200px; overflow: visible; }.col .list { max-height: 300px; }.reply { min-height: 160px; }.grid { grid-template-columns: 1fr; }.theme-options { gap: 9px; }.theme-swatch { height: 68px; }.theme-option { padding: 7px; }.toast { bottom: 85px; }.orch-plan-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 390px) { .chat-main.is-home { padding-left: 16px; padding-right: 16px; }.home-welcome h1 { font-size: 32px; }.home-welcome p { font-size: 15px; }.quick-action { padding: 10px 12px; }.theme-swatch { height: 60px; } }
+@media (max-height: 620px) { .chat-main.is-home { overflow-y: auto; justify-content: flex-start; padding-top: 15px; }.hero-mark { width: 70px; height: 60px; margin-bottom: 17px; }.home-welcome { margin-bottom: 20px; }.home-welcome h1 { font-size: 32px; }.quick-actions { margin-top: 18px; margin-bottom: 20px; } }
+/* Agent-grade conversation composer: writing space first, tools second. */
+.composer-toolbar-label { display: none; }
+.chat-main:not(.is-home) .composer {
+  display: grid; grid-template-columns: 44px minmax(0,1fr) 48px;
+  gap: 6px 10px; padding: 12px 14px; border-radius: 22px;
+}
+.chat-main:not(.is-home) .composer textarea {
+  grid-column: 1 / -1; grid-row: 1; min-height: 96px; height: 104px;
+  max-height: min(240px,30dvh); padding: 8px 5px;
+  font-size: 16px; line-height: 1.65; caret-color: var(--text);
+}
+.chat-main:not(.is-home) .composer-attach { grid-column: 1; grid-row: 2; }
+.chat-main:not(.is-home) .composer-toolbar-label { display: block; grid-column: 2; grid-row: 2; color: var(--muted); font-size: 12px; }
+.chat-main:not(.is-home) .submit-command { grid-column: 3; grid-row: 2; }
+.msg.user .bubble { background: var(--text); color: var(--bg); border: 1px solid var(--text); opacity: 1; box-shadow: none; }
+.msg.user .bubble .word { color: inherit; }
+@media (max-width:760px) {
+  .chat-main:not(.is-home) .composer { border-radius: 20px; padding: 10px 12px; }
+  .chat-main:not(.is-home) .composer textarea { min-height: 96px; height: 104px; font-size: 16px; }
+}
+@media (max-height:540px) {
+  .chat-main:not(.is-home) .composer textarea { min-height: 60px; height: 60px; max-height: 25dvh; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+
 "##;
 
 const SCRIPT: &str = r##"
@@ -693,25 +880,25 @@ function renderIntegrationSvg(run) {
   let agentShapes = '';
 
   // Input -> Desk (/agents) connectors
-  const skillStroke = skillCount > 0 ? '#2dd4bf' : '#3a4252';
+  const skillStroke = skillCount > 0 ? 'var(--text)' : 'var(--border-light)';
   paths += `<path d="M 94,${midY - 28} C 118,${midY - 28} 118,${midY + 6} 142,${midY + 6}" fill="none" stroke="${skillStroke}" stroke-width="1.7" ${skillCount > 0 && isRunning ? 'class="svg-flow-active"' : ''}/>`;
-  paths += `<path d="M 94,${midY + 34} C 118,${midY + 34} 118,${midY + 16} 142,${midY + 16}" fill="none" stroke="#60a5fa" stroke-width="1.7" ${isRunning ? 'class="svg-flow-active"' : ''}/>`;
+  paths += `<path d="M 94,${midY + 34} C 118,${midY + 34} 118,${midY + 16} 142,${midY + 16}" fill="none" stroke="var(--text)" stroke-width="1.7" ${isRunning ? 'class="svg-flow-active"' : ''}/>`;
 
   // Desk (/agents) <-> Mosh Brain vertical link
-  paths += `<line x1="196" y1="54" x2="196" y2="${midY - 12}" stroke="#2dd4bf" stroke-width="1.8" stroke-dasharray="4 3" ${isRunning ? 'class="svg-flow-active"' : ''}/>`;
+  paths += `<line x1="196" y1="54" x2="196" y2="${midY - 12}" stroke="var(--text)" stroke-width="1.8" stroke-dasharray="4 3" ${isRunning ? 'class="svg-flow-active"' : ''}/>`;
 
   agents.forEach((ag, i) => {
     const y = agentY(i);
     const st = ag.status || 'pending';
-    let stroke = '#3a4252';
-    let fill = '#161b22';
-    let dot = '#6b7280';
+    let stroke = 'var(--border-light)';
+    let fill = 'var(--surface)';
+    let dot = 'var(--faint)';
     let badge = ag.installed_now ? '/agents ✓' : 'GH ↓';
-    if (st === 'downloading') { stroke = '#fbbf24'; dot = '#fbbf24'; badge = 'GitHub ↓'; }
-    else if (st === 'ready_local') { stroke = '#2dd4bf'; dot = '#2dd4bf'; badge = '/agents ✓'; }
-    else if (st === 'running') { stroke = '#60a5fa'; fill = '#1a2536'; dot = '#60a5fa'; badge = ag.active_phase || 'running'; }
-    else if (st === 'done') { stroke = '#4ade80'; fill = '#132a1e'; dot = '#4ade80'; badge = 'merged ✓'; }
-    else if (st === 'error') { stroke = '#f87171'; dot = '#f87171'; badge = 'error'; }
+    if (st === 'downloading') { stroke = 'var(--muted)'; dot = 'var(--muted)'; badge = 'GitHub ↓'; }
+    else if (st === 'ready_local') { stroke = 'var(--text)'; dot = 'var(--text)'; badge = '/agents ✓'; }
+    else if (st === 'running') { stroke = 'var(--text)'; fill = 'var(--surface-2)'; dot = 'var(--text)'; badge = ag.active_phase || 'running'; }
+    else if (st === 'done') { stroke = 'var(--text)'; fill = 'var(--surface-2)'; dot = 'var(--text)'; badge = 'merged ✓'; }
+    else if (st === 'error') { stroke = 'var(--text)'; dot = 'var(--text)'; badge = 'error'; }
 
     const edgeActive = st === 'running' || st === 'downloading';
     // Gateway /agents <-> Agent capsule
@@ -720,70 +907,63 @@ function renderIntegrationSvg(run) {
     // Sequential step arrow from agent i -> i+1
     if (i + 1 < agents.length) {
       const yNext = agentY(i + 1);
-      paths += `<line x1="382" y1="${y + 16}" x2="382" y2="${yNext - 16}" stroke="#3a4252" stroke-width="1.3" stroke-dasharray="2 2"/>`;
+      paths += `<line x1="382" y1="${y + 16}" x2="382" y2="${yNext - 16}" stroke="var(--border-light)" stroke-width="1.3" stroke-dasharray="2 2"/>`;
     }
 
     // Agent capsule -> Merge junction Bezier
-    const mergeStroke = st === 'done' || isReady ? '#4ade80' : st === 'running' ? '#c084fc' : '#2d3441';
+    const mergeStroke = st === 'done' || isReady ? 'var(--text)' : st === 'running' ? 'var(--text)' : 'var(--border)';
     paths += `<path d="M 456,${y} C 495,${y} 495,${midY + 10} 528,${midY + 10}" fill="none" stroke="${mergeStroke}" stroke-width="1.8" ${st === 'running' || run.stage === 'merging' ? 'class="svg-flow-active"' : ''}/>`;
 
     agentShapes += `
       <g transform="translate(308, ${y - 16})">
         <rect width="148" height="32" rx="8" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>
         <circle cx="13" cy="16" r="4.5" fill="${dot}"/>
-        <text x="24" y="14" fill="#e6edf3" font-size="10" font-weight="700" font-family="sans-serif">${i + 1}. ${esc(ag.id)}</text>
-        <text x="24" y="25" fill="#8b949e" font-size="8.5" font-family="monospace">${esc(badge)}</text>
+        <text x="24" y="14" fill="var(--text)" font-size="10" font-weight="700" font-family="sans-serif">${i + 1}. ${esc(ag.id)}</text>
+        <text x="24" y="25" fill="var(--muted)" font-size="8.5" font-family="monospace">${esc(badge)}</text>
       </g>`;
   });
 
   // Skill direct merge arc into Merge node when skills are attached
   if (skillCount > 0) {
-    paths += `<path d="M 56,${midY - 44} C 220,6 440,6 544,${midY - 6}" fill="none" stroke="rgba(45,212,191,0.45)" stroke-width="1.3" stroke-dasharray="3 3"/>`;
+    paths += `<path d="M 56,${midY - 44} C 220,6 440,6 544,${midY - 6}" fill="none" stroke="var(--muted)" stroke-width="1.3" stroke-dasharray="3 3"/>`;
   }
 
-  const mergeColor = isReady ? '#4ade80' : run.stage === 'merging' ? '#c084fc' : '#3a4252';
-  const outStroke = isReady ? '#4ade80' : '#2d3441';
+  const mergeColor = isReady ? 'var(--text)' : run.stage === 'merging' ? 'var(--text)' : 'var(--border-light)';
+  const outStroke = isReady ? 'var(--text)' : 'var(--border)';
   const artCount = (run.artifacts || []).length;
 
   return `
   <svg viewBox="0 0 680 ${height}" role="img" aria-label="Mosh Desk integration and merge diagram">
-    <defs>
-      <linearGradient id="brainGrad" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stop-color="#2dd4bf" stop-opacity="0.28"/>
-        <stop offset="100%" stop-color="#60a5fa" stop-opacity="0.18"/>
-      </linearGradient>
-    </defs>
-
     ${paths}
 
     <!-- Skill Hexagon Shape -->
     <g transform="translate(18, ${midY - 46})">
-      <polygon points="14,0 62,0 76,18 62,36 14,36 0,18" fill="#161b22" stroke="${skillStroke}" stroke-width="1.5"/>
-      <text x="38" y="16" text-anchor="middle" fill="#2dd4bf" font-size="9" font-weight="700" font-family="sans-serif">SKILLS</text>
-      <text x="38" y="27" text-anchor="middle" fill="#8b949e" font-size="8.5" font-family="monospace">${skillCount} file${skillCount === 1 ? '' : 's'}</text>
+      <polygon points="14,0 62,0 76,18 62,36 14,36 0,18" fill="var(--surface)" stroke="${skillStroke}" stroke-width="1.5"/>
+      <text x="38" y="16" text-anchor="middle" fill="var(--text)" font-size="9" font-weight="700" font-family="sans-serif">SKILLS</text>
+      <text x="38" y="27" text-anchor="middle" fill="var(--muted)" font-size="8.5" font-family="monospace">${skillCount} file${skillCount === 1 ? '' : 's'}</text>
     </g>
 
     <!-- Local Memory Cylinder/Stack Shape -->
     <g transform="translate(18, ${midY + 16})">
-      <rect x="2" y="6" width="72" height="28" rx="6" fill="#161b22" stroke="#60a5fa" stroke-width="1.4"/>
-      <ellipse cx="38" cy="6" rx="36" ry="5" fill="#1c2330" stroke="#60a5fa" stroke-width="1.2"/>
-      <text x="38" y="21" text-anchor="middle" fill="#e6edf3" font-size="8.5" font-weight="700" font-family="sans-serif">MEMORY</text>
-      <text x="38" y="30" text-anchor="middle" fill="#8b949e" font-size="8" font-family="monospace">${memCount} saved</text>
+      <rect x="2" y="6" width="72" height="28" rx="6" fill="var(--surface)" stroke="var(--text)" stroke-width="1.4"/>
+      <ellipse cx="38" cy="6" rx="36" ry="5" fill="var(--surface-2)" stroke="var(--text)" stroke-width="1.2"/>
+      <text x="38" y="21" text-anchor="middle" fill="var(--text)" font-size="8.5" font-weight="700" font-family="sans-serif">MEMORY</text>
+      <text x="38" y="30" text-anchor="middle" fill="var(--muted)" font-size="8" font-family="monospace">${memCount} saved</text>
     </g>
 
     <!-- Mosh Brain Diamond/Node -->
     <g transform="translate(138, 12)">
-      <rect width="116" height="40" rx="20" fill="url(#brainGrad)" stroke="#2dd4bf" stroke-width="1.6"/>
-      <polygon points="22,12 30,20 22,28 14,20" fill="#2dd4bf"/>
-      <text x="37" y="19" fill="#e6edf3" font-size="10" font-weight="800" font-family="sans-serif">MOSH BRAIN</text>
-      <text x="37" y="30" fill="#8b949e" font-size="8" font-family="monospace">planner + LLM</text>
+      <rect width="116" height="40" rx="20" fill="var(--surface-2)" stroke="var(--text)" stroke-width="1.6"/>
+      <polygon points="22,12 30,20 22,28 14,20" fill="var(--text)"/>
+      <text x="37" y="19" fill="var(--text)" font-size="10" font-weight="800" font-family="sans-serif">MOSH BRAIN</text>
+      <text x="37" y="30" fill="var(--muted)" font-size="8" font-family="monospace">planner + LLM</text>
     </g>
 
     <!-- Local mosh-desk /agents Gateway Hub -->
     <g transform="translate(142, ${midY - 12})">
-      <rect width="108" height="44" rx="10" fill="#1c2330" stroke="#2dd4bf" stroke-width="1.7"/>
-      <text x="54" y="18" text-anchor="middle" fill="#2dd4bf" font-size="9.5" font-weight="800" font-family="sans-serif">MOSH-DESK</text>
-      <text x="54" y="31" text-anchor="middle" fill="#e6edf3" font-size="8.5" font-family="monospace">POST /agents</text>
+      <rect width="108" height="44" rx="10" fill="var(--surface-2)" stroke="var(--text)" stroke-width="1.7"/>
+      <text x="54" y="18" text-anchor="middle" fill="var(--text)" font-size="9.5" font-weight="800" font-family="sans-serif">MOSH-DESK</text>
+      <text x="54" y="31" text-anchor="middle" fill="var(--text)" font-size="8.5" font-family="monospace">POST /agents</text>
     </g>
 
     <!-- Sequential Local /agents Capsules -->
@@ -791,18 +971,18 @@ function renderIntegrationSvg(run) {
 
     <!-- Merge Junction Shape (Concentric Ring + Inner Diamond) -->
     <g transform="translate(544, ${midY + 10})">
-      <circle r="16" fill="#161b22" stroke="${mergeColor}" stroke-width="2"/>
+      <circle r="16" fill="var(--surface)" stroke="${mergeColor}" stroke-width="2"/>
       <polygon points="0,-7 7,0 0,7 -7,0" fill="${mergeColor}"/>
-      <text x="0" y="28" text-anchor="middle" fill="#8b949e" font-size="8" font-family="monospace">MERGE</text>
+      <text x="0" y="28" text-anchor="middle" fill="var(--muted)" font-size="8" font-family="monospace">MERGE</text>
     </g>
 
     <line x1="560" y1="${midY + 10}" x2="588" y2="${midY + 10}" stroke="${outStroke}" stroke-width="2"/>
 
     <!-- Final Merged Deliverable Shape -->
     <g transform="translate(588, ${midY - 12})">
-      <rect width="78" height="44" rx="9" fill="${isReady ? '#132a1e' : '#161b22'}" stroke="${outStroke}" stroke-width="1.6"/>
-      <text x="39" y="19" text-anchor="middle" fill="${isReady ? '#4ade80' : '#e6edf3'}" font-size="9.5" font-weight="800" font-family="sans-serif">${isReady ? 'MERGED ✓' : 'OUTPUT'}</text>
-      <text x="39" y="31" text-anchor="middle" fill="#8b949e" font-size="8" font-family="monospace">${artCount} file${artCount === 1 ? '' : 's'}</text>
+      <rect width="78" height="44" rx="9" fill="${isReady ? 'var(--surface-2)' : 'var(--surface)'}" stroke="${outStroke}" stroke-width="1.6"/>
+      <text x="39" y="19" text-anchor="middle" fill="${isReady ? 'var(--text)' : 'var(--text)'}" font-size="9.5" font-weight="800" font-family="sans-serif">${isReady ? 'MERGED ✓' : 'OUTPUT'}</text>
+      <text x="39" y="31" text-anchor="middle" fill="var(--muted)" font-size="8" font-family="monospace">${artCount} file${artCount === 1 ? '' : 's'}</text>
     </g>
   </svg>`;
 }
@@ -819,9 +999,7 @@ async function fetchDeskState() {
   STATE.usage = j.state.usage || {};
   STATE.chats = j.state.chats || [];
   STATE.localAgents = j.local_agents || [];
-  if (!STATE.activeChatId && STATE.chats.length > 0) {
-    STATE.activeChatId = STATE.chats[0].id;
-  }
+
   updateSidebarFooter();
   renderChatList();
   renderActiveChat();
@@ -833,6 +1011,9 @@ async function fetchDeskState() {
 function updateSidebarFooter() {
   $('foot-url').textContent = STATE.brain_url;
   $('foot-user').textContent = 'user: ' + (STATE.user || 'local');
+  const name = STATE.user && STATE.user !== 'local' ? STATE.user : 'there';
+  $('greeting-name').textContent = name;
+  $('user-avatar').textContent = name === 'there' ? 'M' : Array.from(name)[0].toUpperCase();
   const installedCount = (STATE.localAgents || []).filter((a) => a.installed).length;
   $('nav-agents-badge').textContent = `${installedCount}/${(STATE.localAgents || []).length}`;
 }
@@ -846,7 +1027,7 @@ async function checkBrainHealth() {
     const j = await r.json();
     STATE.brainOnline = !!j.ok;
     pill.className = 'pill ' + (j.ok ? 'online' : 'offline');
-    lbl.textContent = j.ok ? 'mosh-brain connected' : 'mosh-brain offline';
+    lbl.textContent = j.ok ? 'Online' : 'Offline';
   } catch {
     STATE.brainOnline = false;
     pill.className = 'pill offline';
@@ -860,13 +1041,15 @@ function switchTab(tab) {
   STATE.activeTab = tab;
   document.querySelectorAll('[data-tab]').forEach((el) => {
     el.classList.toggle('active', el.dataset.tab === tab);
+    if (el.dataset.tab === tab) el.setAttribute('aria-current', 'page');
+    else el.removeAttribute('aria-current');
   });
   document.querySelectorAll('.view').forEach((v) => {
     v.classList.toggle('active', v.id === 'view-' + tab);
   });
   const titles = {
-    chat: 'Chat · Mosh Desk',
-    agents: 'Agents · Local /agents & Brain Workforce',
+    chat: 'Home · mosh-desk',
+    agents: 'Agents · mosh-desk',
     tools: 'Tools',
     files: 'Files & Workspace Artifacts',
     activity: 'Activity',
@@ -874,6 +1057,7 @@ function switchTab(tab) {
     settings: 'Settings',
   };
   $('topbar-title').textContent = titles[tab] || 'Mosh Desk';
+  toggleMobileChatList(false);
   if (tab === 'agents') loadAgentsTab();
   if (tab === 'tools') loadToolsTab();
   if (tab === 'files') loadFilesTab();
@@ -888,12 +1072,18 @@ function toggleMobileChatList(open) {
   const list = $('chat-list');
   const ov = $('chat-overlay');
   const next = open !== undefined ? open : !list.classList.contains('open');
+  if (next && STATE.activeTab !== 'chat') switchTab('chat');
   list.classList.toggle('open', next);
+  list.inert = !next;
   ov.classList.toggle('open', next);
+  $('mobile-list-btn').setAttribute('aria-expanded', String(next));
+  if (next) $('close-chats-btn').focus();
+  else if (list.contains(document.activeElement)) $('mobile-list-btn').focus();
 }
 
 async function createNewChat() {
   const r = await fetch('/api/desk/chats', { method: 'POST' });
+  if (!r.ok) throw new Error('Could not create chat');
   const chat = await r.json();
   STATE.chats.unshift(chat);
   STATE.activeChatId = chat.id;
@@ -929,13 +1119,12 @@ function renderChatList() {
   box.innerHTML = STATE.chats
     .map(
       (c) => `
-      <button class="chat-item ${c.id === STATE.activeChatId ? 'active' : ''}" onclick="selectChat('${esc(c.id)}')">
+      <div class="chat-history-row"><button class="chat-item ${c.id === STATE.activeChatId ? 'active' : ''}" onclick="selectChat('${esc(c.id)}')">
         <span class="chat-item-main">
           <span class="chat-item-title">${esc(c.title || 'New chat')}</span>
           <span class="chat-item-sub">${(c.messages || []).length} msg · local memory</span>
         </span>
-        <span class="chat-item-del" title="Delete chat" onclick="deleteChatById(event, '${esc(c.id)}')">${ICONS['trash-2'] || '×'}</span>
-      </button>`
+      </button><button class="chat-item-del" aria-label="Delete ${esc(c.title || 'chat')}" title="Delete chat" onclick="deleteChatById(event, '${esc(c.id)}')">${ICONS['trash-2'] || '×'}</button></div>`
     )
     .join('');
 }
@@ -1142,21 +1331,11 @@ function renderActiveChat() {
   $('chat-header-sub').textContent = chat ? `${(chat.messages || []).length} turns · local memory` : '';
 
   const box = $('messages');
-  if (!chat || !(chat.messages || []).length) {
-    box.innerHTML = `
-      <div class="chat-welcome">
-        <div class="logo" style="width:46px;height:46px;font-size:24px">${ICONS['brain'] || ''}</div>
-        <h3>Mosh Desk — Local Agent &amp; Skill Workspace</h3>
-        <p>
-          Attach <b>Skill files</b> with <b>+ Skill</b> or ask Mosh Brain to build something.
-          Mosh Brain selects the needed agents, checks your local <code>/agents</code> folder, asks permission before downloading missing agents from GitHub, and runs them one by one through <code>POST /agents</code> with your local memory.
-        </p>
-        <div class="quick-prompts">
-          <button class="quick-chip" onclick="useQuickPrompt('Build a small JavaScript HTML shop with product cards and a live cart')">Build a small JS + HTML shop</button>
-          <button class="quick-chip" onclick="useQuickPrompt('Create a responsive task dashboard in HTML/JS and audit its security')">Build dashboard + security audit</button>
-          <button class="quick-chip" onclick="useQuickPrompt('How does Mosh Desk coordinate local /agents with Mosh Brain?')">Ask Mosh Brain a question</button>
-        </div>
-      </div>`;
+  const isHome = !chat || !(chat.messages || []).length;
+  document.querySelector('.chat-main').classList.toggle('is-home', isHome);
+  $('chat-input').placeholder = isHome ? 'Ask mosh anything...' : 'Give mosh a goal. Add context, constraints, or files…';
+  if (isHome) {
+    box.innerHTML = '';
     return;
   }
 
@@ -1223,6 +1402,7 @@ async function sendMessage() {
   STATE.busy = true;
   $('send-btn').disabled = true;
   input.value = '';
+  input.style.height = '';
   STATE.pendingSkills = [];
   renderPendingSkills();
 
@@ -1259,7 +1439,7 @@ async function streamDirectBrainChat(chatId, assistantMsgId, message, skillIds) 
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ assistant_msg_id: assistantMsgId, message, skill_ids: skillIds }),
   });
-  if (!resp.ok || !resp.body) return;
+  if (!resp.ok || !resp.body) throw new Error('Chat HTTP ' + resp.status);
 
   const reader = resp.body.getReader();
   const dec = new TextDecoder();
@@ -1267,31 +1447,43 @@ async function streamDirectBrainChat(chatId, assistantMsgId, message, skillIds) 
   const chat = STATE.chats.find((c) => c.id === chatId);
   const msg = chat?.messages.find((m) => m.id === assistantMsgId);
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buf += dec.decode(value, { stream: true });
-    let idx;
-    while ((idx = buf.indexOf('\n\n')) >= 0) {
-      const raw = buf.slice(0, idx);
-      buf = buf.slice(idx + 2);
-      const line = raw.split('\n').find((l) => l.startsWith('data: '));
-      if (!line) continue;
-      let ev;
-      try { ev = JSON.parse(line.slice(6)); } catch { continue; }
-      if (ev.type === 'word' && msg) {
-        msg.text = (msg.text || '') + (ev.word || '');
-        renderActiveChat();
-      } else if (ev.type === 'done' && msg) {
-        msg.status = 'done';
-        renderActiveChat();
-      } else if (ev.type === 'error' && msg) {
-        msg.text = '⚠ ' + (ev.error || 'Chat error');
-        msg.status = 'error';
-        renderActiveChat();
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let idx;
+      while ((idx = buf.indexOf('\n\n')) >= 0) {
+        const raw = buf.slice(0, idx);
+        buf = buf.slice(idx + 2);
+        const line = raw.split('\n').find((l) => l.startsWith('data: '));
+        if (!line) continue;
+        let ev;
+        try { ev = JSON.parse(line.slice(6)); } catch { continue; }
+        if (ev.type === 'word' && msg) {
+          msg.text = (msg.text || '') + (ev.word || '');
+          renderActiveChat();
+        } else if (ev.type === 'done' && msg) {
+          msg.status = 'done';
+          renderActiveChat();
+        } else if (ev.type === 'error' && msg) {
+          msg.text = (msg.text || '') + '\n\n⚠ ' + (ev.error || 'Chat error');
+          msg.status = 'error';
+          renderActiveChat();
+        }
       }
     }
+    if (msg && msg.status === 'streaming') throw new Error('Connection closed before completion. Ask Mosh to continue.');
+  } catch (e) {
+    if (msg) {
+      msg.text = (msg.text || '') + '\n\n⚠ ' + e.message;
+      msg.status = 'error';
+      renderActiveChat();
+    }
+  } finally {
+    reader.releaseLock();
   }
+
 }
 
 window.approveRun = async function(chatId, runId) {
@@ -1372,9 +1564,15 @@ function renderLocalAgentsGrid() {
     .join('');
 }
 
-window.installLocalAgent = async function(id) {
-  await fetch(`/api/desk/local-agents/${encodeURIComponent(id)}/install`, { method: 'POST' });
-  await fetchDeskState();
+window.installLocalAgent = async function(id, approved = false) {
+  if (!approved && !confirm(`Download ${id} from GitHub into your local /agents directory?`)) return false;
+  try {
+    const response = await fetch(`/api/desk/local-agents/${encodeURIComponent(id)}/install`, { method: 'POST' });
+    if (!response.ok) throw new Error('Agent download failed. Please try again.');
+    await fetchDeskState();
+    notify('Agent added to your workspace.');
+    return true;
+  } catch (error) { notify(error.message); return false; }
 };
 
 window.uninstallLocalAgent = async function(id) {
@@ -1568,21 +1766,67 @@ window.saveDeskSettings = async function() {
   }
 };
 
+// Theme selection never re-renders a page or touches chat state.
+const systemTheme = window.matchMedia('(prefers-color-scheme: light)');
+let themePreference = 'system';
+try { themePreference = localStorage.getItem('mosh-desk-theme') || 'system'; } catch {}
+if (!['light', 'dark', 'system'].includes(themePreference)) themePreference = 'system';
+function applyTheme(preference, persist = true) {
+  themePreference = preference;
+  document.documentElement.dataset.theme = preference === 'system' ? (systemTheme.matches ? 'light' : 'dark') : preference;
+  document.querySelectorAll('[data-theme-choice]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.themeChoice === preference)));
+  if (persist) { try { localStorage.setItem('mosh-desk-theme', preference); } catch {} }
+}
+systemTheme.addEventListener('change', () => { if (themePreference === 'system') applyTheme('system', false); });
+window.addEventListener('storage', (event) => {
+  if (event.key === 'mosh-desk-theme') applyTheme(['light', 'dark'].includes(event.newValue) ? event.newValue : 'system', false);
+});
+applyTheme(themePreference, false);
+let noticeTimer;
+function notify(message) {
+  $('desk-notice').textContent = message;
+  $('desk-notice').hidden = false;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { $('desk-notice').hidden = true; }, 5000);
+}
+function goHome() {
+  STATE.activeChatId = null;
+  switchTab('chat');
+  renderChatList();
+  renderActiveChat();
+  $('chat-input').focus();
+}
+window.openAgentPicker = function() {
+  const choices = (STATE.localAgents || []).filter((agent) => !agent.installed);
+  if (!choices.length) {
+    switchTab('agents');
+    notify('All available specialists are already in your workspace.');
+    return;
+  }
+  $('agent-choice').innerHTML = choices.map((agent) => `<option value="${esc(agent.manifest.id)}">${esc(agent.manifest.name)}</option>`).join('');
+  updateAgentDescription();
+  $('agent-picker').showModal();
+};
+function updateAgentDescription() {
+  const selected = STATE.localAgents.find((agent) => agent.manifest.id === $('agent-choice').value);
+  $('agent-choice-description').textContent = selected?.manifest.description || '';
+}
+
 // ---- Boot -----------------------------------------------------------------
 
 document.querySelectorAll('[data-tab]').forEach((btn) => {
-  btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  btn.addEventListener('click', () => btn.hasAttribute('data-home') ? goHome() : switchTab(btn.dataset.tab));
 });
-$('new-chat-btn').addEventListener('click', createNewChat);
-$('header-new-chat-btn').addEventListener('click', createNewChat);
+$('new-chat-btn').addEventListener('click', () => createNewChat().catch((e) => notify(e.message)));
+$('header-new-chat-btn').addEventListener('click', () => createNewChat().catch((e) => notify(e.message)));
 $('mobile-list-btn').addEventListener('click', () => toggleMobileChatList());
 $('chat-overlay').addEventListener('click', () => toggleMobileChatList(false));
-$('check-btn').addEventListener('click', checkBrainHealth);
-$('send-btn').addEventListener('click', sendMessage);
+$('status-pill').addEventListener('click', checkBrainHealth);
+$('send-btn').addEventListener('click', () => sendMessage().catch((e) => notify(e.message)));
 $('chat-input').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && !e.shiftKey) {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
     e.preventDefault();
-    sendMessage();
+    sendMessage().catch((e) => notify(e.message));
   }
 });
 $('skill-btn').addEventListener('click', () => $('skill-file-input').click());
@@ -1600,6 +1844,41 @@ $('usage-reset-btn').addEventListener('click', async () => {
   fetchDeskState();
 });
 
+document.querySelectorAll('[data-home]:not([data-tab])').forEach((button) => button.addEventListener('click', goHome));
+document.querySelectorAll('[data-theme-choice]').forEach((button) => button.addEventListener('click', () => applyTheme(button.dataset.themeChoice)));
+$('close-chats-btn').addEventListener('click', () => toggleMobileChatList(false));
+$('create-agent-action').addEventListener('click', openAgentPicker);
+$('agent-choice').addEventListener('change', updateAgentDescription);
+$('close-agent-picker').addEventListener('click', () => $('agent-picker').close());
+$('cancel-agent-picker').addEventListener('click', () => $('agent-picker').close());
+$('confirm-agent-picker').addEventListener('click', async () => {
+  const button = $('confirm-agent-picker');
+  button.disabled = true;
+  button.textContent = 'Downloading…';
+  const installed = await installLocalAgent($('agent-choice').value, true);
+  button.disabled = false;
+  button.textContent = 'Download agent';
+  if (installed) { $('agent-picker').close(); switchTab('agents'); }
+});
+$('chat-input').addEventListener('input', () => {
+  const input = $('chat-input');
+  input.style.height = '42px';
+  input.style.height = Math.min(input.scrollHeight, 150) + 'px';
+});
+document.addEventListener('keydown', (event) => {
+  if (!$('chat-list').classList.contains('open')) return;
+  if (event.key === 'Escape') { toggleMobileChatList(false); return; }
+  if (event.key !== 'Tab') return;
+  const focusable = [...$('chat-list').querySelectorAll('button, [href], [tabindex="0"]')];
+  const first = focusable[0], last = focusable[focusable.length - 1];
+  if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+  if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+});
+// Labels for compact utility fields; visible labels are retained in Settings.
+document.querySelectorAll('input:not([type="file"]), textarea, select').forEach((input) => {
+  if (!input.getAttribute('aria-label') && !document.querySelector(`label[for="${input.id}"]`)) input.setAttribute('aria-label', input.placeholder || input.id.replaceAll('-', ' '));
+});
+
 // Drag & drop skill files directly onto the composer
 const compWrap = $('composer-wrap');
 compWrap.addEventListener('dragover', (e) => { e.preventDefault(); compWrap.style.borderColor = 'var(--accent)'; });
@@ -1610,7 +1889,7 @@ compWrap.addEventListener('drop', (e) => {
   if (e.dataTransfer?.files?.length) handleSkillFileInput(e.dataTransfer.files);
 });
 
-fetchDeskState();
+fetchDeskState().catch(() => { renderActiveChat(); notify('Could not load your workspace. Check the connection in Settings.'); });
 checkBrainHealth();
 setInterval(checkBrainHealth, 30000);
 "##;
@@ -1619,96 +1898,94 @@ const HTML_TEMPLATE: &str = r##"<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>MOSH-DESK — Local Agent &amp; Skill Console</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
+  <title>mosh-desk — Your AI workspace</title>
+  <meta name="description" content="A quiet space for powerful ideas. Your local AI workspace for conversations, agents, and projects." />
+  <script>try{const p=localStorage.getItem("mosh-desk-theme");document.documentElement.dataset.theme=(p==="light"||p==="dark")?p:(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");}catch{document.documentElement.dataset.theme=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}</script>
   <style>__STYLE__</style>
 </head>
 <body>
 <div class="app">
-  <aside class="sidebar">
-    <div class="brand">
-      <div class="logo">__IC_BRAIN__</div>
-      <div>
-        <h1>MOSH</h1>
-        <small>MOSH-DESK</small>
-      </div>
-    </div>
-    <div class="tagline">
-      Local Rust workspace connected to <b>Mosh Brain</b>. Upload skills, approve GitHub <code>/agents</code> installs, and watch every agent merge live via <code>POST /agents</code>.
-    </div>
-
-    <nav class="nav">
-      <button type="button" class="nav-item active" data-tab="chat">__IC_CHAT__<span>Chat</span></button>
-      <button type="button" class="nav-item" data-tab="agents">__IC_USERS__<span>Agents</span><span class="nav-badge" id="nav-agents-badge">0/13</span></button>
-      <button type="button" class="nav-item" data-tab="tools">__IC_WRENCH__<span>Tools</span></button>
-      <button type="button" class="nav-item" data-tab="files">__IC_FILE__<span>Files</span></button>
-      <button type="button" class="nav-item" data-tab="activity">__IC_ACTIVITY__<span>Activity</span></button>
-      <button type="button" class="nav-item" data-tab="usage">__IC_CHART__<span>Usage</span></button>
-      <button type="button" class="nav-item" data-tab="settings">__IC_SETTINGS__<span>Settings</span></button>
+  <a class="skip-link" href="#main-content">Skip to command input</a>
+  <aside class="sidebar" aria-label="Workspace navigation">
+    <button class="brand" data-home aria-label="mosh-desk home" title="mosh-desk">__MARK__</button>
+    <div class="rail-separator"></div>
+    <nav class="nav" aria-label="Main navigation">
+      <button type="button" class="nav-item active" data-home data-tab="chat" aria-label="Home" aria-current="page"><span class="nav-icon">__IC_HOME__</span><span class="nav-tooltip">Home</span></button>
+      <button type="button" class="nav-item" data-tab="agents" aria-label="Agents"><span class="nav-icon">__IC_CUBE__</span><span class="nav-tooltip">Agents</span></button>
+      <button type="button" class="nav-item" data-tab="activity" aria-label="Activity"><span class="nav-icon">__IC_CHART__</span><span class="nav-tooltip">Activity</span></button>
     </nav>
-
-    <div class="foot">
-      <span id="foot-url">https://mosh-workforce.onrender.com</span><br/>
-      gateway: <code>/agents</code> · <span id="foot-user">user: local</span>
+    <div class="rail-account">
+      <div class="rail-separator"></div>
+      <button class="avatar" data-tab="settings" id="user-avatar" aria-label="Profile and settings" title="Profile and settings">N</button>
     </div>
   </aside>
 
-  <main class="main">
+  <main class="main" id="main-content" tabindex="-1">
     <div class="topbar">
-      <h2 id="topbar-title">Chat · Mosh Desk</h2>
+      <h2 id="topbar-title" class="sr-only">Home · mosh-desk</h2>
+      <button class="icon-btn history-trigger" id="mobile-list-btn" aria-label="Open chat history" aria-controls="chat-list" aria-expanded="false" title="Chat history">__IC_HISTORY__</button>
       <div class="spacer"></div>
-      <span class="pill" id="status-pill"><span class="dot"></span><span id="status-label">checking…</span></span>
-      <button class="btn sm ghost" id="check-btn">__IC_REFRESH__ Check</button>
+      <button class="pill" id="status-pill" aria-label="Check brain connection" title="Check brain connection"><span class="dot"></span><span id="status-label" role="status">Connecting</span><span class="status-chevron">⌄</span></button>
+      <button class="icon-btn settings-trigger" data-tab="settings" aria-label="Settings" title="Settings">__IC_SETTINGS__</button>
     </div>
 
     <!-- CHAT VIEW -->
     <section class="view chat-view active" id="view-chat">
-      <aside class="chat-list" id="chat-list">
+      <aside class="chat-list" id="chat-list" aria-label="Chat history" inert>
         <div class="chat-list-head">
-          <div class="chat-list-title">Chats</div>
+          <div class="chat-list-title">Your chats</div><button class="icon-btn" id="close-chats-btn" aria-label="Close chat history">__IC_CLOSE__</button>
           <button class="btn sm" id="new-chat-btn">__IC_PLUS__ New</button>
         </div>
         <div class="chat-list-items" id="chat-list-items"></div>
       </aside>
       <div class="chat-overlay" id="chat-overlay"></div>
 
-      <div class="chat-main">
+      <div class="chat-main is-home">
         <header class="chat-header">
-          <button class="icon-btn chat-menu-btn" id="mobile-list-btn" aria-label="Toggle chats">
-            <span class="hamburger"></span><span class="hamburger"></span><span class="hamburger"></span>
-          </button>
           <div class="chat-header-title" id="chat-header-title">Mosh Desk</div>
           <div class="chat-header-meta"><span id="chat-header-sub"></span></div>
           <button class="icon-btn" id="header-new-chat-btn" title="New chat">__IC_PLUS__</button>
         </header>
 
-        <div class="messages" id="messages"></div>
+        <div class="home-welcome" id="home-welcome">
+          <div class="hero-mark">__MARK__</div>
+          <h1>Hello, <span id="greeting-name">there</span> <span class="wave" role="img" aria-label="waving hand">👋</span></h1>
+          <p>What do you want mosh to do today?</p>
+        </div>
+        <div class="messages" id="messages" role="log" aria-label="Conversation" aria-live="off"></div>
 
         <div class="composer-wrap" id="composer-wrap">
           <div class="skill-chips" id="pending-skills" style="display:none"></div>
           <div class="composer">
-            <input type="file" id="skill-file-input" multiple accept=".md,.txt,.json,.js,.ts,.html,.css,.rs,.py,.toml,.yaml,.yml,.csv" style="display:none" />
-            <textarea id="chat-input" placeholder="Ask Mosh Brain, or e.g. 'Build a small JavaScript HTML shop' (+ attach Skill files)…"></textarea>
-            <div class="composer-actions">
-              <button type="button" class="btn ghost" id="skill-btn" title="Upload Skill file(s) with this message">__IC_UPLOAD__ + Skill</button>
-              <button type="button" class="btn" id="send-btn">__IC_SEND__ Send</button>
-            </div>
+            <input type="file" id="skill-file-input" multiple accept=".md,.txt,.json,.js,.html,.css,.rs,.py,.toml,.yaml,.yml,.csv" hidden />
+            <button type="button" class="composer-attach" id="skill-btn" aria-label="Attach skill files" title="Attach skill files">__IC_SPARKLE__</button>
+            <textarea id="chat-input" rows="1" aria-label="Ask mosh anything" aria-describedby="composer-help" placeholder="Ask mosh anything..."></textarea>
+            <span class="composer-toolbar-label">Skills &amp; context</span>
+            <button type="button" class="submit-command" id="send-btn" aria-label="Send message" title="Send message">__IC_ARROW__</button>
           </div>
+          <div class="composer-hint" id="composer-help"><span>Attach skills with the sparkle or drop files here</span><span>Enter to send · Shift + Enter for a new line</span></div>
+        </div>
+        <div class="quick-actions" id="quick-actions">
+          <button class="quick-action" id="create-agent-action">__IC_ZAP__<span>Create agent</span></button>
+          <button class="quick-action" data-tab="tools">__IC_CUBE__<span>Run a tool</span></button>
+          <button class="quick-action" data-tab="files">__IC_FOLDER__<span>Open project</span></button>
         </div>
       </div>
     </section>
 
     <!-- AGENTS VIEW -->
     <section class="view" id="view-agents" style="overflow-y:auto">
+      <header class="page-heading"><h1>Your agents</h1><p>Specialists for whatever comes next. You stay in control.</p></header>
       <div class="card" style="margin-bottom:14px">
-        <h3>Local <code>/agents</code> Directory · Single Outbound Gateway <code>POST /agents</code></h3>
+        <div class="row" style="justify-content:space-between;margin-bottom:16px"><h3 style="margin:0">Local specialists <span class="tag" id="nav-agents-badge">0/13</span></h3><button class="btn ghost" onclick="openAgentPicker()">__IC_PLUS__ Add agent</button></div>
         <p style="font-size:12px;color:var(--muted);margin-bottom:12px">
-          Agents installed locally in <code>/agents/&lt;id&gt;/manifest.json</code>. Missing agents are downloaded from GitHub (<code>Nour-yahyaoui/mosh-workforce</code>) after you approve permission. Every agent communicates exclusively with local <code>mosh-desk</code> <code>/agents</code>.
+          Agents run locally and connect through mosh-desk. We always ask before downloading anything from GitHub.
         </p>
         <div class="grid" id="local-agents-grid"></div>
       </div>
 
-      <div class="split" style="overflow:visible">
+      <details class="advanced-panel"><summary>Brain connection &amp; research tools</summary><div class="split" style="overflow:visible">
         <div class="col" style="overflow:visible">
           <div class="card">
             <h3>Mosh Brain Remote Status</h3>
@@ -1736,10 +2013,12 @@ const HTML_TEMPLATE: &str = r##"<!doctype html>
           </div>
         </div>
       </div>
+      </details>
     </section>
 
     <!-- TOOLS VIEW -->
     <section class="view" id="view-tools">
+      <header class="page-heading"><h1>A tool for every task</h1><p>Explore the toolkit. Choose a tool, give it input, and run it.</p></header>
       <div class="split">
         <div class="col">
           <h3 style="font-size:11px;letter-spacing:1.5px;color:var(--muted);text-transform:uppercase;margin-bottom:10px">Mosh Brain Tools</h3>
@@ -1761,6 +2040,7 @@ const HTML_TEMPLATE: &str = r##"<!doctype html>
 
     <!-- FILES VIEW -->
     <section class="view" id="view-files">
+      <header class="page-heading"><h1>Your workspace</h1><p>Projects, generated files, and the skills you bring along.</p><button class="text-link" data-tab="tools">Explore tools →</button></header>
       <div class="split">
         <div class="col">
           <h3 style="font-size:11px;letter-spacing:1.5px;color:var(--muted);text-transform:uppercase;margin-bottom:10px">Workspace Artifacts, Uploaded Skills &amp; Brain Files</h3>
@@ -1777,6 +2057,7 @@ const HTML_TEMPLATE: &str = r##"<!doctype html>
 
     <!-- ACTIVITY VIEW -->
     <section class="view" id="view-activity">
+      <header class="page-heading"><h1>Workspace activity</h1><p>A clear record of what happened, and when.</p><div class="section-tabs"><button data-tab="activity">Activity</button><button data-tab="usage">Usage</button></div></header>
       <div class="card" style="margin-bottom:14px">
         <h3>Activity Log</h3>
         <div class="row">
@@ -1794,6 +2075,7 @@ const HTML_TEMPLATE: &str = r##"<!doctype html>
 
     <!-- USAGE VIEW -->
     <section class="view" id="view-usage" style="overflow-y:auto">
+      <header class="page-heading"><h1>Usage & insights</h1><p>Your workspace, by the numbers.</p><div class="section-tabs"><button data-tab="activity">Activity</button><button data-tab="usage">Usage</button></div></header>
       <div class="card">
         <div class="row" style="margin-bottom:12px">
           <h3 style="margin:0">Mosh Desk Usage</h3>
@@ -1805,19 +2087,31 @@ const HTML_TEMPLATE: &str = r##"<!doctype html>
 
     <!-- SETTINGS VIEW -->
     <section class="view" id="view-settings" style="overflow-y:auto">
+      <header class="page-heading"><h1>Make it yours</h1><p>A workspace that works the way you do.</p></header>
+      <div class="settings-layout">
+      <div class="card appearance-card">
+        <h3>Appearance</h3>
+        <p class="settings-description">One workspace. Two perspectives.</p>
+        <div class="theme-options" role="group" aria-label="Color theme">
+          <button class="theme-option" data-theme-choice="light" aria-pressed="false"><span class="theme-swatch light-swatch"><i></i><b></b></span>Light</button>
+          <button class="theme-option" data-theme-choice="dark" aria-pressed="false"><span class="theme-swatch dark-swatch"><i></i><b></b></span>Dark</button>
+          <button class="theme-option" data-theme-choice="system" aria-pressed="true"><span class="theme-swatch system-swatch"><i></i><b></b></span>System</button>
+        </div>
+        <p class="hint">Your preference is saved on this device. System follows your device settings.</p>
+      </div>
       <div class="card" style="max-width:620px">
         <h3>Mosh Brain Connection</h3>
         <div class="field">
-          <label>Mosh Brain Server URL</label>
+          <label for="set-brain-url">Mosh Brain Server URL</label>
           <input id="set-brain-url" placeholder="https://mosh-workforce.onrender.com" />
           <span class="hint">Mosh Desk connects here for planning, streaming chat, and forwarding local <code>/agents</code> gateway requests.</span>
         </div>
         <div class="field">
-          <label>Display User</label>
+          <label for="set-user">Display User</label>
           <input id="set-user" placeholder="local" />
         </div>
         <div class="field">
-          <label>Auth Token (Optional)</label>
+          <label for="set-token">Auth Token (Optional)</label>
           <input id="set-token" type="password" placeholder="(not set)" />
         </div>
         <div class="row">
@@ -1825,16 +2119,25 @@ const HTML_TEMPLATE: &str = r##"<!doctype html>
           <span id="set-saved-msg" style="font-size:12px;color:var(--success)"></span>
         </div>
       </div>
+      <div class="card workspace-links"><h3>Workspace</h3><div class="row"><button class="btn ghost" data-tab="files">__IC_FOLDER__ Projects &amp; files</button><button class="btn ghost" data-tab="tools">__IC_CUBE__ Tools</button><button class="btn ghost" data-tab="usage">__IC_CHART__ Usage</button></div><p class="hint">mosh-desk · Rust-native local workspace</p><span id="foot-url" class="hint"></span><span id="foot-user" class="sr-only"></span></div>
+      </div>
     </section>
   </main>
 
-  <nav class="bottom-nav">
-    <button type="button" class="bottom-nav-item active" data-tab="chat">__IC_CHAT__<span>Chat</span></button>
-    <button type="button" class="bottom-nav-item" data-tab="agents">__IC_USERS__<span>Agents</span></button>
-    <button type="button" class="bottom-nav-item" data-tab="tools">__IC_WRENCH__<span>Tools</span></button>
-    <button type="button" class="bottom-nav-item" data-tab="files">__IC_FILE__<span>Files</span></button>
-    <button type="button" class="bottom-nav-item" data-tab="activity">__IC_ACTIVITY__<span>Activity</span></button>
+  <nav class="bottom-nav" aria-label="Mobile navigation">
+    <button type="button" class="bottom-nav-item active" data-home data-tab="chat" aria-label="Home" aria-current="page">__IC_HOME__</button>
+    <button type="button" class="bottom-nav-item" data-tab="agents" aria-label="Agents">__IC_CUBE__</button>
+    <button type="button" class="bottom-nav-item" data-tab="activity" aria-label="Activity">__IC_CHART__</button>
+    <button type="button" class="bottom-nav-item" data-tab="settings" aria-label="Settings">__IC_SETTINGS__</button>
   </nav>
+  <dialog id="agent-picker" aria-labelledby="agent-picker-title">
+    <div class="dialog-head"><h2 id="agent-picker-title">Add a specialist</h2><button class="icon-btn" id="close-agent-picker" aria-label="Close agent picker">__IC_CLOSE__</button></div>
+    <p>Choose an agent for your workspace. You’ll confirm before anything is downloaded.</p>
+    <label for="agent-choice">Specialist</label><select id="agent-choice"></select>
+    <p class="hint" id="agent-choice-description"></p>
+    <div class="dialog-actions"><button class="btn ghost" id="cancel-agent-picker">Cancel</button><button class="btn" id="confirm-agent-picker">Download agent</button></div>
+  </dialog>
+  <div class="toast" id="desk-notice" role="status" hidden></div>
 </div>
 
 <script>
@@ -1847,6 +2150,15 @@ __SCRIPT__
 
 pub fn index() -> String {
     HTML_TEMPLATE
+        .replace("__MARK__", MARK)
+        .replace("__IC_HOME__", &ic("home"))
+        .replace("__IC_CUBE__", &ic("cube"))
+        .replace("__IC_FOLDER__", &ic("folder"))
+        .replace("__IC_ARROW__", &ic("arrow-up"))
+        .replace("__IC_SPARKLE__", &ic("sparkles"))
+        .replace("__IC_ZAP__", &ic("zap"))
+        .replace("__IC_HISTORY__", &ic("panel-left"))
+        .replace("__IC_CLOSE__", &ic("x"))
         .replace("__STYLE__", STYLE)
         .replace("__SCRIPT__", SCRIPT)
         .replace("__ICONS_JSON__", &build_icons_json())
@@ -1862,4 +2174,30 @@ pub fn index() -> String {
         .replace("__IC_PLUS__", &ic("plus"))
         .replace("__IC_UPLOAD__", &ic_or("upload", "plus"))
         .replace("__IC_SEND__", &ic("send"))
+}
+
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn renders_monochrome_workspace_without_unresolved_placeholders() {
+        let html = super::index();
+        for placeholder in ["__MARK__", "__STYLE__", "__SCRIPT__", "__ICONS_JSON__", "__IC_HOME__", "__IC_CUBE__"] {
+            assert!(!html.contains(placeholder), "unresolved {placeholder}");
+        }
+        assert!(html.contains("mosh-desk — Your AI workspace"));
+        assert!(html.contains("data-theme-choice=\"system\""));
+        assert!(html.contains("prefers-color-scheme"));
+        assert!(html.contains("prefers-reduced-motion"));
+        assert!(html.contains("aria-label=\"Ask mosh anything\""));
+        assert!(html.contains("id=\"agent-picker\""));
+    }
+
+    #[test]
+    fn primary_icons_and_geometric_brand_are_self_contained() {
+        for name in ["home", "cube", "folder", "arrow-up", "sparkles", "chart-bar"] {
+            assert!(super::ic(name).contains("<svg"), "missing icon {name}");
+        }
+        assert!(super::MARK.contains("currentColor"));
+    }
 }
