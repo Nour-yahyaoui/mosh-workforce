@@ -86,7 +86,10 @@ pub async fn open_stream(
     state: &AppState,
     messages: &[ChatMsg],
 ) -> Result<reqwest::Response, String> {
-    let client = reqwest::Client::new();
+    let client = reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(15))
+        .read_timeout(std::time::Duration::from_secs(90))
+        .build().map_err(|e| e.to_string())?;
     let url = state.groq_url.clone();
     let model = state.model.clone();
     let pool = &state.pool;
@@ -104,6 +107,7 @@ pub async fn open_stream(
             "messages": messages,
             "stream": true,
             "temperature": 0.7,
+            "max_completion_tokens": max_completion_tokens(),
         });
         let resp = client
             .post(&url)
@@ -148,7 +152,31 @@ pub async fn complete_text(
     state: &AppState,
     messages: &[ChatMsg],
 ) -> Result<String, String> {
-    let client = reqwest::Client::new();
+    let mut messages = messages.to_vec();
+    let mut full = String::new();
+    for attempt in 0..=MAX_CONTINUATIONS {
+        let (text, reason) = complete_once(state, &messages).await?;
+        full.push_str(&text);
+        match reason.as_str() {
+            "stop" => return Ok(full),
+            "length" if attempt < MAX_CONTINUATIONS => {
+                messages.push(ChatMsg { role: "assistant".into(), content: text });
+                messages.push(ChatMsg { role: "user".into(), content: CONTINUE_PROMPT.into() });
+            }
+            _ => return Err(format!("Model response incomplete ({reason}); please request a smaller section.")),
+        }
+    }
+    unreachable!()
+}
+
+async fn complete_once(
+    state: &AppState,
+    messages: &[ChatMsg],
+) -> Result<(String, String), String> {
+    let client = reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(15))
+        .read_timeout(std::time::Duration::from_secs(90))
+        .build().map_err(|e| e.to_string())?;
     let url = state.groq_url.clone();
     let model = state.model.clone();
     let pool = &state.pool;
@@ -166,6 +194,7 @@ pub async fn complete_text(
             "messages": messages,
             "stream": false,
             "temperature": 0.7,
+            "max_completion_tokens": max_completion_tokens(),
         });
         let resp = client
             .post(&url)
@@ -182,7 +211,9 @@ pub async fn complete_text(
                 .and_then(|x| x.as_str())
                 .unwrap_or("")
                 .to_string();
-            return Ok(text);
+            let reason = v.pointer("/choices/0/finish_reason")
+                .and_then(Value::as_str).unwrap_or("unknown").to_string();
+            return Ok((text, reason));
         }
 
         let status = resp.status();
@@ -199,53 +230,110 @@ pub async fn complete_text(
     Err(format!("All {} Groq keys failed. Last: {}", n, last_err))
 }
 
-/// Parse a Groq SSE byte stream into word tokens (a word plus its trailing
-/// whitespace), so the UI can animate one word at a time.
+/// Explicit output budget; provider defaults can otherwise cut long answers short.
+fn max_completion_tokens() -> u32 {
+    std::env::var("GROQ_MAX_COMPLETION_TOKENS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .filter(|v| (1..=65_536).contains(v))
+        .unwrap_or(16_384)
+}
+
+pub const MAX_CONTINUATIONS: usize = 3;
+pub const CONTINUE_PROMPT: &str = "Continue exactly from where your previous response stopped. Do not repeat earlier text or add a preamble. Finish the original answer, including any unfinished code block.";
+
+#[derive(Debug, PartialEq)]
+pub enum StreamEvent {
+    Text(String),
+    Finished(String),
+}
+
 pub async fn word_stream(
     resp: reqwest::Response,
-) -> impl futures_util::Stream<Item = String> + Unpin + 'static {
-    let mut byte_stream = resp.bytes_stream();
-    let mut line_buf = String::new();
-    let mut word_buf = String::new();
+) -> impl futures_util::Stream<Item = Result<StreamEvent, String>> + Unpin + 'static {
+    decode_stream(resp.bytes_stream())
+}
 
+fn decode_stream<S, E>(chunks: S) -> impl futures_util::Stream<Item = Result<StreamEvent, String>> + Unpin
+where
+    S: futures_util::Stream<Item = Result<actix_web::web::Bytes, E>> + Unpin,
+    E: std::fmt::Display,
+{
     Box::pin(async_stream::stream! {
-        while let Some(chunk) = byte_stream.next().await {
-            match chunk {
-                Ok(c) => line_buf.push_str(&String::from_utf8_lossy(&c)),
-                Err(e) => {
-                    log::error!("groq stream error: {}", e);
-                    break;
+        let mut chunks = chunks;
+        let mut decoder = crate::sse::Decoder::default();
+        loop {
+            let (events, eof) = match chunks.next().await {
+                Some(Ok(bytes)) => (decoder.push(&bytes), false),
+                Some(Err(err)) => {
+                    yield Err(format!("Response interrupted: {err}. Please ask Mosh to continue."));
+                    return;
+                }
+                None => (decoder.finish(), true),
+            };
+            let events = match events {
+                Ok(events) => events,
+                Err(err) => { yield Err(err); return; }
+            };
+            for data in events {
+                if data == "[DONE]" {
+                    yield Err("Response ended without a completion reason. Please ask Mosh to continue.".into());
+                    return;
+                }
+                let value: Value = match serde_json::from_str(&data) {
+                    Ok(value) => value,
+                    Err(err) => { yield Err(format!("Invalid response event: {err}")); return; }
+                };
+                if let Some(err) = value.get("error") {
+                    yield Err(format!("Model stream error: {err}"));
+                    return;
+                }
+                if let Some(text) = value.pointer("/choices/0/delta/content").and_then(Value::as_str) {
+                    yield Ok(StreamEvent::Text(text.to_string()));
+                }
+                if let Some(reason) = value.pointer("/choices/0/finish_reason").and_then(Value::as_str) {
+                    yield Ok(StreamEvent::Finished(reason.to_string()));
+                    return;
                 }
             }
-
-            while let Some(pos) = line_buf.find('\n') {
-                let raw: String = line_buf.drain(..=pos).collect();
-                let line = raw.trim_end_matches(['\r', '\n']);
-                if let Some(data) = line.strip_prefix("data: ") {
-                    let data = data.trim();
-                    if data == "[DONE]" {
-                        if !word_buf.trim().is_empty() {
-                            yield std::mem::take(&mut word_buf);
-                        }
-                        return;
-                    }
-                    if let Ok(v) = serde_json::from_str::<Value>(data) {
-                        if let Some(content) =
-                            v.pointer("/choices/0/delta/content").and_then(|x| x.as_str())
-                        {
-                            word_buf.push_str(content);
-                            // Emit each complete word (with trailing whitespace).
-                            while let Some(idx) = word_buf.find(|c: char| c.is_whitespace()) {
-                                yield word_buf.drain(..=idx).collect::<String>();
-                            }
-                        }
-                    }
-                }
+            if eof {
+                yield Err("Response connection closed before completion. Please ask Mosh to continue.".into());
+                return;
             }
-        }
-
-        if !word_buf.trim().is_empty() {
-            yield std::mem::take(&mut word_buf);
         }
     })
+}
+
+#[cfg(test)]
+mod stream_tests {
+    use super::*;
+    use actix_web::web::Bytes;
+
+    async fn decode(input: &str) -> Vec<Result<StreamEvent, String>> {
+        // One byte at a time exercises UTF-8 and frame fragmentation.
+        let chunks = input.as_bytes().iter().map(|b| Ok::<_, String>(Bytes::from(vec![*b]))).collect::<Vec<_>>();
+        decode_stream(futures_util::stream::iter(chunks)).collect().await
+    }
+
+    #[tokio::test]
+    async fn preserves_unicode_and_finish_reason() {
+        let events = decode("data: {\"choices\":[{\"delta\":{\"content\":\"مرحبا 🌍\"}}]}\r\n\r\ndata: {\"choices\":[{\"finish_reason\":\"length\"}]}").await;
+        assert_eq!(events, vec![Ok(StreamEvent::Text("مرحبا 🌍".into())), Ok(StreamEvent::Finished("length".into()))]);
+    }
+
+    #[tokio::test]
+    async fn unexpected_eof_is_not_success() {
+        let events = decode("data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n").await;
+        assert_eq!(events[0], Ok(StreamEvent::Text("partial".into())));
+        assert!(events.last().unwrap().is_err());
+        assert!(decode("data: [DONE]\n\n").await[0].is_err());
+    }
+
+    #[tokio::test]
+    async fn provider_errors_and_transport_errors_are_visible() {
+        assert!(decode("data: {\"error\":{\"message\":\"rate limited\"}}\n\n").await[0].is_err());
+        let chunks = futures_util::stream::iter(vec![Err::<Bytes, _>("connection reset")]);
+        let events = decode_stream(chunks).collect::<Vec<_>>().await;
+        assert!(events[0].as_ref().unwrap_err().contains("connection reset"));
+    }
 }

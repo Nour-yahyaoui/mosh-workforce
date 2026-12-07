@@ -23,6 +23,7 @@ mod brain;
 mod db;
 mod tools;
 mod ui;
+mod sse;
 
 use std::path::PathBuf;
 
@@ -400,21 +401,70 @@ async fn chat(body: web::Json<ChatRequest>, state: web::Data<AppState>) -> HttpR
         }
     };
 
-    let words = brain::word_stream(resp).await;
     let st = state.clone();
     let sid = session_id.clone();
     let s = async_stream::stream! {
-        let mut words = words;
+        let mut response = resp;
         let mut full = String::new();
-        while let Some(word) = words.next().await {
-            full.push_str(&word);
-            let ev = json!({ "type": "word", "word": word }).to_string();
-            yield Ok::<Bytes, actix_web::Error>(Bytes::from(format!("data: {}\n\n", ev)));
+        let mut failure = None;
+        let mut heartbeat = tokio::time::interval(std::time::Duration::from_secs(15));
+        for attempt in 0..=brain::MAX_CONTINUATIONS {
+            let mut words = brain::word_stream(response).await;
+            let mut turn = String::new();
+            let mut reason = String::new();
+            loop {
+                tokio::select! {
+                    _ = heartbeat.tick() => {
+                        yield Ok::<Bytes, actix_web::Error>(Bytes::from_static(b": keep-alive\n\n"));
+                    }
+                    event = words.next() => {
+                        match event {
+                            Some(Ok(brain::StreamEvent::Text(word))) => {
+                                full.push_str(&word);
+                                turn.push_str(&word);
+                                let ev = json!({ "type": "word", "word": word });
+                                yield Ok(Bytes::from(format!("data: {}\n\n", ev)));
+                            }
+                            Some(Ok(brain::StreamEvent::Finished(r))) => { reason = r; break; }
+                            Some(Err(err)) => { failure = Some(err); break; }
+                            None => break,
+                        }
+                    }
+                }
+            }
+            if failure.is_some() || reason == "stop" { break; }
+            if reason != "length" || attempt == brain::MAX_CONTINUATIONS {
+                failure = Some(format!("Response incomplete ({reason}). Your text is preserved; ask Mosh to continue."));
+                break;
+            }
+            messages.push(brain::ChatMsg { role: "assistant".into(), content: turn });
+            messages.push(brain::ChatMsg { role: "user".into(), content: brain::CONTINUE_PROMPT.into() });
+            // Keep the proxy connection alive while the next model response opens.
+            let next = brain::open_stream(&st, &messages);
+            tokio::pin!(next);
+            let opened = loop {
+                tokio::select! {
+                    result = &mut next => break result,
+                    _ = heartbeat.tick() => {
+                        yield Ok(Bytes::from_static(b": keep-alive\n\n"));
+                    }
+                }
+            };
+            match opened {
+                Ok(resp) => response = resp,
+                Err(err) => { failure = Some(err); break; }
+            }
         }
-        // Persist + record the assistant turn in this session.
-        st.db.save_message(&sid, "assistant", &full).await;
-        let ev = json!({ "type": "done", "session_id": sid, "word": "" }).to_string();
-        yield Ok::<Bytes, actix_web::Error>(Bytes::from(format!("data: {}\n\n", ev)));
+        // Preserve even a partial reply, but never label an interrupted answer done.
+        if !full.is_empty() {
+            st.db.save_message(&sid, "assistant", &full).await;
+        }
+        let ev = if let Some(error) = failure {
+            json!({ "type": "error", "error": error, "session_id": sid })
+        } else {
+            json!({ "type": "done", "session_id": sid, "word": "" })
+        };
+        yield Ok(Bytes::from(format!("data: {}\n\n", ev)));
     };
 
     HttpResponse::Ok()

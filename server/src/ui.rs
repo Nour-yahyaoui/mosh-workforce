@@ -252,7 +252,7 @@ async function sendChat(){
   input.value='';input.disabled=true;$('send-btn').disabled=true;
   addMsg('user',msg,false);
   const bub=addMsg('assistant','',true);
-  const el=bub;let started=false;
+  const el=bub;let started=false;let completed=false;
   try{
     const resp=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:msg})});
     if(!resp.ok||!resp.body) throw new Error('HTTP '+resp.status);
@@ -271,16 +271,20 @@ async function sendChat(){
           if(!started){started=true;el.classList.remove('typing');el.textContent='';_activeByBubble.delete(el);}
           appendWord(el,data.word,true);
         }else if(data.type==='error'){
-          el.classList.remove('typing');el.textContent='';_activeByBubble.delete(el);
-          appendWord(el,'⚠ '+data.error,false);
-        }else if(data.type==='done'){
+          if(!started){el.textContent='';_activeByBubble.delete(el);}
           el.classList.remove('typing');
+          appendWord(el,'\n\n⚠ '+data.error,false);
+          completed=true;
+        }else if(data.type==='done'){
+          completed=true;el.classList.remove('typing');
         }
       }
     }
+    if(!completed) throw new Error('Connection closed before completion. Ask Mosh to continue.');
   }catch(e){
     el.classList.remove('typing');
-    if(!started){el.textContent='';_activeByBubble.delete(el);appendWord(el,'⚠ '+e.message,false);}
+    if(!started){el.textContent='';_activeByBubble.delete(el);}
+    appendWord(el,'\n\n⚠ '+e.message,false);
   }
   input.disabled=false;$('send-btn').disabled=false;input.focus();
   scrollBottom();

@@ -1259,7 +1259,7 @@ async function streamDirectBrainChat(chatId, assistantMsgId, message, skillIds) 
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ assistant_msg_id: assistantMsgId, message, skill_ids: skillIds }),
   });
-  if (!resp.ok || !resp.body) return;
+  if (!resp.ok || !resp.body) throw new Error('Chat HTTP ' + resp.status);
 
   const reader = resp.body.getReader();
   const dec = new TextDecoder();
@@ -1267,31 +1267,43 @@ async function streamDirectBrainChat(chatId, assistantMsgId, message, skillIds) 
   const chat = STATE.chats.find((c) => c.id === chatId);
   const msg = chat?.messages.find((m) => m.id === assistantMsgId);
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buf += dec.decode(value, { stream: true });
-    let idx;
-    while ((idx = buf.indexOf('\n\n')) >= 0) {
-      const raw = buf.slice(0, idx);
-      buf = buf.slice(idx + 2);
-      const line = raw.split('\n').find((l) => l.startsWith('data: '));
-      if (!line) continue;
-      let ev;
-      try { ev = JSON.parse(line.slice(6)); } catch { continue; }
-      if (ev.type === 'word' && msg) {
-        msg.text = (msg.text || '') + (ev.word || '');
-        renderActiveChat();
-      } else if (ev.type === 'done' && msg) {
-        msg.status = 'done';
-        renderActiveChat();
-      } else if (ev.type === 'error' && msg) {
-        msg.text = '⚠ ' + (ev.error || 'Chat error');
-        msg.status = 'error';
-        renderActiveChat();
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let idx;
+      while ((idx = buf.indexOf('\n\n')) >= 0) {
+        const raw = buf.slice(0, idx);
+        buf = buf.slice(idx + 2);
+        const line = raw.split('\n').find((l) => l.startsWith('data: '));
+        if (!line) continue;
+        let ev;
+        try { ev = JSON.parse(line.slice(6)); } catch { continue; }
+        if (ev.type === 'word' && msg) {
+          msg.text = (msg.text || '') + (ev.word || '');
+          renderActiveChat();
+        } else if (ev.type === 'done' && msg) {
+          msg.status = 'done';
+          renderActiveChat();
+        } else if (ev.type === 'error' && msg) {
+          msg.text = (msg.text || '') + '\n\n⚠ ' + (ev.error || 'Chat error');
+          msg.status = 'error';
+          renderActiveChat();
+        }
       }
     }
+    if (msg && msg.status === 'streaming') throw new Error('Connection closed before completion. Ask Mosh to continue.');
+  } catch (e) {
+    if (msg) {
+      msg.text = (msg.text || '') + '\n\n⚠ ' + e.message;
+      msg.status = 'error';
+      renderActiveChat();
+    }
+  } finally {
+    reader.releaseLock();
   }
+
 }
 
 window.approveRun = async function(chatId, runId) {

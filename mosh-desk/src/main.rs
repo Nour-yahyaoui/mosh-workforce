@@ -6,6 +6,7 @@ mod orchestrator;
 mod registry;
 mod storage;
 mod ui;
+mod sse;
 
 use std::convert::Infallible;
 use std::path::PathBuf;
@@ -476,61 +477,100 @@ async fn stream_direct_chat(
 
     let stream = async_stream::stream! {
         let mut full = String::new();
-        let mut streamed_ok = false;
+        let mut completed = false;
+        let mut failure = None;
+        let mut heartbeat = tokio::time::interval(std::time::Duration::from_secs(15));
 
-        if let Ok(client) = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(60))
-            .build()
-        {
-            let mut req_json = json!({ "message": enriched });
-            if let Some(sid) = &remote_session_id {
-                req_json["session_id"] = json!(sid);
-            }
-            let mut req = client
-                .post(format!("{}/api/chat", snap.brain_url.trim_end_matches('/')))
-                .json(&req_json);
-            if !snap.token.is_empty() {
-                req = req.header("Authorization", &snap.token);
-            }
-
-            if let Ok(resp) = req.send().await {
-                if resp.status().is_success() {
-                    let mut byte_stream = resp.bytes_stream();
-                    let mut buf = String::new();
-                    while let Some(chunk_res) = byte_stream.next().await {
-                        let Ok(chunk) = chunk_res else { break };
-                        buf.push_str(&String::from_utf8_lossy(&chunk));
-                        while let Some(pos) = buf.find("\n\n") {
-                            let frame = buf[..pos].to_string();
-                            buf = buf[pos + 2..].to_string();
-                            if let Some(line) = frame.lines().find(|l| l.starts_with("data: ")) {
-                                if let Ok(ev) = serde_json::from_str::<Value>(&line[6..]) {
-                                    if let Some(sid) = ev.get("session_id").and_then(|s| s.as_str()) {
-                                        app.storage.set_chat_session_id(&chat_id, sid).await;
-                                    }
-                                    if ev.get("type").and_then(|t| t.as_str()) == Some("word") {
-                                        if let Some(w) = ev.get("word").and_then(|w| w.as_str()) {
-                                            streamed_ok = true;
-                                            full.push_str(w);
-                                            yield Ok::<Bytes, Infallible>(sse(json!({ "type": "word", "word": w })));
-                                        }
-                                    }
-                                }
-                            }
+        let client = reqwest::Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(15))
+            // Idle timeout, NOT a 60-second cap on the entire long answer.
+            .read_timeout(std::time::Duration::from_secs(90))
+            .build();
+        match client {
+            Ok(client) => {
+                let mut req_json = json!({ "message": enriched });
+                if let Some(sid) = &remote_session_id {
+                    req_json["session_id"] = json!(sid);
+                }
+                let mut req = client
+                    .post(format!("{}/api/chat", snap.brain_url.trim_end_matches('/')))
+                    .json(&req_json);
+                if !snap.token.is_empty() {
+                    req = req.header("Authorization", &snap.token);
+                }
+                let send = req.send();
+                tokio::pin!(send);
+                let response = loop {
+                    tokio::select! {
+                        result = &mut send => break result,
+                        _ = heartbeat.tick() => {
+                            yield Ok::<Bytes, Infallible>(Bytes::from_static(b": keep-alive\n\n"));
                         }
                     }
+                };
+                match response {
+                    Ok(resp) if resp.status().is_success() => {
+                        let mut chunks = resp.bytes_stream();
+                        let mut decoder = sse::Decoder::default();
+                        'upstream: loop {
+                            let chunk = tokio::select! {
+                                chunk = chunks.next() => chunk,
+                                _ = heartbeat.tick() => {
+                                    yield Ok(Bytes::from_static(b": keep-alive\n\n"));
+                                    continue;
+                                }
+                            };
+                            let eof = chunk.is_none();
+                            let events = match chunk {
+                                Some(Ok(bytes)) => decoder.push(&bytes),
+                                Some(Err(err)) => Err(format!("Brain response interrupted: {err}")),
+                                None => decoder.finish(),
+                            };
+                            let events = match events {
+                                Ok(events) => events,
+                                Err(err) => { failure = Some(err); break; }
+                            };
+                            for data in events {
+                                let ev: Value = match serde_json::from_str(&data) {
+                                    Ok(ev) => ev,
+                                    Err(err) => { failure = Some(format!("Invalid brain event: {err}")); break 'upstream; }
+                                };
+                                if let Some(sid) = ev.get("session_id").and_then(Value::as_str) {
+                                    app.storage.set_chat_session_id(&chat_id, sid).await;
+                                }
+                                match ev.get("type").and_then(Value::as_str) {
+                                    Some("word") => {
+                                        if let Some(word) = ev.get("word").and_then(Value::as_str) {
+                                            full.push_str(word);
+                                            yield Ok(sse(json!({ "type": "word", "word": word })));
+                                        }
+                                    }
+                                    Some("done") => { completed = true; break 'upstream; }
+                                    Some("error") => {
+                                        failure = Some(ev.get("error").and_then(Value::as_str)
+                                            .unwrap_or("Brain stream failed").to_string());
+                                        break 'upstream;
+                                    }
+                                    _ => {}
+                                }
+                            }
+                            if eof { break; }
+                        }
+                    }
+                    Ok(resp) => failure = Some(format!("Brain returned HTTP {}", resp.status())),
+                    Err(err) => failure = Some(format!("Could not reach brain: {err}")),
                 }
             }
+            Err(err) => failure = Some(err.to_string()),
         }
-
-        if !streamed_ok {
-            full = format!(
-                "**Mosh Desk** recorded your message in local memory (`{}`).\n\n\
-                 - Local `/agents` gateway is active at `http://127.0.0.1:{}/agents`.\n\
-                 - Send a build request (e.g. *\"Build a small JavaScript HTML shop\"*) or attach **+ Skill** files to trigger sequential agent execution & SVG merge visualization!",
-                chat_id, app.port
-            );
-            yield Ok::<Bytes, Infallible>(sse(json!({ "type": "word", "word": full })));
+        if !completed && failure.is_none() {
+            failure = Some("Brain connection closed before completion. Your partial answer is preserved; ask Mosh to continue.".into());
+        }
+        let status = if failure.is_some() { "error" } else { "done" };
+        // Keep the partial answer and append a visible explanation instead of
+        // replacing it with a canned local response or silently declaring success.
+        if let Some(error) = &failure {
+            full.push_str(&format!("\n\n⚠ {error}"));
         }
 
         let words_count = full.split_whitespace().count() as u64;
@@ -542,13 +582,17 @@ async fn stream_direct_chat(
         app.storage
             .update_chat_message(&chat_id, payload.assistant_msg_id, |m| {
                 m.text = full.clone();
-                m.status = "done".to_string();
+                m.status = status.to_string();
             })
             .await;
         app.storage
             .append_memory_turn(&chat_id, "assistant", "Mosh Brain", &full, &[])
             .await;
-        yield Ok::<Bytes, Infallible>(sse(json!({ "type": "done" })));
+        let terminal = match failure {
+            Some(error) => json!({ "type": "error", "error": error }),
+            None => json!({ "type": "done" }),
+        };
+        yield Ok::<Bytes, Infallible>(sse(terminal));
     };
 
     HttpResponse::Ok()
