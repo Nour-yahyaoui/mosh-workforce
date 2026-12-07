@@ -737,6 +737,38 @@ dialog::backdrop { background: #0008; backdrop-filter: blur(4px); }.dialog-head 
   .chat-main:not(.is-home) .composer { border-radius: 22px; padding: 6px; }
   .msg { max-width: 92%; }.md { font-size: 15px; }
 }
+/* No permanent conversation header: controls live in the rail/history panel. */
+.rail-chat-controls { display: flex; flex-direction: column; gap: 8px; align-items: center; margin-top: 16px; }
+.sidebar > .rail-separator { margin: 20px 0; }
+.rail-chat-controls .icon-btn { width: 44px; height: 44px; }
+.chat-list { position: fixed; left: 104px; width: min(340px, calc(100vw - 104px)); top: 0; bottom: 0; z-index: 65; }
+.chat-overlay.open { position: fixed; left: 104px; }
+.rail-chat-details { flex-shrink: 0; max-height: 45dvh; overflow-y: auto; padding: 0 20px 20px; border-bottom: 1px solid var(--border); }
+.rail-chat-details h2 { font-size: 18px; font-weight: 550; line-height: 1.5; margin: 8px 0; overflow-wrap: anywhere; }
+.chat-item-title { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; line-height: 1.5; }
+.main.conversation-active:has(#view-chat.active) .topbar { position: absolute; top: 10px; right: 18px; min-height: 0; padding: 0; gap: 10px; border-radius: 30px; background: var(--bg); }
+.main.conversation-active:has(#view-chat.active) .topbar .spacer { display: none; }
+.chat-main:not(.is-home) .messages { padding-top: 76px; scroll-padding-top: 76px; }
+.pill { display: inline-flex; align-items: center; justify-content: center; gap: 8px; line-height: 1; white-space: nowrap; width: 152px; min-width: 152px; flex-shrink: 0; }
+#status-label { min-width: 64px; text-align: left; }
+.pill .dot { flex: 0 0 9px; border-radius: 50%; }
+.status-refresh { display: grid; place-items: center; width: 14px; height: 14px; color: var(--muted); }
+.status-refresh svg { display: block; width: 14px; height: 14px; }
+.pill[aria-busy="true"] .status-refresh { animation: status-spin 1s linear infinite; }
+@keyframes status-spin { to { transform: rotate(360deg); } }
+.stream-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; color: var(--muted); font-size: 12px; }
+.stream-toolbar[hidden] { display: none; }.stream-toolbar > div { display: flex; gap: 4px; }.stream-toolbar .btn { font-size: 11px; min-height: 30px; padding: 4px 8px; }
+.msg[aria-busy="true"] .md > :last-child::after { content: ''; display: inline-block; width: 5px; height: 14px; margin-left: 5px; border-radius: 2px; background: var(--muted); vertical-align: middle; }
+@media (max-width:1000px) and (min-width:761px) { .chat-list { left: 82px; width: min(340px, calc(100vw - 82px)); }.chat-overlay.open { left: 82px; } }
+@media (max-width:760px) {
+  .chat-list { left: 0; width: min(340px, 90vw); bottom: 0; }.chat-overlay.open { left: 0; }
+  .main.conversation-active:has(#view-chat.active) .topbar { top: 8px; right: 12px; gap: 6px; }
+  .chat-main:not(.is-home) .messages { padding-top: 68px; scroll-padding-top: 68px; }
+  .stream-toolbar { font-size: 11px; }.stream-toolbar .btn { padding: 4px 5px; }
+}
+@media (min-width:761px) and (max-height:700px) {
+  .sidebar { padding-top: 16px; padding-bottom: 16px; }.brand { height: 42px; }.rail-chat-controls { margin-top: 8px; gap: 4px; }.rail-chat-controls .icon-btn { height: 36px; width: 36px; }.sidebar > .rail-separator { margin: 14px 0; }.nav { gap: 6px; }.nav-item { height: 44px; }.rail-account .rail-separator { margin: 14px 0; }.avatar { width: 40px; height: 40px; }
+}
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
 
 "##;
@@ -977,6 +1009,59 @@ function renderIntegrationSvg(run) {
   </svg>`;
 }
 
+// Presentation is independent from transport: keep every received character,
+// reveal at a readable cadence, and bound the final animation tail to four seconds.
+let streamSpeed = 'calm';
+try { const saved = localStorage.getItem('mosh-desk-stream-speed'); if (['calm', 'balanced', 'instant'].includes(saved)) streamSpeed = saved; } catch {}
+const liveStreams = new Map();
+function createStreamPresenter(onPaint, getRate = () => 60, initial = '') {
+  let received = initial, visible = initial, characters = [], cursor = 0, timer = null;
+  let ended = false, settled = false, immediate = false, deadline = null, lastTick = performance.now();
+  let resolve;
+  const finished = new Promise((done) => { resolve = done; });
+  const settle = () => { if (ended && cursor === characters.length && !settled) { settled = true; clearTimeout(timer); timer = null; resolve(); } };
+  const paintAll = () => { cursor = characters.length; visible = received; onPaint(visible); settle(); };
+  const tick = () => {
+    timer = null;
+    const now = performance.now();
+    const elapsed = Math.min(100, Math.max(16, now - lastTick)) / 1000;
+    lastTick = now;
+    const rate = getRate();
+    if (immediate || !Number.isFinite(rate)) { paintAll(); return; }
+    const remaining = characters.length - cursor;
+    const catchup = deadline === null ? remaining / 4 : remaining / Math.max(.016, (deadline - now) / 1000);
+    const count = Math.max(1, Math.ceil(Math.max(rate, catchup) * elapsed));
+    visible += characters.slice(cursor, cursor + count).join('');
+    cursor = Math.min(characters.length, cursor + count);
+    onPaint(visible);
+    settle();
+    if (cursor < characters.length) schedule();
+  };
+  const schedule = () => { if (timer === null && !settled) { lastTick = performance.now(); timer = setTimeout(tick, 32); } };
+  return {
+    push(text) {
+      if (ended) return;
+      received += text;
+      for (const character of text) characters.push(character); // never split surrogate pairs
+      if (immediate || !Number.isFinite(getRate())) paintAll();
+      else schedule();
+    },
+    finish() { ended = true; deadline = performance.now() + 4000; settle(); if (!settled) schedule(); return finished; },
+    flush() { immediate = true; clearTimeout(timer); timer = null; paintAll(); },
+    finished,
+  };
+}
+function presentationRate() {
+  return document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches || streamSpeed === 'instant'
+    ? Infinity : streamSpeed === 'balanced' ? 120 : 60;
+}
+function updateStreamToolbar() {
+  const entry = [...liveStreams.values()].find((stream) => stream.chatId === STATE.activeChatId);
+  $('stream-toolbar').hidden = !entry;
+  if (entry) $('stream-status').textContent = entry.networkDone ? 'Finishing reply…' : 'Mosh is writing…';
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) liveStreams.forEach((entry) => entry.presenter.flush()); });
+
 // ---- State Sync & Brain Health --------------------------------------------
 
 async function fetchDeskState() {
@@ -987,7 +1072,9 @@ async function fetchDeskState() {
   STATE.user = j.state.user;
   STATE.activity = j.state.activity || [];
   STATE.usage = j.state.usage || {};
-  STATE.chats = j.state.chats || [];
+  const receivingChats = STATE.chats.filter((chat) => [...liveStreams.values()].some((stream) => stream.chatId === chat.id));
+  STATE.chats = (j.state.chats || []).map((chat) => receivingChats.find((local) => local.id === chat.id) || chat);
+  receivingChats.forEach((chat) => { if (!STATE.chats.some((saved) => saved.id === chat.id)) STATE.chats.unshift(chat); });
   STATE.localAgents = j.local_agents || [];
 
   updateSidebarFooter();
@@ -1008,20 +1095,28 @@ function updateSidebarFooter() {
   $('nav-agents-badge').textContent = `${installedCount}/${(STATE.localAgents || []).length}`;
 }
 
+let healthCheckPending = false;
 async function checkBrainHealth() {
+  if (healthCheckPending) return;
+  healthCheckPending = true;
   const pill = $('status-pill');
   const lbl = $('status-label');
-  lbl.textContent = 'checking…';
+  pill.setAttribute('aria-busy', 'true');
+  // Retain the last known label/dot while refreshing; no width jump or false offline state.
   try {
-    const r = await fetch('/api/desk/brain-health');
+    const r = await fetch('/api/desk/brain-health', { signal: AbortSignal.timeout(12000) });
+    if (!r.ok) throw new Error('Health HTTP ' + r.status);
     const j = await r.json();
-    STATE.brainOnline = !!j.ok;
-    pill.className = 'pill ' + (j.ok ? 'online' : 'offline');
-    lbl.textContent = j.ok ? 'Online' : 'Offline';
+    STATE.brainOnline = j.ok === true;
+    pill.className = 'pill ' + (STATE.brainOnline ? 'online' : 'offline');
+    lbl.textContent = STATE.brainOnline ? 'Online' : 'Offline';
   } catch {
     STATE.brainOnline = false;
     pill.className = 'pill offline';
-    lbl.textContent = 'offline';
+    lbl.textContent = 'Offline';
+  } finally {
+    pill.setAttribute('aria-busy', 'false');
+    healthCheckPending = false;
   }
 }
 
@@ -1066,9 +1161,9 @@ function toggleMobileChatList(open) {
   list.classList.toggle('open', next);
   list.inert = !next;
   ov.classList.toggle('open', next);
-  $('mobile-list-btn').setAttribute('aria-expanded', String(next));
-  if (next) $('close-chats-btn').focus();
-  else if (list.contains(document.activeElement)) $('mobile-list-btn').focus();
+  document.querySelectorAll('[aria-controls="chat-list"]').forEach((button) => button.setAttribute('aria-expanded', String(next)));
+  if (next) $('close-chats-btn').focus({ preventScroll: true });
+  else if (list.contains(document.activeElement)) (innerWidth <= 760 ? $('mobile-history-btn') : $('mobile-list-btn')).focus({ preventScroll: true });
 }
 
 async function createNewChat() {
@@ -1316,10 +1411,19 @@ window.openArtifactInFiles = async function(fileKey) {
 };
 
 let renderedChatId = null;
+let deferredConversationPaint = false;
+document.addEventListener('selectionchange', () => {
+  if (deferredConversationPaint && window.getSelection()?.isCollapsed) {
+    deferredConversationPaint = false;
+    renderActiveChat();
+  }
+});
 function renderActiveChat() {
   const chat = STATE.chats.find((c) => c.id === STATE.activeChatId);
   $('chat-header-title').textContent = chat ? chat.title || 'New chat' : 'Mosh Desk';
   $('chat-header-sub').textContent = chat ? `${(chat.messages || []).length} turns · local memory` : '';
+  $('mobile-list-btn').title = chat?.title ? 'Chat history · ' + chat.title : 'Chat history';
+  updateStreamToolbar();
 
   const box = $('messages');
   const previousScroll = box.scrollTop;
@@ -1334,14 +1438,14 @@ function renderActiveChat() {
     return;
   }
 
-  box.innerHTML = chat.messages
+  const markup = chat.messages
     .map((m, messageIndex) => {
       const skillBadges = (m.skills || [])
         .map((s) => `<span class="skill-chip">${ICONS['file-text'] || ''} ${esc(s.name)}</span>`)
         .join('');
       if (m.run) {
         return `
-          <div class="msg assistant">
+          <div class="msg assistant" id="msg-${m.id}">
             <div class="msg-meta">
               <span class="role-pill">MOSH-DESK · ORCHESTRATOR</span>
               <span>${fmtTime(m.ts)}</span>
@@ -1349,18 +1453,20 @@ function renderActiveChat() {
             ${renderOrchestrationCard({ chatId: chat.id, id: m.id }, m.run)}
           </div>`;
       }
+      const live = liveStreams.get(chat.id + ':' + m.id);
+      const displayedText = live ? live.visible : m.text;
       const isUser = m.role === 'user';
       const copyBtn = m.text
         ? `<div class="message-actions"><button type="button" class="msg-copy-btn" data-copy-message="${messageIndex}" aria-label="${isUser ? 'Copy message' : 'Copy response'}">${ICONS['copy'] || ''} ${isUser ? 'Copy message' : 'Copy response'}</button></div>`
         : '';
       const bodyHtml =
-        m.status === 'streaming' && !m.text
+        m.status === 'streaming' && !displayedText
           ? '<div class="bubble typing"><span></span><span></span><span></span></div>'
           : isUser
             ? `<div class="bubble">${esc(m.text)}</div>`
-            : `<div class="bubble">${renderMarkdown(m.text)}</div>`;
+            : `<div class="bubble">${renderMarkdown(displayedText)}</div>`;
       return `
-        <div class="msg ${isUser ? 'user' : 'assistant'}" id="msg-${m.id}">
+        <div class="msg ${isUser ? 'user' : 'assistant'}" id="msg-${m.id}" aria-busy="${m.status === 'streaming'}">
           <div class="msg-meta">
             <span class="role-pill">${esc(m.author || (isUser ? 'YOU' : 'MOSH BRAIN'))}</span>
             <span>${fmtTime(m.ts)}</span>
@@ -1372,6 +1478,28 @@ function renderActiveChat() {
     })
     .join('');
 
+  // Reconcile only changed turns: earlier messages, selections and copy controls
+  // are not torn down on every streamed token.
+  const template = document.createElement('template');
+  template.innerHTML = markup;
+  const nextIds = new Set([...template.content.children].map((node) => node.id));
+  [...box.children].forEach((node) => { if (!nextIds.has(node.id)) node.remove(); });
+  [...template.content.children].forEach((next, index) => {
+    const previous = [...box.children].find((node) => node.id === next.id);
+    if (!previous) box.insertBefore(next, box.children[index] || null);
+    else if (!previous.isEqualNode(next)) {
+      const selection = window.getSelection();
+      if (selection && !selection.isCollapsed && (previous.contains(selection.anchorNode) || previous.contains(selection.focusNode))) {
+        deferredConversationPaint = true;
+        return;
+      }
+      const offsets = [...previous.querySelectorAll('pre')].map((pre) => pre.scrollLeft);
+      const focused = [...previous.querySelectorAll('button')].indexOf(document.activeElement);
+      previous.replaceWith(next);
+      next.querySelectorAll('pre').forEach((pre, i) => { pre.scrollLeft = offsets[i] || 0; });
+      if (focused >= 0) next.querySelectorAll('button')[focused]?.focus({ preventScroll: true });
+    }
+  });
   requestAnimationFrame(() => {
     box.scrollTop = followLatest ? box.scrollHeight : previousScroll;
   });
@@ -1430,55 +1558,68 @@ async function sendMessage() {
 
 async function streamDirectBrainChat(chatId, assistantMsgId, message, skillIds) {
   const resp = await fetch(`/api/desk/chats/${encodeURIComponent(chatId)}/stream`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ assistant_msg_id: assistantMsgId, message, skill_ids: skillIds }),
   });
   if (!resp.ok || !resp.body) throw new Error('Chat HTTP ' + resp.status);
-
   const reader = resp.body.getReader();
-  const dec = new TextDecoder();
-  let buf = '';
+  const decoder = new TextDecoder();
   const chat = STATE.chats.find((c) => c.id === chatId);
   const msg = chat?.messages.find((m) => m.id === assistantMsgId);
-
+  if (!msg) { await reader.cancel(); reader.releaseLock(); throw new Error('Chat message no longer exists'); }
+  const key = chatId + ':' + assistantMsgId;
+  const entry = { chatId, visible: msg.text || '', networkDone: false, presenter: null };
+  entry.presenter = createStreamPresenter((visible) => {
+    entry.visible = visible;
+    if (STATE.activeChatId === chatId) renderActiveChat();
+  }, presentationRate, msg.text || '');
+  liveStreams.set(key, entry);
+  updateStreamToolbar();
+  let buffer = '', terminal = false, failed = false;
+  const consume = (frame) => {
+    const data = frame.split(/\r?\n/).filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trimStart()).join('\n');
+    if (!data) return; // comments/heartbeats
+    const event = JSON.parse(data);
+    if (event.type === 'word') {
+      const text = String(event.word || '');
+      msg.text = (msg.text || '') + text;
+      entry.presenter.push(text);
+    } else if (event.type === 'done') terminal = true;
+    else if (event.type === 'error') throw new Error(event.error || 'Chat error');
+  };
   try {
-    while (true) {
+    while (!terminal) {
       const { done, value } = await reader.read();
-      if (done) break;
-      buf += dec.decode(value, { stream: true });
-      let idx;
-      while ((idx = buf.indexOf('\n\n')) >= 0) {
-        const raw = buf.slice(0, idx);
-        buf = buf.slice(idx + 2);
-        const line = raw.split('\n').find((l) => l.startsWith('data: '));
-        if (!line) continue;
-        let ev;
-        try { ev = JSON.parse(line.slice(6)); } catch { continue; }
-        if (ev.type === 'word' && msg) {
-          msg.text = (msg.text || '') + (ev.word || '');
-          renderActiveChat();
-        } else if (ev.type === 'done' && msg) {
-          msg.status = 'done';
-          renderActiveChat();
-        } else if (ev.type === 'error' && msg) {
-          msg.text = (msg.text || '') + '\n\n⚠ ' + (ev.error || 'Chat error');
-          msg.status = 'error';
-          renderActiveChat();
-        }
+      buffer += done ? decoder.decode() : decoder.decode(value, { stream: true });
+      let match;
+      while (!terminal && (match = /\r?\n\r?\n/.exec(buffer))) {
+        const frame = buffer.slice(0, match.index);
+        buffer = buffer.slice(match.index + match[0].length);
+        consume(frame);
+      }
+      if (done) {
+        if (!terminal && buffer.trim()) consume(buffer);
+        if (!terminal) throw new Error('Connection closed before completion. Ask Mosh to continue.');
+        break;
       }
     }
-    if (msg && msg.status === 'streaming') throw new Error('Connection closed before completion. Ask Mosh to continue.');
-  } catch (e) {
-    if (msg) {
-      msg.text = (msg.text || '') + '\n\n⚠ ' + e.message;
-      msg.status = 'error';
-      renderActiveChat();
-    }
+  } catch (error) {
+    failed = true;
+    const warning = '\n\n⚠ ' + error.message;
+    msg.text = (msg.text || '') + warning;
+    entry.presenter.push(warning);
   } finally {
+    entry.networkDone = true;
+    updateStreamToolbar();
+    // Never slow reading the network; the bounded visual tail drains separately.
+    await reader.cancel().catch(() => {});
     reader.releaseLock();
+    await entry.presenter.finish();
+    msg.status = failed ? 'error' : 'done';
+    liveStreams.delete(key);
+    if (STATE.activeChatId === chatId) renderActiveChat();
+    updateStreamToolbar();
   }
-
 }
 
 window.approveRun = async function(chatId, runId) {
@@ -1812,9 +1953,20 @@ function updateAgentDescription() {
 document.querySelectorAll('[data-tab]').forEach((btn) => {
   btn.addEventListener('click', () => btn.hasAttribute('data-home') ? goHome() : switchTab(btn.dataset.tab));
 });
+$('stream-speed').value = streamSpeed;
+$('stream-speed').addEventListener('change', () => {
+  streamSpeed = $('stream-speed').value;
+  try { localStorage.setItem('mosh-desk-stream-speed', streamSpeed); } catch {}
+  if (streamSpeed === 'instant') liveStreams.forEach((entry) => entry.presenter.flush());
+});
+$('reveal-now-btn').addEventListener('click', () => {
+  [...liveStreams.values()].filter((entry) => entry.chatId === STATE.activeChatId).forEach((entry) => entry.presenter.flush());
+});
+$('jump-latest-btn').addEventListener('click', () => { $('messages').scrollTop = $('messages').scrollHeight; });
 $('new-chat-btn').addEventListener('click', () => createNewChat().catch((e) => notify(e.message)));
 $('header-new-chat-btn').addEventListener('click', () => createNewChat().catch((e) => notify(e.message)));
 $('mobile-list-btn').addEventListener('click', () => toggleMobileChatList());
+$('mobile-history-btn').addEventListener('click', () => toggleMobileChatList());
 $('chat-overlay').addEventListener('click', () => toggleMobileChatList(false));
 $('status-pill').addEventListener('click', checkBrainHealth);
 $('send-btn').addEventListener('click', () => sendMessage().catch((e) => notify(e.message)));
@@ -1920,6 +2072,10 @@ const HTML_TEMPLATE: &str = r##"<!doctype html>
   <a class="skip-link" href="#main-content">Skip to command input</a>
   <aside class="sidebar" aria-label="Workspace navigation">
     <button class="brand" data-home aria-label="mosh-desk home" title="mosh-desk">__MARK__</button>
+    <div class="rail-chat-controls">
+      <button class="icon-btn history-trigger" id="mobile-list-btn" aria-label="Open chat history" aria-controls="chat-list" aria-expanded="false" title="Chat history">__IC_HISTORY__</button>
+      <button class="icon-btn" id="header-new-chat-btn" aria-label="New chat" title="New chat">__IC_PLUS__</button>
+    </div>
     <div class="rail-separator"></div>
     <nav class="nav" aria-label="Main navigation">
       <button type="button" class="nav-item active" data-home data-tab="chat" aria-label="Home" aria-current="page"><span class="nav-icon">__IC_HOME__</span><span class="nav-tooltip">Home</span></button>
@@ -1932,33 +2088,29 @@ const HTML_TEMPLATE: &str = r##"<!doctype html>
     </div>
   </aside>
 
-  <main class="main" id="main-content" tabindex="-1">
-    <div class="topbar">
-      <h2 id="topbar-title" class="sr-only">Home · mosh-desk</h2>
-      <button class="icon-btn history-trigger" id="mobile-list-btn" aria-label="Open chat history" aria-controls="chat-list" aria-expanded="false" title="Chat history">__IC_HISTORY__</button>
-      <div class="spacer"></div>
-      <button class="pill" id="status-pill" aria-label="Check brain connection" title="Check brain connection"><span class="dot"></span><span id="status-label" role="status">Connecting</span><span class="status-chevron">⌄</span></button>
-      <button class="icon-btn settings-trigger" data-tab="settings" aria-label="Settings" title="Settings">__IC_SETTINGS__</button>
-    </div>
-
-    <!-- CHAT VIEW -->
-    <section class="view chat-view active" id="view-chat">
       <aside class="chat-list" id="chat-list" aria-label="Chat history" inert>
         <div class="chat-list-head">
           <div class="chat-list-title">Your chats</div><button class="icon-btn" id="close-chats-btn" aria-label="Close chat history">__IC_CLOSE__</button>
           <button class="btn sm" id="new-chat-btn">__IC_PLUS__ New</button>
         </div>
+        <div class="rail-chat-details"><span class="hint">Current conversation</span><h2 id="chat-header-title">Mosh Desk</h2><p id="chat-header-sub" class="hint"></p></div>
         <div class="chat-list-items" id="chat-list-items"></div>
       </aside>
       <div class="chat-overlay" id="chat-overlay"></div>
 
-      <div class="chat-main is-home">
-        <header class="chat-header">
-          <div class="chat-header-title" id="chat-header-title">Mosh Desk</div>
-          <div class="chat-header-meta"><span id="chat-header-sub"></span></div>
-          <button class="icon-btn" id="header-new-chat-btn" title="New chat">__IC_PLUS__</button>
-        </header>
 
+  <main class="main" id="main-content" tabindex="-1">
+    <div class="topbar">
+      <h2 id="topbar-title" class="sr-only">Home · mosh-desk</h2>
+      <div class="spacer"></div>
+      <button class="pill" id="status-pill" aria-label="Check brain connection" title="Check brain connection"><span class="dot"></span><span id="status-label" role="status">Connecting</span><span class="status-refresh" aria-hidden="true">__IC_REFRESH__</span></button>
+      <button class="icon-btn settings-trigger" data-tab="settings" aria-label="Settings" title="Settings">__IC_SETTINGS__</button>
+    </div>
+
+    <!-- CHAT VIEW -->
+    <section class="view chat-view active" id="view-chat">
+
+      <div class="chat-main is-home">
         <div class="home-welcome" id="home-welcome">
           <div class="hero-mark">__MARK__</div>
           <h1>Hello, <span id="greeting-name">there</span> <span class="wave" role="img" aria-label="waving hand">👋</span></h1>
@@ -1967,6 +2119,7 @@ const HTML_TEMPLATE: &str = r##"<!doctype html>
         <div class="messages" id="messages" role="log" aria-label="Conversation" aria-live="off"></div>
 
         <div class="composer-wrap" id="composer-wrap">
+          <div class="stream-toolbar" id="stream-toolbar" hidden><span id="stream-status" role="status">Mosh is writing…</span><div><button type="button" class="btn ghost sm" id="jump-latest-btn">Jump to latest</button><button type="button" class="btn ghost sm" id="reveal-now-btn">Show now</button></div></div>
           <div class="skill-chips" id="pending-skills" style="display:none"></div>
           <div class="composer">
             <input type="file" id="skill-file-input" multiple accept=".md,.txt,.json,.js,.html,.css,.rs,.py,.toml,.yaml,.yml,.csv" hidden />
@@ -2110,6 +2263,7 @@ const HTML_TEMPLATE: &str = r##"<!doctype html>
         </div>
         <p class="hint">Your preference is saved on this device. System follows your device settings.</p>
       </div>
+      <div class="card"><h3>Response streaming</h3><p class="settings-description">A calmer reading pace without slowing down generation or saving.</p><div class="field"><label for="stream-speed">Reading speed</label><select id="stream-speed"><option value="calm">Calm</option><option value="balanced">Balanced</option><option value="instant">Instant</option></select><span class="hint">Saved on this device. Show now skips the animation for the current reply. Reduced motion and background tabs show text immediately.</span></div></div>
       <div class="card" style="max-width:620px">
         <h3>Mosh Brain Connection</h3>
         <div class="field">
@@ -2138,6 +2292,7 @@ const HTML_TEMPLATE: &str = r##"<!doctype html>
 
   <nav class="bottom-nav" aria-label="Mobile navigation">
     <button type="button" class="bottom-nav-item active" data-home data-tab="chat" aria-label="Home" aria-current="page">__IC_HOME__</button>
+    <button type="button" class="bottom-nav-item" id="mobile-history-btn" aria-label="Open chat history" aria-controls="chat-list" aria-expanded="false">__IC_HISTORY__</button>
     <button type="button" class="bottom-nav-item" data-tab="agents" aria-label="Agents">__IC_CUBE__</button>
     <button type="button" class="bottom-nav-item" data-tab="activity" aria-label="Activity">__IC_CHART__</button>
     <button type="button" class="bottom-nav-item" data-tab="settings" aria-label="Settings">__IC_SETTINGS__</button>

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { createFixture } from './ui-fixture.mjs';
 import { verifyConversation } from './conversation-checks.mjs';
+import { verifyStreamingExperience } from './streaming-checks.mjs';
 const require = createRequire(new URL('../../.cache/ui-tests/package.json', import.meta.url));
 const { chromium } = require('playwright-core');
 const ChromiumModule = require('@sparticuz/chromium');
@@ -125,6 +126,7 @@ try {
   assert.equal(await page.locator('.home-welcome').isVisible(), false);
 
   await verifyConversation(page, '.cache/ui-screenshots');
+  await verifyStreamingExperience(page, '.cache/ui-screenshots');
 
   // Both mobile themes fit without horizontal overflow; controls remain usable.
   for (const width of [320, 390, 768]) {

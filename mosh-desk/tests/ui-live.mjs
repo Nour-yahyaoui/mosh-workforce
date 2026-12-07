@@ -10,6 +10,7 @@ import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { verifyConversation } from './conversation-checks.mjs';
+import { verifyStreamingExperience } from './streaming-checks.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const require = createRequire(path.join(root, '.cache/ui-tests/package.json'));
 const { chromium } = require('playwright-core');
@@ -149,6 +150,7 @@ try {
   assert.equal(await desktop.locator('.home-welcome').isVisible(), false);
 
   await verifyConversation(desktop, screenshots);
+  await verifyStreamingExperience(desktop, screenshots);
 
   mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: 'light', reducedMotion: 'reduce' });
   mobile.on('pageerror', (error) => errors.push(error.message));

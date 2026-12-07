@@ -58,11 +58,43 @@ Newly served workspace HTML and build metadata are marked `no-store`.
 - **Create agent:** choose a catalog specialist, review its description, then explicitly approve the GitHub download. Opening or dismissing the picker does not install anything. Build tasks still use the brain-selected multi-agent plan and its separate approval flow.
 - **Run a tool:** choose a real brain tool and provide its JSON arguments.
 - **Open project:** browse existing workspace artifacts, uploaded skills, and brain files. This is not unrestricted access to your machine's filesystem.
-- **Conversation:** the transcript fills the remaining screen height and scrolls independently. The compact composer stays at the bottom, grows with multiline drafts, and leaves room for reading on desktop and mobile. Streaming follows the newest text only while you are already near the bottom.
+- **Conversation:** the transcript starts at the top edge and fills the available screen height and scrolls independently. The compact composer stays at the bottom, grows with multiline drafts, and leaves room for reading on desktop and mobile. Streaming follows the newest text only while you are already near the bottom.
 - **Markdown and copying:** model replies render headings, nested/ordered lists, tables, block quotes, links, inline code, and fenced or indented code. Code blocks have a language header and **Copy code**; each response has **Copy response** (original Markdown), and sent messages have **Copy message**. Copy preserves code whitespace and reports failures honestly, with a fallback for insecure LAN origins/denied clipboard permission. Raw HTML is displayed as text, unsafe link protocols are rejected, and model images do not trigger external requests. The parser is vendored with its license; there is no CDN dependency.
-- **Chat history:** open the top-left history control. New chats start with isolated local memory; existing chats remain accessible without crowding Home.
+- **Chat history:** use the history control in the left rail (or the mobile bottom navigation). The left-side panel shows the current title in full with wrapping, local-memory metadata, and chat history; none of these reserve a header row over the transcript. New chats start with isolated local memory; existing chats remain accessible without crowding Home.
 - **Agents / Activity:** the narrow desktop rail or mobile bottom navigation. Usage is under Activity and Settings.
 - **Settings:** brain connection, display name, authentication token, appearance, and links to secondary workspace features.
+
+## Streaming designed for reading
+
+The Rust-served UI reads the response at full network speed, keeps every received
+character, and independently paces the visible Markdown reveal. The default is
+**Calm** (approximately 60 Unicode characters/second); **Balanced** is about 120,
+and **Instant** displays text as it arrives. Choose in **Settings → Response
+streaming**; the preference is stored on this device as `mosh-desk-stream-speed`.
+The provider's generation speed, token limits, server SSE, and saved reply are not
+artificially slowed by this presentation preference.
+
+A growing backlog catches up, and the reveal tail is bounded to about four seconds
+after generation completes under normal foreground scheduling. **Show now** skips
+animation for the current reply, including subsequent chunks. **Jump to latest**
+returns to the bottom without fighting someone reading earlier text. The toolbar
+distinguishes generation from finishing the visual reveal. Reduced-motion devices
+and background tabs show received text immediately. A hidden tab flushes pending
+presentation so background timer throttling cannot hold a reply indefinitely.
+
+Rendering reconciles changed turns instead of replacing the complete transcript
+per event. Earlier DOM nodes, reading position, code-block horizontal offsets,
+and selected response text are retained; a selected turn catches up when its
+selection is released. UTF-8 fragmentation, CRLF frames, heartbeats, and a final
+terminal event without a blank delimiter are supported. EOF and upstream errors
+preserve partial content and remain errors, never false success. This is still a
+server-backed response, not a client-side model or a new agent execution engine.
+
+The quiet top-right connection action uses an aligned SVG **refresh icon**, not a
+dropdown glyph. Its dot, label, and icon share a centerline and a fixed-width pill.
+A refresh retains the last known state, prevents overlapping checks, times out,
+and treats non-success HTTP responses as Offline. It is a connectivity check,
+not a guarantee that a model has remaining quota.
 
 ## Themes and accessibility
 
@@ -94,7 +126,11 @@ identity, no-cache headers, occupied-port diagnostics, identical light/dark geom
 persisted appearance, mobile layout, real skill storage, and chat forwarding. Shared
 conversation regressions additionally check compact/growing input geometry,
 full-height reading space, safe Markdown, exact code/response clipboard contents,
-clipboard fallback/failure feedback, unfinished fences, and scroll preservation:
+clipboard fallback/failure feedback, unfinished fences, and scroll preservation. Additional shared presentation regressions verify the
+header-free layout, full title in the left panel, mobile history/focus return,
+status alignment/refresh behavior, paced vs received text, stable earlier DOM,
+selected-text retention, Show now, bounded visual tail, Unicode/CRLF/EOF handling,
+and saved speed preference:
 
 ```bash
 cargo build --release --manifest-path mosh-desk/Cargo.toml
