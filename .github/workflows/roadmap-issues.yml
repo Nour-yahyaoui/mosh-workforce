@@ -1,0 +1,44 @@
+name: Seed Roadmap Issues
+
+# Manual workflow to idempotently sync Mosh roadmap issues as user
+# `Nour-yahyaoui` (requires repository secret `ROADMAP_PAT`; never creates
+# issues under `secrets.GITHUB_TOKEN` / `github-actions[bot]`).
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: seed-roadmap-issues-user
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  seed-user-issues:
+    name: Sync roadmap issues as Nour-yahyaoui
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check ROADMAP_PAT secret
+        id: check
+        env:
+          CANDIDATE_PAT: ${{ secrets.ROADMAP_PAT }}
+        run: |
+          if [ -z "$CANDIDATE_PAT" ]; then
+            echo "ROADMAP_PAT secret is required so issues are authored by Nour-yahyaoui." >&2
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Sync roadmap issues
+        env:
+          ROADMAP_PAT: ${{ secrets.ROADMAP_PAT }}
+        run: node creator/create-roadmap-issues.mjs

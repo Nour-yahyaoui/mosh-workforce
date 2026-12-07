@@ -639,66 +639,227 @@ const ISSUES = [
   ['community', 'Roadmap tracking dashboard',
     'A dashboard to track the roadmap (this set of issues) by status.',
     ['Roadmap board view', 'Status categories', 'Progress metrics']],
-
-  // ---- Extra brain/observability items to round the set to 200 ----
-  ['brain-core', 'LLM output guardrails and safety filtering',
-    'Filter and guard model outputs before they reach users or tools to keep responses safe.',
-    ['Guardrail pass on every reply', 'Configurable safety policy', 'Log and override guardrail hits']],
-  ['observability', 'Agent reasoning traces and explainability',
-    'Capture and show an agent\'s reasoning trace so decisions are explainable and debuggable.',
-    ['Record per-step reasoning', 'Expose trace view per run', 'Surface traces in the console']],
+  ['community', 'Public agent and tool plugin registry',
+    'Allow community contributors to publish and share reusable Mosh agents and tools.',
+    ['Package format for community plugins', 'Submission and review guidelines', 'Searchable community index']],
+  ['community', 'Good-first-issue labeling and contributor onboarding automation',
+    'Automatically greet first-time contributors and curate starter roadmap tasks.',
+    ['Curated good-first-issue criteria', 'PR/issue welcome guidance', 'Contributor recognition changelog']],
 ]
 
 function body(issue) {
-  const [, title, desc, acs] = issue
-  const lines = [desc, '', '**Acceptance criteria**', ...acs.map((a) => `- ${a}`), '', `**Context:** part of the Mosh roadmap toward an enterprise-grade agent. Tracked under \`${issue[0]}\`.`]
+  const [, , desc, acs] = issue
+  const lines = [
+    desc,
+    '',
+    '**Acceptance criteria**',
+    ...acs.map((a) => `- ${a}`),
+    '',
+    `**Context:** part of the Mosh roadmap toward an enterprise-grade agent. Tracked under \`${issue[0]}\`.`,
+  ]
   return lines.join('\n')
 }
 
-// Idempotent: skip any issue whose title already exists in the repo, so
-// re-running only creates the missing ones (no duplicates).
-let existing = new Set()
-try {
-  const out = execFileSync(
-    'gh',
-    ['issue', 'list', '--repo', REPO, '--state', 'all', '--limit', '500', '--json', 'title'],
-    { encoding: 'utf8' },
-  )
-  existing = new Set(JSON.parse(out).map((x) => x.title))
-} catch (e) {
-  console.log('Warning: could not read existing issues (' + (e.message || e) + '); will attempt all.')
+function getToken() {
+  const envToken = process.env.ROADMAP_PAT || process.env.GITHUB_TOKEN || process.env.GH_TOKEN
+  if (envToken && envToken.trim()) return envToken.trim()
+  return execFileSync('gh', ['auth', 'token'], { encoding: 'utf8' }).trim()
 }
-console.log(`Existing issues in repo: ${existing.size}`)
-console.log(`Issues defined in script: ${ISSUES.length}`)
 
-let created = 0
-let skipped = 0
-let failed = 0
-const failures = []
-for (let i = 0; i < ISSUES.length; i++) {
-  const issue = ISSUES[i]
-  const [, title] = issue
-  if (existing.has(title)) {
-    skipped++
-    continue
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+async function verifyUserOwner(token) {
+  const res = await fetch('https://api.github.com/user', {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'User-Agent': 'mosh-roadmap-generator',
+    },
+  })
+  if (!res.ok) {
+    throw new Error(
+      `Refusing to run with a bot/integration token (GET /user returned ${res.status}). ` +
+        `Run with Nour-yahyaoui's personal token so issues are authored by Nour-yahyaoui.`
+    )
   }
-  const labels = `roadmap,${issue[0]}`
-  const args = ['issue', 'create', '--repo', REPO, '--title', title, '--body', body(issue), '--label', labels]
-  try {
-    const out = execFileSync('gh', args, { encoding: 'utf8' })
-    // gh prints the issue URL on success
-    const num = out.trim().split('/').pop()
-    existing.add(title)
-    console.log(`#${i + 1} created issue #${num}: ${title}`)
-    created++
-  } catch (e) {
-    failed++
-    failures.push(`#${i + 1} ${title}: ${e.message}`)
-    console.log(`#${i + 1} FAILED: ${title}`)
+  const user = await res.json()
+  if (user.type === 'Bot' || user.login?.endsWith('[bot]')) {
+    throw new Error(`Refusing to create issues as bot "${user.login}". Expected user Nour-yahyaoui.`)
+  }
+  console.log(`Authenticated as GitHub user: ${user.login}`)
+  return user.login
+}
+
+async function fetchExistingIssues(token) {
+  const existingUserIssues = new Map()
+  const botIssues = []
+  let page = 1
+  while (true) {
+    const url = `https://api.github.com/repos/${REPO}/issues?state=all&per_page=100&page=${page}`
+    const res = await fetch(url, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'User-Agent': 'mosh-roadmap-generator',
+      },
+    })
+    if (!res.ok) {
+      const txt = await res.text()
+      throw new Error(`Failed to list existing issues (${res.status}): ${txt}`)
+    }
+    const data = await res.json()
+    if (!Array.isArray(data) || data.length === 0) break
+    for (const item of data) {
+      if (item.pull_request) continue
+      const isBot = item.user?.type === 'Bot' || item.user?.login === 'github-actions[bot]'
+      if (isBot) {
+        botIssues.push({ number: item.number, nodeId: item.node_id, state: item.state })
+      } else if (item.title) {
+        existingUserIssues.set(item.title, item.number)
+      }
+    }
+    if (data.length < 100) break
+    page++
+  }
+  return { existingUserIssues, botIssues }
+}
+
+async function purgeBotIssues(token, botIssues) {
+  if (botIssues.length === 0) return
+  console.log(`Purging ${botIssues.length} bot-authored issues before creating user-owned issues...`)
+  let deleted = 0
+  for (const item of botIssues) {
+    const res = await fetch('https://api.github.com/graphql', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/vnd.github+json',
+        'Content-Type': 'application/json',
+        'User-Agent': 'mosh-roadmap-generator',
+      },
+      body: JSON.stringify({
+        query: 'mutation($id: ID!) { deleteIssue(input: { issueId: $id }) { clientMutationId } }',
+        variables: { id: item.nodeId },
+      }),
+    })
+    const json = await res.json().catch(() => ({}))
+    if (res.ok && !json.errors) {
+      deleted++
+    }
+  }
+  console.log(`Deleted ${deleted}/${botIssues.length} bot-authored issues.`)
+}
+
+async function createIssueWithRetry(token, issue) {
+  const [category, title] = issue
+  const payload = JSON.stringify({
+    title,
+    body: body(issue),
+    labels: ['roadmap', category],
+  })
+
+  for (let attempt = 1; attempt <= 6; attempt++) {
+    const res = await fetch(`https://api.github.com/repos/${REPO}/issues`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/vnd.github+json',
+        'Content-Type': 'application/json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'User-Agent': 'mosh-roadmap-generator',
+      },
+      body: payload,
+    })
+
+    if (res.status === 201) {
+      return await res.json()
+    }
+
+    const errText = await res.text()
+
+    if (res.status === 403 && errText.includes('Resource not accessible by integration')) {
+      const err = new Error(`403 Resource not accessible by integration (token lacks issues:write)`)
+      err.fatal = true
+      throw err
+    }
+
+    const isRateLimit =
+      res.status === 429 ||
+      (res.status === 403 &&
+        (errText.toLowerCase().includes('rate limit') || errText.toLowerCase().includes('abuse')))
+    const isServerErr = res.status >= 500
+
+    if ((isRateLimit || isServerErr) && attempt < 6) {
+      const retryAfterHeader = Number(res.headers.get('retry-after'))
+      const waitSec = Number.isFinite(retryAfterHeader) && retryAfterHeader > 0
+        ? retryAfterHeader + 2
+        : isRateLimit
+          ? 65
+          : attempt * 5
+      console.log(`  [retry ${attempt}/5] HTTP ${res.status} on "${title}" — waiting ${waitSec}s...`)
+      await sleep(waitSec * 1000)
+      continue
+    }
+
+    throw new Error(`HTTP ${res.status}: ${errText}`)
   }
 }
-console.log(`\n=== Done: ${created} created, ${skipped} already existed, ${failed} failed of ${ISSUES.length} ===`)
-if (failures.length) {
-  console.log('Failures:')
-  failures.forEach((f) => console.log(' - ' + f))
+
+async function main() {
+  const token = getToken()
+  await verifyUserOwner(token)
+  const { existingUserIssues: existing, botIssues } = await fetchExistingIssues(token)
+  await purgeBotIssues(token, botIssues)
+  console.log(`Found ${existing.size} existing user-authored issues on ${REPO}. Target total: ${ISSUES.length}.`)
+
+  let created = 0
+  let skipped = 0
+  let failed = 0
+  const failures = []
+
+  for (let i = 0; i < ISSUES.length; i++) {
+    const issue = ISSUES[i]
+    const [, title] = issue
+
+    if (existing.has(title)) {
+      console.log(`#${i + 1} skipped (already exists as #${existing.get(title)}): ${title}`)
+      skipped++
+      continue
+    }
+
+    try {
+      const data = await createIssueWithRetry(token, issue)
+      console.log(`#${i + 1} created issue #${data.number}: ${title}`)
+      existing.set(title, data.number)
+      created++
+      if (i + 1 < ISSUES.length) {
+        await sleep(1000)
+      }
+    } catch (e) {
+      failed++
+      failures.push(`#${i + 1} ${title}: ${e.message}`)
+      console.error(`#${i + 1} FAILED: ${title} — ${e.message}`)
+      if (e.fatal) {
+        console.error('Aborting early due to fatal permission error.')
+        break
+      }
+    }
+  }
+
+  console.log(
+    `\n=== Done: ${created} created, ${skipped} skipped, ${failed} failed of ${ISSUES.length} ===`
+  )
+  if (failures.length) {
+    console.log('Failures:')
+    failures.forEach((f) => console.log(' - ' + f))
+    process.exit(1)
+  }
 }
+
+main().catch((err) => {
+  console.error(err)
+  process.exit(1)
+})
+
