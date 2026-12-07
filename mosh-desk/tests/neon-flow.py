@@ -156,4 +156,11 @@ def main():
         admin.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(role)))
         admin.close()
 
-if __name__ == "__main__": main()
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        import traceback
+        detail = traceback.format_exc().replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        print("::error title=Neon workflow regression::" + detail, flush=True)
+        raise

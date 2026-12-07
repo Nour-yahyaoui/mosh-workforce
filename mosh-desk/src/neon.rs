@@ -42,8 +42,8 @@ struct View {
     error: Option<String>,
 }
 #[derive(Clone)]
-struct Run { view: View, capability: String, pool: PgPool, expires: Instant, metadata: String, statements: Vec<String> }
-pub struct NeonState { runs: Arc<Mutex<HashMap<String, Run>>> }
+struct Run { view: View, capability: String, pool: PgPool, expires: Instant, metadata: String, statements: Vec<String>, _slot: Arc<tokio::sync::OwnedSemaphorePermit> }
+pub struct NeonState { runs: Arc<Mutex<HashMap<String, Run>>>, slots: Arc<tokio::sync::Semaphore> }
 impl NeonState {
     pub fn new() -> Self {
         let runs: Arc<Mutex<HashMap<String, Run>>> = Arc::new(Mutex::new(HashMap::new()));
@@ -60,7 +60,7 @@ impl NeonState {
                 for run in expired { run.pool.close().await; }
             }
         });
-        Self { runs }
+        Self { runs, slots: Arc::new(tokio::sync::Semaphore::new(8)) }
     }
     async fn access(&self, action: &Action) -> Result<Run, (StatusCode, String)> {
         let runs = self.runs.lock().await;
@@ -82,8 +82,11 @@ fn connection_options(input: &str) -> Result<(PgConnectOptions, String), String>
         return Err("Use a Neon postgres/postgresql URL with username, password, database and a .neon.tech host".into());
     }
     for (key, value) in url.query_pairs() {
-        if !matches!(key.as_ref(), "sslmode" | "channel_binding") || (key == "sslmode" && !matches!(value.as_ref(), "require" | "verify-full")) {
-            return Err("Only sslmode=require/verify-full and channel_binding connection parameters are accepted".into());
+        if key == "channel_binding" && value == "require" {
+            return Err("This connector cannot enforce channel_binding=require. Use a compatible client, or intentionally choose a verified-TLS-only connection string if your security policy permits it.".into());
+        }
+        if (key == "channel_binding" && !matches!(value.as_ref(), "prefer" | "disable")) || !matches!(key.as_ref(), "sslmode" | "channel_binding") || (key == "sslmode" && !matches!(value.as_ref(), "require" | "verify-full")) {
+            return Err("Only sslmode=require/verify-full and channel_binding=prefer/disable connection parameters are accepted".into());
         }
     }
     let mut normalized = url;
@@ -116,7 +119,7 @@ async fn grant_inner(req: &HttpRequest, app: &AppState, body: Grant) -> ResultJs
     if !same_origin(req) || !body.access_granted { return Err(failure(StatusCode::FORBIDDEN, "Explicit Plug in permission is required")); }
     if app.storage.get_chat(&body.chat_id).await.is_none() { return Err(failure(StatusCode::BAD_REQUEST, "Select a chat first")); }
     if body.connection_string.len() > 4096 { return Err(failure(StatusCode::BAD_REQUEST, "Connection string is too long")); }
-    if app.neon.runs.lock().await.len() >= 8 { return Err(failure(StatusCode::TOO_MANY_REQUESTS, "Disconnect an existing database before plugging in another")); }
+    let slot = app.neon.slots.clone().try_acquire_owned().map_err(|_| failure(StatusCode::TOO_MANY_REQUESTS, "Disconnect an existing database before plugging in another"))?;
     let (options, host) = connection_options(&body.connection_string).map_err(|e| failure(StatusCode::BAD_REQUEST, &e))?;
     let pool = PgPoolOptions::new().max_connections(1).acquire_timeout(Duration::from_secs(10)).connect_with(options).await
         .map_err(|_| failure(StatusCode::BAD_GATEWAY, "Could not connect securely. Check the Neon host, credentials, branch and role permissions."))?;
@@ -142,7 +145,7 @@ async fn grant_inner(req: &HttpRequest, app: &AppState, body: Grant) -> ResultJs
         id: id.clone(), chat_id: body.chat_id, purpose: body.purpose, namespace: format!("mosh_{}", &Uuid::new_v4().simple().to_string()[..16]),
         phase: "connected".into(), host, database, expires_in_seconds: 1800, summary: String::new(), assumptions: vec![], reviews: vec![], sql: None, hash: None, error: None,
     };
-    app.neon.runs.lock().await.insert(id, Run { view: view.clone(), capability: capability.clone(), pool, expires: Instant::now()+Duration::from_secs(1800), metadata, statements: vec![] });
+    app.neon.runs.lock().await.insert(id, Run { view: view.clone(), capability: capability.clone(), pool, expires: Instant::now()+Duration::from_secs(1800), metadata, statements: vec![], _slot: Arc::new(slot) });
     Ok(json!({"run":view,"capability":capability}))
 }
 
@@ -170,6 +173,8 @@ async fn plan_inner(req: &HttpRequest, app: &AppState, action: Action) -> Result
     let mut run = app.neon.access(&action).await?;
     if !matches!(run.view.phase.as_str(), "connected" | "ready" | "blocked") { return Err(failure(StatusCode::CONFLICT, "This workflow is busy or already executed")); }
     if action.requirements.len() > 12000 { return Err(failure(StatusCode::BAD_REQUEST, "Keep additional requirements below 12000 characters")); }
+    let has_context = app.storage.get_chat(&run.view.chat_id).await.is_some_and(|chat| chat.messages.iter().any(|message| !message.text.trim().is_empty()));
+    if action.requirements.trim().is_empty() && !has_context { return Err(failure(StatusCode::BAD_REQUEST, "Describe your project needs before drafting an empty-chat schema")); }
     {
         let mut runs = app.neon.runs.lock().await;
         let current = runs.get_mut(&action.id).ok_or_else(|| failure(StatusCode::GONE, "Access was revoked"))?;
@@ -188,7 +193,7 @@ async fn plan_inner(req: &HttpRequest, app: &AppState, action: Action) -> Result
             let review: Review = parse_json(&ask(&app.storage, &run, "mosh_review", task).await?)?;
             if review.good.len()+review.risks.len()+review.changes.len() > 40 || review.good.iter().chain(&review.risks).chain(&review.changes).any(|s| s.len() > 4000) { return Err("Review exceeds the permitted size".into()); }
             let approved = review.approved && review.changes.is_empty();
-            feedback = serde_json::to_string(&review).unwrap_or_default();
+            feedback = serde_json::to_string(&json!({"previous_plan": &proposal, "mosh_review": &review})).unwrap_or_default();
             run.view.reviews.push(review);
             run.view.summary = proposal.summary; run.view.assumptions = proposal.assumptions;
             if approved {
@@ -223,7 +228,7 @@ async fn execute_inner(req: &HttpRequest, app: &AppState, action: Action) -> Res
     {
         let mut runs = app.neon.runs.lock().await;
         let current = runs.get_mut(&action.id).ok_or_else(|| failure(StatusCode::GONE, "Database access expired"))?;
-        if current.view.phase != "ready" || current.view.hash != run.view.hash { return Err(failure(StatusCode::CONFLICT, "SQL was changed or already approved for execution")); }
+        if current.expires <= Instant::now() || current.view.phase != "ready" || current.view.hash != run.view.hash { return Err(failure(StatusCode::CONFLICT, "SQL was changed or already approved for execution")); }
         current.view.phase = "executing".into(); // consumed before I/O; double clicks cannot replay
     }
     let work = async {
@@ -239,10 +244,18 @@ async fn execute_inner(req: &HttpRequest, app: &AppState, action: Action) -> Res
     // acknowledged. Never offer replay from an uncertain execution state.
     view.phase = if committed { "committed" } else { "verification_required" }.into();
     if !committed { view.error = Some("Execution failed or commit acknowledgement was interrupted. Transaction rollback is used before commit, but verify the database before any retry. This approval cannot be reused.".into()); }
+    let object_summary = format!("{} table(s), {} foreign key(s), {} index(es)",
+        run.statements.iter().filter(|s| s.starts_with("CREATE TABLE ")).count(),
+        run.statements.iter().filter(|s| s.starts_with("ALTER TABLE ")).count(),
+        run.statements.iter().filter(|s| s.starts_with("CREATE INDEX ")).count());
+    let review_summary = view.reviews.last().map(|review| format!("### Mosh final review\n\n**Strengths**\n{}\n\n**Risks / trade-offs**\n{}",
+        review.good.iter().map(|s| format!("- {s}")).collect::<Vec<_>>().join("\n"),
+        review.risks.iter().map(|s| format!("- {s}")).collect::<Vec<_>>().join("\n"))).unwrap_or_default();
     let explanation = format!("## Neon database agent — {}\n\n{}\n\nPurpose: **{}**. New schema: `{}`.\n\n{}\n\n### {}\n\n```sql\n{}\n```\n\nProduction readiness still requires application roles/access policies, backups/PITR and workload testing. Existing schemas and rows were not targeted. Database access has been disconnected.",
         view.phase, view.summary, view.purpose.name(), view.namespace,
         view.error.clone().unwrap_or_else(|| "The reviewed schema, primary/foreign keys and indexes were committed in one transaction.".into()),
         if committed { "Exact SQL executed" } else { "SQL attempted — verify outcome before retrying" }, view.sql.as_deref().unwrap_or(""));
+    let explanation = format!("{explanation}\n\n### Work summary\n\n{object_summary} {}\n\n{review_summary}", if committed { "created." } else { "were proposed; verify which, if any, committed." });
     app.storage.append_chat_message(&view.chat_id, ChatMessage {
         id: chrono::Utc::now().timestamp_millis() as u64, role: "assistant".into(), author: "Neon database agent".into(), text: explanation.clone(), status: if committed { "done" } else { "error" }.into(), ts: chrono::Utc::now().timestamp_millis(), skills: vec![], run: None,
     }).await;
@@ -315,7 +328,8 @@ mod tests {
         for url in ["postgres://user:secret@evil.example/db", "postgres://user:secret@fake.neon.tech.evil/db", "postgres://user:secret@db.neon.tech/db?sslmode=disable", "postgres://user:secret@db.neon.tech/db?options=evil", "postgres://user@db.neon.tech/db"] {
             assert!(connection_options(url).is_err());
         }
-        assert!(connection_options("postgresql://user:secret@ep-example.neon.tech/db?sslmode=require&channel_binding=require").is_ok());
+        assert!(connection_options("postgresql://user:secret@ep-example.neon.tech/db?sslmode=require").is_ok());
+        assert!(connection_options("postgresql://user:secret@ep-example.neon.tech/db?sslmode=require&channel_binding=require").is_err());
         let redacted = redact_db_urls("Use POSTGRESQL://user:secret@db.neon.tech/db then postgres://other:pass@db/db");
         assert!(!redacted.contains("secret")); assert!(!redacted.contains("pass"));
         assert_eq!(redacted.matches("[REDACTED_DATABASE_URL]").count(), 2);

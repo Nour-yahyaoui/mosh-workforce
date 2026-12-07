@@ -294,8 +294,9 @@ jobs:
         env:
           NEON_TEST_ADMIN_URL: postgres://mosh:mosh@127.0.0.1:5432/mosh?sslmode=disable
         run: |
-          python3 -m pip install 'psycopg[binary]==3.2.6'
-          python3 mosh-desk/tests/neon-flow.py
+          python3 -m venv .cache/neon-tests
+          .cache/neon-tests/bin/python -m pip install 'psycopg[binary]==3.2.6'
+          .cache/neon-tests/bin/python mosh-desk/tests/neon-flow.py
 
       - name: Groq model-first and six-key failover regressions (offline provider)
         run: python3 server/tests/groq_failover.py

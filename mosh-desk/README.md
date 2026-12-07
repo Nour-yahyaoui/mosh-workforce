@@ -52,6 +52,16 @@ It never kills the existing process automatically. For a side-by-side check, use
 Newly served workspace HTML and build metadata are marked `no-store`.
 **Do not delete your data, chats, memory, skills, or agents to update the interface.**
 
+## Neon database agent
+
+Use **Design a database** on Home or **Open Neon database agent** under Agents.
+The flow asks purpose first, requests connection permission with a green Plug in
+button, plans from current-chat memory, gets Mosh's critique, and separately asks
+for approval of the exact SQL before creating an isolated schema. Credentials
+stay in expiring local memory, never model context or saved chat. See [NEON.md](NEON.md)
+for the full flow, supported SQL, verified TLS/channel-binding limitations,
+production-readiness caveats, and real-Postgres verification.
+
 ## Workspace
 
 - **Home:** geometric M, personalized greeting, and a single command input. Use the sparkle to attach skill files or drop them onto the composer. Enter sends; Shift+Enter inserts a line break.
