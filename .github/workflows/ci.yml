@@ -76,6 +76,13 @@ jobs:
           echo "Postgres did not come up"
           exit 1
 
+      - name: Verify mosh-desk browser interactions and accessibility
+        run: |
+          npm install --prefix .cache/ui-tests --no-audit --no-fund \
+            playwright-core@1.65.2 @sparticuz/chromium@158.0.1 \
+            lucide-static@1.88.0 axe-core@4.14.1
+          node mosh-desk/tests/ui-browser.mjs
+
       - name: Lint mosh-brain & mosh-desk (clippy)
         run: |
           python3 - <<'PY'

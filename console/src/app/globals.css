@@ -1326,3 +1326,92 @@ table.act td.summary {
     padding-bottom: calc(16px + 60px);
   }
 }
+
+/* mosh-desk compatibility fix for the deployed Next.js prototype.
+   Keep text-entry and sent-message contrast correct without changing TypeScript. */
+.msg.user .bubble {
+  background: var(--text);
+  color: var(--bg);
+  border: 1px solid var(--text);
+  border-radius: 20px 20px 5px 20px;
+  font-weight: 500;
+  opacity: 1;
+  box-shadow: none;
+}
+.msg.user .bubble .word { color: inherit; }
+
+.msg.user { animation: none; }
+
+/* One full-width writing surface, followed by a horizontal action toolbar.
+   The action wrapper has inline column styles in the legacy component. */
+.composer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin: 10px 18px 18px;
+  padding: 14px !important;
+  border: 1px solid var(--border-light);
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: 0 6px 24px #00000008;
+  transition: border-color .15s, box-shadow .15s;
+  flex-shrink: 0;
+}
+.composer:focus-within {
+  border-color: var(--text);
+  box-shadow: 0 0 0 2px var(--border);
+}
+.composer > textarea {
+  min-width: 0;
+  width: 100%;
+  min-height: 96px;
+  height: clamp(96px, 13dvh, 160px);
+  max-height: min(280px, 35dvh);
+  padding: 8px 6px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font-size: 16px;
+  line-height: 1.65;
+  caret-color: var(--text);
+  resize: vertical;
+  overflow-y: auto;
+}
+.composer > textarea::placeholder { color: var(--muted); opacity: 1; }
+.composer > textarea:focus { outline: 0; box-shadow: none; }
+.composer > div {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start;
+  gap: 8px !important;
+  min-width: 0;
+}
+.composer .btn {
+  min-height: 42px;
+  border-radius: 24px;
+  padding: 9px 15px !important;
+  font-size: 12px !important;
+  white-space: nowrap !important;
+}
+.composer > div > .btn:last-child {
+  margin-left: auto;
+  min-width: 82px;
+  justify-content: center;
+  background: var(--text);
+  color: var(--bg);
+}
+.composer .btn:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+@media (max-width: 760px) {
+  .main { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
+  .messages { padding-bottom: 20px !important; }
+  .composer { margin: 8px 12px 12px; padding: 12px !important; border-radius: 20px; }
+  .composer > textarea { min-height: 100px; height: 100px; resize: none; }
+}
+@media (max-height: 540px) {
+  .composer > textarea { min-height: 60px; height: 60px; max-height: 25dvh; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .composer { transition: none; }
+}

@@ -1237,7 +1237,8 @@ Its purpose is to understand objectives, organize work, coordinate intelligent w
 # 24. Running `mosh-desk` & `mosh-brain` (Pure Rust)
 
 - **`mosh-brain` (`server/`)** — Cloud/leader Rust Actix-web brain (`:8080`) hosting orchestration planning (`POST /api/orchestrate/plan`), streaming chat, workforce agents (`coder`, `ui_builder`, `qa`, `analyst`, `writer`, `summarizer`, `translator`, `explainer`, `operator`, `security`, `docs`, `research`, `support`), and 30 reusable tools.
-- **`mosh-desk` (`mosh-desk/`)** — Local pure-Rust command console (`:3000`, zero TypeScript) managing:
+- **`mosh-desk` (`mosh-desk/`)** — Local Rust-served AI workspace (`:3000`, zero TypeScript) with a geometric M identity, centered command input, and shared monochrome light/dark themes. [Workspace guide](mosh-desk/README.md). Features:
+  - **Command-first navigation** — Home, Agents, and Activity in a narrow icon rail (bottom navigation on mobile). Tools and project files open from Home; connection and persistent Light / Dark / System preferences live in Settings.
   - **Skill uploads & local memory** (`.mosh-desk/skills/` and `.mosh-desk/memory/<chat_id>.json`).
   - **Permission-gated `/agents` installs** — checks local `/agents/<id>/manifest.json` and asks user permission before downloading missing agents from GitHub (`registry/agents/<id>/manifest.json`).
   - **Single `/agents` local gateway (`POST /agents`)** — every local agent sends requests exclusively to `mosh-desk`'s `/agents` URL; `mosh-desk` injects saved local memory + uploaded skills, calls `mosh-brain`, and merges sequential outputs with live inline SVG integration diagrams.

@@ -1,3 +1,5 @@
+> **Legacy prototype:** The console is now **[mosh-desk](../mosh-desk/README.md)**, implemented and served in Rust. Run `make desk` from the repository root for the current monochrome workspace. This directory is retained for reference; it is not the active console and does not need to be built.
+
 # MOSH Console
 
 A local control interface for the **Mosh server**. Run it on your machine, point it
