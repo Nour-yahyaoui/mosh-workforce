@@ -27,7 +27,7 @@ import type {
 
 function base(): string {
   let u = (getStore().serverUrl || '').trim()
-  if (!u) u = 'http://localhost:8080'
+  if (!u) u = 'https://mosh-workforce.onrender.com'
   return u.replace(/\/+$/, '')
 }
 

@@ -180,7 +180,15 @@ export function loadStore() {
     const raw = localStorage.getItem(KEY)
     if (raw) {
       const data = JSON.parse(raw) as Partial<StoreState> & { activity?: ActivityEntry[] }
-      if (typeof data.serverUrl === 'string') patch.serverUrl = data.serverUrl
+      // Migration: the old default was http://localhost:8080. If a stored value
+      // is exactly that stale default, drop it so the console falls back to the
+      // public Render instance instead of trying a non-existent local server.
+      const stale = typeof data.serverUrl === 'string'
+        ? /^http:\/\/(localhost|127\.0\.0\.1):8080\/?$/i.test(data.serverUrl.trim())
+        : false
+      if (typeof data.serverUrl === 'string' && data.serverUrl.trim() && !stale) {
+        patch.serverUrl = data.serverUrl
+      }
       if (typeof data.token === 'string') patch.token = data.token
       if (typeof data.user === 'string' && data.user) patch.user = data.user
       if (Array.isArray(data.activity)) {

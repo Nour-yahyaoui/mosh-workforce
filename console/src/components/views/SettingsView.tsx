@@ -32,7 +32,7 @@ export default function SettingsView({ onChanged }: { onChanged: () => void }) {
 
   function apply() {
     updateConfig({
-      serverUrl: serverUrl.trim() || 'http://localhost:8080',
+      serverUrl: serverUrl.trim() || 'https://mosh-workforce.onrender.com',
       token: token.trim(),
       user: user.trim() || 'local',
     })
@@ -72,7 +72,7 @@ export default function SettingsView({ onChanged }: { onChanged: () => void }) {
             <input
               value={serverUrl}
               onChange={(e) => setServerUrl(e.target.value)}
-              placeholder="http://localhost:8080"
+              placeholder="https://mosh-workforce.onrender.com"
               onKeyDown={(e) => {
                 if (e.key === 'Enter') apply()
               }}
