@@ -1,20 +1,53 @@
-//! NeonDB (Postgres) persistence for chat history.
+//! NeonDB (Postgres) persistence for chat **sessions** and per-session
+//! message history.
 //!
 //! Uses sqlx with the runtime-tokio + rustls (ring) backend. If `DATABASE_URL`
-//! is not set or the connection fails, the server degrades to in-memory storage so
-//! chat still works — durability is added automatically once Neon is wired up.
+//! is not set or the connection fails, the server degrades to in-memory storage
+//! so chat still works — durability is added automatically once Neon is wired
+//! up.
+//!
+//! Each chat is a *session* with its own message history. This is what makes
+//! chats truly separate: a new session starts with a clean context, and Mosh
+//! never sees another chat's turns.
 
 use sqlx::PgPool;
+use std::collections::HashMap;
+use tokio::sync::Mutex;
 use uuid::Uuid;
+
+use serde::Serialize;
+
+/// A summary of a chat session (for the list endpoint).
+#[derive(Clone, Serialize)]
+pub struct SessionSummary {
+    pub id: String,
+    pub title: String,
+    pub message_count: i64,
+}
+
+/// A single stored message within a session.
+#[derive(Clone, Serialize)]
+pub struct SessionMessage {
+    pub role: String,
+    pub content: String,
+}
+
+/// In-memory fallback session state.
+struct MemSession {
+    title: String,
+    messages: Vec<SessionMessage>,
+}
 
 pub struct Db {
     pool: Option<PgPool>,
+    memory: Mutex<HashMap<String, MemSession>>,
 }
 
 impl Db {
     /// Connect to NeonDB if a URL is provided. Never fails the process: on any
     /// error it logs and continues in-memory.
     pub async fn init(url: Option<String>) -> Self {
+        let memory = Mutex::new(HashMap::new());
         match url {
             Some(url) if !url.trim().is_empty() => {
                 match sqlx::postgres::PgPoolOptions::new()
@@ -23,10 +56,24 @@ impl Db {
                     .await
                 {
                     Ok(pool) => {
-                        // Ensure the messages table exists.
+                        // Ensure the sessions + messages tables exist. The
+                        // messages table is backward compatible: session_id is
+                        // added for session-scoped chat, and stays NULL for the
+                        // legacy flat saves from the agents.
+                        let _ = sqlx::query(
+                            "CREATE TABLE IF NOT EXISTS sessions (
+                                id TEXT PRIMARY KEY,
+                                title TEXT NOT NULL,
+                                created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                                updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                            )",
+                        )
+                        .execute(&pool)
+                        .await;
                         let _ = sqlx::query(
                             "CREATE TABLE IF NOT EXISTS messages (
                                 id TEXT PRIMARY KEY,
+                                session_id TEXT,
                                 role TEXT NOT NULL,
                                 content TEXT NOT NULL,
                                 created_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -34,18 +81,33 @@ impl Db {
                         )
                         .execute(&pool)
                         .await;
+                        // Add the column to any pre-existing messages table.
+                        let _ = sqlx::query(
+                            "ALTER TABLE messages ADD COLUMN IF NOT EXISTS session_id TEXT",
+                        )
+                        .execute(&pool)
+                        .await;
                         log::info!("Connected to NeonDB (Postgres)");
-                        Self { pool: Some(pool) }
+                        Self {
+                            pool: Some(pool),
+                            memory,
+                        }
                     }
                     Err(e) => {
                         log::warn!("NeonDB connect failed ({}); running in-memory only", e);
-                        Self { pool: None }
+                        Self {
+                            pool: None,
+                            memory,
+                        }
                     }
                 }
             }
             _ => {
                 log::warn!("No DATABASE_URL set; running in-memory only");
-                Self { pool: None }
+                Self {
+                    pool: None,
+                    memory,
+                }
             }
         }
     }
@@ -54,19 +116,144 @@ impl Db {
         self.pool.is_some()
     }
 
-    /// Persist a single message. Best-effort: errors are logged, never fatal.
+    /// Persist a single message without a session (legacy; used by the agents).
+    /// Best-effort: errors are logged, never fatal.
     pub async fn save(&self, role: &str, content: &str) {
         if let Some(pool) = &self.pool {
             let id = Uuid::new_v4().to_string();
-            if let Err(e) = sqlx::query("INSERT INTO messages (id, role, content) VALUES ($1, $2, $3)")
-                .bind(id)
-                .bind(role)
-                .bind(content)
-                .execute(pool)
-                .await
+            if let Err(e) =
+                sqlx::query("INSERT INTO messages (id, role, content) VALUES ($1, $2, $3)")
+                    .bind(id)
+                    .bind(role)
+                    .bind(content)
+                    .execute(pool)
+                    .await
             {
                 log::warn!("NeonDB save failed: {}", e);
             }
         }
+    }
+
+    // ---- Session lifecycle ----------------------------------------------
+
+    /// Create a new chat session and return its id.
+    pub async fn create_session(&self, title: &str) -> String {
+        let id = Uuid::new_v4().to_string();
+        if let Some(pool) = &self.pool {
+            let _ = sqlx::query("INSERT INTO sessions (id, title) VALUES ($1, $2)")
+                .bind(&id)
+                .bind(title)
+                .execute(pool)
+                .await;
+        }
+        self.memory
+            .lock()
+            .await
+            .insert(id.clone(), MemSession { title: title.to_string(), messages: Vec::new() });
+        id
+    }
+
+    /// List sessions, most recently updated first.
+    pub async fn list_sessions(&self) -> Vec<SessionSummary> {
+        if let Some(pool) = &self.pool {
+            let rows = sqlx::query_as::<_, (String, String, i64)>(
+                "SELECT s.id, s.title, (SELECT count(*)::int8 FROM messages m WHERE m.session_id = s.id) \
+                 FROM sessions s ORDER BY s.updated_at DESC",
+            )
+            .fetch_all(pool)
+            .await;
+            return rows
+                .into_iter()
+                .map(|(id, title, count)| SessionSummary { id, title, message_count: count })
+                .collect();
+        }
+        let mem = self.memory.lock().await;
+        let mut out: Vec<SessionSummary> = mem
+            .iter()
+            .map(|(id, s)| SessionSummary {
+                id: id.clone(),
+                title: s.title.clone(),
+                message_count: s.messages.len() as i64,
+            })
+            .collect();
+        out.sort_by(|a, b| b.message_count.cmp(&a.message_count));
+        out
+    }
+
+    /// All messages of a session, in order.
+    pub async fn get_messages(&self, session_id: &str) -> Vec<SessionMessage> {
+        if let Some(pool) = &self.pool {
+            let rows = sqlx::query_as::<_, (String, String)>(
+                "SELECT role, content FROM messages WHERE session_id = $1 ORDER BY created_at ASC",
+            )
+            .bind(session_id)
+            .fetch_all(pool)
+            .await;
+            return rows
+                .into_iter()
+                .map(|(role, content)| SessionMessage { role, content })
+                .collect();
+        }
+        let mem = self.memory.lock().await;
+        mem.get(session_id)
+            .map(|s| s.messages.clone())
+            .unwrap_or_default()
+    }
+
+    /// Append a message to a session and bump its updated_at.
+    pub async fn save_message(&self, session_id: &str, role: &str, content: &str) {
+        if let Some(pool) = &self.pool {
+            let id = Uuid::new_v4().to_string();
+            let _ = sqlx::query(
+                "INSERT INTO messages (id, session_id, role, content) VALUES ($1, $2, $3, $4)",
+            )
+            .bind(id)
+            .bind(session_id)
+            .bind(role)
+            .bind(content)
+            .execute(pool)
+            .await;
+            let _ = sqlx::query("UPDATE sessions SET updated_at = now() WHERE id = $1")
+                .bind(session_id)
+                .execute(pool)
+                .await;
+        }
+        let mut mem = self.memory.lock().await;
+        if let Some(s) = mem.get_mut(session_id) {
+            s.messages.push(SessionMessage {
+                role: role.to_string(),
+                content: content.to_string(),
+            });
+        }
+    }
+
+    /// Rename a session.
+    pub async fn rename_session(&self, session_id: &str, title: &str) {
+        if let Some(pool) = &self.pool {
+            let _ = sqlx::query("UPDATE sessions SET title = $1 WHERE id = $2")
+                .bind(title)
+                .bind(session_id)
+                .execute(pool)
+                .await;
+        }
+        let mut mem = self.memory.lock().await;
+        if let Some(s) = mem.get_mut(session_id) {
+            s.title = title.to_string();
+        }
+    }
+
+    /// Delete a session and all its messages.
+    pub async fn delete_session(&self, session_id: &str) {
+        if let Some(pool) = &self.pool {
+            let _ = sqlx::query("DELETE FROM messages WHERE session_id = $1")
+                .bind(session_id)
+                .execute(pool)
+                .await;
+            let _ = sqlx::query("DELETE FROM sessions WHERE id = $1")
+                .bind(session_id)
+                .execute(pool)
+                .await;
+        }
+        self.memory.lock().await.remove(session_id);
     }
 }

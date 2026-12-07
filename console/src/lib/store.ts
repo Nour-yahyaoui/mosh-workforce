@@ -105,6 +105,33 @@ export const emptyUsage = (): Usage => ({
   lastActive: Date.now(),
 })
 
+// ---- Chat sessions -------------------------------------------------------
+// Separate, persisted chats. Each chat is bound to a server session id so
+// Mosh keeps isolated context (a new chat starts clean and never sees another
+// chat's turns). Chats are persisted to localStorage and synced from the
+// server on load.
+
+export type ChatMessage = {
+  id: number
+  role: 'user' | 'assistant'
+  text: string
+  status?: 'streaming' | 'done' | 'error'
+  /** Optional guided-integration build state (ask-first agent/tool flow). */
+  build?: unknown
+}
+
+export type Chat = {
+  /** Local id (UI key). */
+  id: string
+  /** Server session id — the isolated context Mosh uses for this chat. */
+  sessionId: string
+  title: string
+  messages: ChatMessage[]
+  updatedAt: number
+}
+
+export type ChatList = Chat[]
+
 export type StoreState = {
   /** The Mosh server base URL. Defaults to the public Render instance. */
   serverUrl: string
@@ -119,6 +146,8 @@ export type StoreState = {
   lastCheck: number
   /** Local usage counters + demo rosters for the Usage tab. */
   usage: Usage
+  /** Persisted, separate chat sessions (each bound to a server session id). */
+  chats: ChatList
 }
 
 let state: StoreState = {
@@ -129,6 +158,7 @@ let state: StoreState = {
   serverStatus: null,
   lastCheck: 0,
   usage: emptyUsage(),
+  chats: [],
 }
 
 // Hooks are exported from this module too, so disable the fast-refresh lint
@@ -166,6 +196,7 @@ function persist() {
         user: state.user,
         activity: state.activity,
         usage: state.usage,
+        chats: state.chats,
       }),
     )
   } catch {
@@ -204,6 +235,42 @@ export function loadStore() {
         u.toolsIntegrated = Array.isArray(u.toolsIntegrated) ? u.toolsIntegrated.slice(0, 50) : []
         u.scenarioTests = Array.isArray(u.scenarioTests) ? u.scenarioTests.slice(0, 50) : []
         patch.usage = u
+      }
+      if (Array.isArray(data.chats)) {
+        // Restore persisted chats. Keep messages sane; drop anything without a
+        // server session id (those never had isolated context).
+        const chats: ChatList = data.chats
+          .filter(
+            (c) =>
+              c &&
+              typeof c.id === 'string' &&
+              typeof c.sessionId === 'string' &&
+              c.sessionId,
+          )
+          .map((c) => ({
+            id: c.id,
+            sessionId: c.sessionId,
+            title: typeof c.title === 'string' && c.title ? c.title : 'New chat',
+            updatedAt: Number(c.updatedAt) || 0,
+            messages: Array.isArray(c.messages)
+              ? c.messages
+                  .filter(
+                    (m) =>
+                      m &&
+                      (m.role === 'user' || m.role === 'assistant') &&
+                      typeof m.text === 'string',
+                  )
+                  .map((m, i) => ({
+                    id: Number(m.id) > 0 ? Number(m.id) : i + 1,
+                    role: m.role,
+                    text: m.text,
+                    status: 'done' as const,
+                    build: m.build,
+                  }))
+              : [],
+          }))
+          .sort((a, b) => b.updatedAt - a.updatedAt)
+        patch.chats = chats
       }
     }
   } catch {
@@ -289,6 +356,65 @@ export function recordUsage(patch: Partial<Usage>) {
 /** Reset all usage counters and demo rosters (used by the Usage tab). */
 export function resetUsage() {
   state = { ...state, usage: emptyUsage() }
+  emit()
+  persist()
+}
+
+// ---- Chat session helpers -----------------------------------------------
+
+/** A local id that's unique within this browser session. */
+export function newLocalId(prefix = 'chat'): string {
+  return `${prefix}-${Date.now().toString(36)}-${(++_aid).toString(36)}`
+}
+
+/** Insert a new chat and make it the active chat. Returns the local chat id. */
+export function addChat(sessionId: string, title = 'New chat'): string {
+  const id = newLocalId('chat')
+  const chat: Chat = {
+    id,
+    sessionId,
+    title,
+    messages: [],
+    updatedAt: Date.now(),
+  }
+  state = { ...state, chats: [chat, ...state.chats] }
+  emit()
+  persist()
+  return id
+}
+
+/** Update a single chat's fields (messages/title/sessionId/updatedAt). */
+export function updateChat(id: string, patch: Partial<Omit<Chat, 'id'>>) {
+  state = {
+    ...state,
+    chats: state.chats.map((c) => (c.id === id ? { ...c, ...patch } : c)),
+  }
+  emit()
+  persist()
+}
+
+/** Append messages to a chat, bumping its updatedAt. */
+export function appendChatMessages(id: string, messages: ChatMessage[]) {
+  state = {
+    ...state,
+    chats: state.chats.map((c) =>
+      c.id === id ? { ...c, messages: [...c.messages, ...messages], updatedAt: Date.now() } : c,
+    ),
+  }
+  emit()
+  persist()
+}
+
+/** Remove a chat entirely (from the UI; the server session is deleted too). */
+export function removeChat(id: string) {
+  state = { ...state, chats: state.chats.filter((c) => c.id !== id) }
+  emit()
+  persist()
+}
+
+/** Replace the whole chat list (e.g. after syncing titles from the server). */
+export function setChats(chats: ChatList) {
+  state = { ...state, chats }
   emit()
   persist()
 }

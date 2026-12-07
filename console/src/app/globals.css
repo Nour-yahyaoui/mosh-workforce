@@ -1038,6 +1038,201 @@ table.act td.summary {
   border-radius: var(--radius);
 }
 
+/* ---- chat view: separate, saved chats --------------------------------- */
+.chat-view {
+  position: relative;
+}
+
+/* Chat list panel — docked sidebar on desktop, slide-over on mobile. */
+.chat-list {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-2);
+  border-right: 1px solid var(--border);
+  min-height: 0;
+  flex-shrink: 0;
+}
+.chat-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 14px 10px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.chat-list-title {
+  font-weight: 700;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.chat-sync {
+  font-size: 10px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.chat-list-items {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+}
+.chat-list-empty {
+  padding: 14px;
+  font-size: 12px;
+  color: var(--faint);
+  text-align: center;
+}
+.chat-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 9px 10px;
+  cursor: pointer;
+  color: var(--text);
+  font-family: inherit;
+  transition: background 0.12s, border-color 0.12s;
+}
+.chat-item:hover {
+  background: var(--surface);
+}
+.chat-item.active {
+  background: var(--surface-2);
+  border-color: var(--border-light);
+}
+.chat-item-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.chat-item-title {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chat-item-sub {
+  font-size: 11px;
+  color: var(--faint);
+}
+.chat-item-del {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-sm);
+  color: var(--faint);
+  cursor: pointer;
+  transition: color 0.12s, background 0.12s;
+}
+.chat-item-del:hover {
+  color: var(--danger);
+  background: var(--danger-bg);
+}
+
+/* Overlay behind the slide-over list on mobile. */
+.chat-overlay {
+  display: none;
+}
+
+/* Active-chat column. */
+.chat-main {
+  min-width: 0;
+}
+.chat-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.chat-header-title {
+  font-weight: 700;
+  font-size: 14px;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.icon-btn {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.12s;
+}
+.icon-btn:hover {
+  background: var(--surface-2);
+}
+.chat-menu-btn {
+  display: none;
+  flex-direction: column;
+  gap: 3px;
+}
+.hamburger {
+  display: block;
+  width: 16px;
+  height: 2px;
+  background: var(--text);
+  border-radius: 2px;
+}
+
+.chat-empty {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+.chat-empty-inner {
+  max-width: 360px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.chat-empty-emoji {
+  font-size: 40px;
+}
+.chat-empty h2 {
+  font-size: 18px;
+}
+.chat-empty p {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+/* Composer keeps its own scroll behavior inside the chat column. */
+.chat-main .messages {
+  flex: 1;
+}
+
+/* ---- mobile bottom navigation ------------------------------------------ */
+.bottom-nav {
+  display: none;
+}
+
 @media (max-width: 720px) {
   .app {
     grid-template-columns: 1fr;
@@ -1047,5 +1242,87 @@ table.act td.summary {
   }
   .split {
     flex-direction: column;
+  }
+
+  /* ---- chat list becomes a slide-over ---- */
+  .chat-list {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(82vw, 320px);
+    z-index: 40;
+    transform: translateX(-105%);
+    transition: transform 0.22s ease;
+    box-shadow: 0 0 40px rgba(0, 0, 0, 0.5);
+  }
+  .chat-list.open {
+    transform: translateX(0);
+  }
+  .chat-overlay {
+    display: block;
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.5);
+    z-index: 30;
+  }
+  .chat-menu-btn {
+    display: flex;
+  }
+
+  /* ---- bottom navigation bar ---- */
+  .bottom-nav {
+    display: flex;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 50;
+    background: var(--bg-2);
+    border-top: 1px solid var(--border);
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+    justify-content: space-around;
+  }
+  .bottom-nav-item {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 6px 2px;
+    border: none;
+    background: transparent;
+    color: var(--faint);
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 600;
+    cursor: pointer;
+    border-radius: var(--radius-sm);
+    transition: color 0.12s;
+    min-width: 0;
+  }
+  .bottom-nav-item.active {
+    color: var(--accent);
+  }
+  .bottom-nav-item svg {
+    font-size: 21px;
+  }
+
+  /* Leave room for the bottom nav so content/composer aren't hidden. */
+  .app {
+    height: 100vh;
+    height: 100dvh;
+  }
+  .main {
+    padding-bottom: 64px;
+  }
+  .topbar {
+    padding-bottom: 10px;
+  }
+  .messages {
+    padding-bottom: 72px !important;
+  }
+  .composer {
+    padding-bottom: calc(16px + 60px);
   }
 }

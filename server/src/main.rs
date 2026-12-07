@@ -39,7 +39,6 @@ pub struct AppState {
     pub model: String,
     pub groq_url: String,
     pub db: db::Db,
-    pub history: tokio::sync::Mutex<Vec<brain::ChatMsg>>,
     pub files_dir: PathBuf,
     pub agent: agent::SupportAgent,
     pub research: agent::ResearchAgent,
@@ -48,6 +47,10 @@ pub struct AppState {
 #[derive(Deserialize)]
 struct ChatRequest {
     message: String,
+    /// The chat session this message belongs to. If absent, a new session is
+    /// created so the reply still has clean, isolated context.
+    #[serde(default)]
+    session_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -355,30 +358,39 @@ async fn chat(body: web::Json<ChatRequest>, state: web::Data<AppState>) -> HttpR
         return HttpResponse::BadRequest().json(json!({ "error": "empty message" }));
     }
 
-    // Build context from recent history, record the user turn.
-    // Always inject the Mosh system prompt first so the model stays in character.
+    // Resolve (or create) the chat session. A session gives Mosh isolated
+    // context — a new session starts clean and never sees another chat's turns.
+    let session_id = match &body.session_id {
+        Some(s) if !s.trim().is_empty() => s.trim().to_string(),
+        _ => state.db.create_session("New chat").await,
+    };
+
+    // Build context from THIS session's history only. Always inject the Mosh
+    // system prompt first so the model stays in character.
+    let prior = state.db.get_messages(&session_id).await;
+    let was_empty = prior.is_empty();
     let mut messages = Vec::new();
     messages.push(brain::ChatMsg {
         role: "system".into(),
         content: brain::MOSH_SYSTEM_PROMPT.to_string(),
     });
-    {
-        let mut hist = state.history.lock().await;
-        messages.extend(hist.iter().skip(hist.len().saturating_sub(20)).cloned());
-        hist.push(brain::ChatMsg {
-            role: "user".into(),
-            content: user_msg.clone(),
+    let start = prior.len().saturating_sub(20);
+    for m in prior.into_iter().skip(start) {
+        messages.push(brain::ChatMsg {
+            role: m.role,
+            content: m.content,
         });
-        if hist.len() > 40 {
-            let drop = hist.len() - 40;
-            hist.drain(0..drop);
-        }
+    }
+    state.db.save_message(&session_id, "user", &user_msg).await;
+    // Auto-title the session from the first message.
+    if was_empty {
+        let title: String = user_msg.chars().take(40).collect();
+        state.db.rename_session(&session_id, &title).await;
     }
     messages.push(brain::ChatMsg {
         role: "user".into(),
         content: user_msg.clone(),
     });
-    state.db.save("user", &user_msg).await;
 
     // Open a Groq stream (rotating keys on failure).
     let resp = match brain::open_stream(&state, &messages).await {
@@ -391,6 +403,7 @@ async fn chat(body: web::Json<ChatRequest>, state: web::Data<AppState>) -> HttpR
 
     let words = brain::word_stream(resp).await;
     let st = state.clone();
+    let sid = session_id.clone();
     let s = async_stream::stream! {
         let mut words = words;
         let mut full = String::new();
@@ -399,16 +412,9 @@ async fn chat(body: web::Json<ChatRequest>, state: web::Data<AppState>) -> HttpR
             let ev = json!({ "type": "word", "word": word }).to_string();
             yield Ok::<Bytes, actix_web::Error>(Bytes::from(format!("data: {}\n\n", ev)));
         }
-        // Persist + record the assistant turn.
-        st.db.save("assistant", &full).await;
-        let mut hist = st.history.lock().await;
-        hist.push(brain::ChatMsg { role: "assistant".into(), content: full });
-        if hist.len() > 40 {
-            let drop = hist.len() - 40;
-            hist.drain(0..drop);
-        }
-        drop(hist);
-        let ev = json!({ "type": "done", "word": "" }).to_string();
+        // Persist + record the assistant turn in this session.
+        st.db.save_message(&sid, "assistant", &full).await;
+        let ev = json!({ "type": "done", "session_id": sid, "word": "" }).to_string();
         yield Ok::<Bytes, actix_web::Error>(Bytes::from(format!("data: {}\n\n", ev)));
     };
 
@@ -417,6 +423,43 @@ async fn chat(body: web::Json<ChatRequest>, state: web::Data<AppState>) -> HttpR
         .insert_header(("Cache-Control", "no-cache"))
         .insert_header(("X-Accel-Buffering", "no"))
         .streaming(s)
+}
+
+// ---------------------------------------------------------------------------
+// Chat sessions — separate, persisted chats so each one keeps its own context.
+// ---------------------------------------------------------------------------
+
+/// `POST /api/sessions` — create a new chat session. Returns its id.
+#[post("/api/sessions")]
+async fn create_session(state: web::Data<AppState>) -> HttpResponse {
+    let id = state.db.create_session("New chat").await;
+    HttpResponse::Ok().json(json!({ "session_id": id }))
+}
+
+/// `GET /api/sessions` — list all chat sessions (most recent first).
+#[get("/api/sessions")]
+async fn list_sessions(state: web::Data<AppState>) -> HttpResponse {
+    let sessions = state.db.list_sessions().await;
+    HttpResponse::Ok().json(json!({ "count": sessions.len(), "sessions": sessions }))
+}
+
+/// `GET /api/sessions/{id}/messages` — get a session's full message history.
+#[get("/api/sessions/{id}/messages")]
+async fn session_messages(
+    path: web::Path<String>,
+    state: web::Data<AppState>,
+) -> HttpResponse {
+    let id = path.into_inner();
+    let messages = state.db.get_messages(&id).await;
+    HttpResponse::Ok().json(json!({ "session_id": id, "messages": messages }))
+}
+
+/// `DELETE /api/sessions/{id}` — delete a session and its messages.
+#[delete("/api/sessions/{id}")]
+async fn delete_session(path: web::Path<String>, state: web::Data<AppState>) -> HttpResponse {
+    let id = path.into_inner();
+    state.db.delete_session(&id).await;
+    HttpResponse::Ok().json(json!({ "deleted": id }))
 }
 
 fn sse_error(msg: &str) -> HttpResponse {
@@ -542,7 +585,6 @@ async fn main() -> std::io::Result<()> {
         model,
         groq_url,
         db,
-        history: tokio::sync::Mutex::new(Vec::new()),
         files_dir,
         agent,
         research,
@@ -589,6 +631,10 @@ async fn main() -> std::io::Result<()> {
             .service(health)
             .service(status)
             .service(chat)
+            .service(create_session)
+            .service(list_sessions)
+            .service(session_messages)
+            .service(delete_session)
             .service(list_files)
             .service(get_file)
             .service(whatsapp_verify)

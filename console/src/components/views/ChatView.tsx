@@ -1,8 +1,17 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { streamChat } from '@/lib/api'
-import { recordActivity, recordUsage, useStore } from '@/lib/store'
+import { api, streamChat } from '@/lib/api'
+import {
+  appendChatMessages,
+  addChat,
+  recordActivity,
+  recordUsage,
+  removeChat,
+  useStore,
+  updateChat,
+  type ChatMessage,
+} from '@/lib/store'
 import {
   cancelMessage,
   detectIntent,
@@ -14,7 +23,7 @@ import {
   type LogLine,
   type PipelineStage,
 } from '@/lib/build'
-import { IconBolt, IconCheck, IconDownload } from '../icons'
+import { IconBolt, IconCheck, IconDownload, IconPlus, IconTrash } from '../icons'
 import Markdown from '../Markdown'
 
 type StreamStatus = 'streaming' | 'done' | 'error'
@@ -53,7 +62,6 @@ type Message = {
   build?: BuildState
 }
 
-let _mid = 0
 let _lid = 0
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -73,7 +81,257 @@ const STAGE_ORDER: PipelineStage[] = ['think', 'download', 'integrate', 'verify'
 
 export default function ChatView() {
   const store = useStore()
-  const [messages, setMessages] = useState<Message[]>([])
+  const chats = store.chats
+  const [activeId, setActiveId] = useState<string | null>(chats[0]?.id ?? null)
+  // Mobile: show the chat list as a full panel until the user opens a chat.
+  const [showList, setShowList] = useState(false)
+  const [creating, setCreating] = useState(false)
+  const [syncing, setSyncing] = useState(false)
+
+  // Keep the active id valid as chats come and go.
+  const activeChat = chats.find((c) => c.id === activeId) ?? chats[0] ?? null
+  const effectiveActiveId = activeChat?.id ?? null
+
+  // On first mount, ensure there is at least one chat and sync titles from the
+  // server so chats created on other devices show up.
+  useEffect(() => {
+    let cancelled = false
+    async function init() {
+      try {
+        const { sessions } = await api.listSessions()
+        if (cancelled) return
+        // Merge: any server session we don't already have becomes a chat entry.
+        const known = new Set(chats.map((c) => c.sessionId))
+        const merged = [...chats]
+        for (const s of sessions) {
+          if (!known.has(s.id)) {
+            merged.push({
+              id: `chat-srv-${s.id}`,
+              sessionId: s.id,
+              title: s.title || 'New chat',
+              messages: [],
+              updatedAt: Date.now(),
+            })
+          }
+        }
+        merged.sort((a, b) => b.updatedAt - a.updatedAt)
+        if (merged.length !== chats.length) {
+          // setChats imported lazily via store update; use the helper.
+          const { setChats } = await import('@/lib/store')
+          if (!cancelled) setChats(merged)
+        }
+      } catch {
+        /* server may be unreachable; keep local chats as-is */
+      }
+    }
+    if (chats.length === 0 && !creating) {
+      init()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  async function newChat() {
+    if (creating) return
+    setCreating(true)
+    try {
+      const { session_id } = await api.createSession()
+      const id = addChat(session_id, 'New chat')
+      setActiveId(id)
+      setShowList(false)
+    } catch {
+      // Fallback: create a chat with a local-only session id. The server will
+      // still create a fresh session on the first message (session_id omitted).
+      const id = addChat('', 'New chat')
+      setActiveId(id)
+      setShowList(false)
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  async function openChat(id: string) {
+    const chat = chats.find((c) => c.id === id)
+    if (!chat) return
+    setActiveId(id)
+    setShowList(false)
+    // If this chat came from the server but has no locally-cached messages,
+    // pull its messages so the history is shown.
+    if (chat.messages.length === 0 && chat.sessionId) {
+      try {
+        const { messages } = await api.getSessionMessages(chat.sessionId)
+        const mapped: ChatMessage[] = messages.map((m, i) => ({
+          id: i + 1,
+          role: m.role === 'user' ? 'user' : 'assistant',
+          text: m.content,
+          status: 'done' as const,
+        }))
+        if (mapped.length) appendChatMessages(id, mapped)
+      } catch {
+        /* ignore; a fresh send will still work */
+      }
+    }
+  }
+
+  async function deleteChat(id: string) {
+    const chat = chats.find((c) => c.id === id)
+    try {
+      if (chat?.sessionId) await api.deleteSession(chat.sessionId)
+    } catch {
+      /* delete locally even if the server call fails */
+    }
+    removeChat(id)
+    const remaining = store.chats.filter((c) => c.id !== id)
+    if (activeId === id) setActiveId(remaining[0]?.id ?? null)
+  }
+
+  // Sync titles + ordering from the server after chats are used.
+  useEffect(() => {
+    if (!activeChat || activeChat.messages.length === 0) return
+    let cancelled = false
+    async function sync() {
+      setSyncing(true)
+      try {
+        const { sessions } = await api.listSessions()
+        if (cancelled) return
+        const bySession = new Map(sessions.map((s) => [s.id, s]))
+        for (const c of chats) {
+          const s = c.sessionId ? bySession.get(c.sessionId) : undefined
+          if (s && s.title && s.title !== c.title && s.title !== 'New chat') {
+            updateChat(c.id, { title: s.title })
+          }
+        }
+      } catch {
+        /* ignore */
+      } finally {
+        if (!cancelled) setSyncing(false)
+      }
+    }
+    sync()
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeChat?.messages.length])
+
+  const listCount = chats.length
+
+  return (
+    <div className="view chat-view" style={{ padding: 0, display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
+      {/* ---- Chat list panel (slides in on mobile, docked on desktop) ---- */}
+      <aside className={`chat-list ${showList ? 'open' : ''}`} aria-hidden={!showList}>
+        <div className="chat-list-head">
+          <div className="chat-list-title">
+            Chats
+            {syncing && <span className="chat-sync">syncing…</span>}
+          </div>
+          <button className="btn sm" onClick={newChat} disabled={creating} title="New chat">
+            <IconPlus /> New
+          </button>
+        </div>
+
+        <div className="chat-list-items">
+          {listCount === 0 && (
+            <div className="chat-list-empty">No chats yet. Start a new one to begin.</div>
+          )}
+          {chats.map((c) => (
+            <button
+              key={c.id}
+              className={`chat-item ${effectiveActiveId === c.id ? 'active' : ''}`}
+              onClick={() => openChat(c.id)}
+            >
+              <span className="chat-item-main">
+                <span className="chat-item-title">{c.title || 'New chat'}</span>
+                <span className="chat-item-sub">
+                  {c.messages.length} message{c.messages.length === 1 ? '' : 's'}
+                </span>
+              </span>
+              <span
+                className="chat-item-del"
+                role="button"
+                tabIndex={0}
+                title="Delete chat"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  deleteChat(c.id)
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.stopPropagation()
+                    e.preventDefault()
+                    deleteChat(c.id)
+                  }
+                }}
+              >
+                <IconTrash />
+              </span>
+            </button>
+          ))}
+        </div>
+      </aside>
+
+      {/* ---- Overlay for the list on mobile ---- */}
+      {showList && <div className="chat-overlay" onClick={() => setShowList(false)} />}
+
+      {/* ---- Active chat + composer ---- */}
+      <div className="chat-main" style={{ display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1 }}>
+        {effectiveActiveId ? (
+          <>
+            <header className="chat-header">
+              <button
+                className="icon-btn chat-menu-btn"
+                onClick={() => setShowList((v) => !v)}
+                aria-label="Toggle chat list"
+              >
+                <span className="hamburger" />
+                <span className="hamburger" />
+                <span className="hamburger" />
+              </button>
+              <div className="chat-header-title">{activeChat?.title || 'New chat'}</div>
+              <button className="icon-btn" onClick={newChat} aria-label="New chat" title="New chat">
+                <IconPlus />
+              </button>
+            </header>
+            <ChatSession chatId={effectiveActiveId} sessionId={activeChat?.sessionId || ''} />
+          </>
+        ) : (
+          <EmptyChat onNew={newChat} />
+        )}
+      </div>
+    </div>
+  )
+}
+
+function EmptyChat({ onNew }: { onNew: () => void }) {
+  return (
+    <div className="chat-empty">
+      <div className="chat-empty-inner">
+        <div className="chat-empty-emoji">💬</div>
+        <h2>Start a chat</h2>
+        <p>
+          Each chat is a separate, saved session. Mosh keeps its own context per chat, so a new
+          chat always starts clean and never mixes in an old conversation.
+        </p>
+        <button className="btn" onClick={onNew}>
+          <IconPlus /> New chat
+        </button>
+      </div>
+    </div>
+  )
+}
+
+// ---- one chat session ----------------------------------------------------
+
+function ChatSession({ chatId, sessionId }: { chatId: string; sessionId: string }) {
+  const store = useStore()
+  const chat = store.chats.find((c) => c.id === chatId)
+  const messages: ChatMessage[] = chat?.messages ?? []
+  // Keep the latest chat in a ref so streaming callbacks read fresh messages
+  // even though they fire after this render's closure has gone stale.
+  const chatRef = useRef(chat)
+  useEffect(() => {
+    chatRef.current = chat
+  }, [chat])
+
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const messagesEl = useRef<HTMLDivElement>(null)
@@ -81,17 +339,8 @@ export default function ChatView() {
   const frameRef = useRef<number | null>(null)
   // Abort flags for in-flight pipelines, keyed by message id.
   const ctrlRef = useRef<Map<number, { aborted: boolean }>>(new Map())
-  // Latest messages, so async pipeline loops read fresh state instead of a
-  // stale closure.
-  const messagesRef = useRef<Message[]>([])
-  useEffect(() => {
-    messagesRef.current = messages
-  }, [messages])
-  // Latest usage, so counters increment accurately inside async loops.
-  const usageRef = useRef(store.usage)
-  useEffect(() => {
-    usageRef.current = store.usage
-  }, [store.usage])
+  // Local message counter — scoped per session, so ids never collide across chats.
+  const midRef = useRef(0)
 
   const requestScroll = () => {
     if (frameRef.current != null) return
@@ -110,24 +359,25 @@ export default function ChatView() {
     }
   }, [])
 
-  // ---- helpers to mutate a single message --------------------------------
+  // Auto-title the chat from its first user message.
+  useEffect(() => {
+    if (chat && chat.title === 'New chat' && messages.length > 0) {
+      const first = messages[0]
+      if (first.role === 'user' && first.text) {
+        updateChat(chatId, { title: first.text.slice(0, 40) })
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages.length])
 
-  const patchMessage = (id: number, patch: Partial<Message>) =>
-    setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, ...patch } : m)))
+  // ---- local message helpers (operate on the store) --------------------
 
-  const patchBuild = (id: number, patch: Partial<BuildState>) =>
-    setMessages((prev) =>
-      prev.map((m) =>
-        m.id === id && m.build ? { ...m, build: { ...m.build, ...patch } } : m,
-      ),
-    )
+  const patchMessage = (id: number, patch: Partial<ChatMessage>) =>
+    updateChat(chatId, {
+      messages: (chatRef.current?.messages ?? []).map((m) => (m.id === id ? { ...m, ...patch } : m)),
+    })
 
-  const addLog = (id: number, stage: PipelineStage, kind: LogLine['kind'], text: string) => {
-    const m = messagesRef.current.find((x) => x.id === id)
-    if (!m?.build) return
-    const line: LogLine = { id: ++_lid, stage, kind, text, at: Date.now() }
-    patchBuild(id, { stage, log: [...m.build.log, line].slice(-60) })
-  }
+  const nextId = () => ++midRef.current
 
   // ---- free streaming chat (real server) ---------------------------------
 
@@ -135,16 +385,16 @@ export default function ChatView() {
     setInput('')
     setBusy(true)
 
-    const userId = ++_mid
-    const assistantId = ++_mid
-    recordUsage({ chatsSent: usageRef.current.chatsSent + 1 })
+    const userId = nextId()
+    const assistantId = nextId()
+    recordUsage({ chatsSent: store.usage.chatsSent + 1 })
     recordActivity({ action: 'chat.send', target: 'chat', summary: text })
 
-    setMessages((prev) => [
-      ...prev,
-      { id: userId, role: 'user', text },
+    appendChatMessages(chatId, [
+      { id: userId, role: 'user', text, status: 'done' },
       { id: assistantId, role: 'assistant', text: '', status: 'streaming' },
     ])
+    // Give React a tick to paint, then start the stream.
     requestScroll()
 
     let pending = ''
@@ -155,30 +405,28 @@ export default function ChatView() {
       if (!pending) return
       const chunk = pending
       pending = ''
-      setMessages((prev) =>
-        prev.map((m) => (m.id === assistantId ? { ...m, text: (m.text || '') + chunk } : m)),
-      )
+      patchMessage(assistantId, { text: (getText(assistantId) || '') + chunk })
       requestScroll()
     }
 
     cancelRef.current = streamChat(text, {
+      sessionId: sessionId || undefined,
       onWord(word) {
         if (!word) return
         pending += word
         words += 1
         if (raf == null) raf = requestAnimationFrame(flush)
       },
-      onDone() {
+      onDone(_full, resolvedSessionId) {
         if (raf != null) cancelAnimationFrame(raf)
         raf = null
         const rest = pending
         pending = ''
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === assistantId ? { ...m, text: (m.text || '') + rest, status: 'done' } : m,
-          ),
-        )
-        if (words) recordUsage({ wordsReceived: usageRef.current.wordsReceived + words })
+        patchMessage(assistantId, { text: (getText(assistantId) || '') + rest, status: 'done' })
+        if (resolvedSessionId && resolvedSessionId !== sessionId) {
+          updateChat(chatId, { sessionId: resolvedSessionId })
+        }
+        if (words) recordUsage({ wordsReceived: store.usage.wordsReceived + words })
         requestScroll()
         setBusy(false)
         cancelRef.current = null
@@ -187,18 +435,17 @@ export default function ChatView() {
         if (raf != null) cancelAnimationFrame(raf)
         raf = null
         pending = ''
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === assistantId
-              ? { ...m, text: (m.text ? m.text + '\n' : '') + '⚠ ' + err, status: 'error' }
-              : m,
-          ),
-        )
+        patchMessage(assistantId, {
+          text: (getText(assistantId) ? getText(assistantId) + '\n' : '') + '⚠ ' + err,
+          status: 'error',
+        })
         setBusy(false)
         cancelRef.current = null
       },
     })
   }
+
+  const getText = (id: number) => chatRef.current?.messages.find((m) => m.id === id)?.text
 
   // ---- guided integration flow (ask-first, then step-by-step) ------------
 
@@ -206,8 +453,9 @@ export default function ChatView() {
     setInput('')
     setBusy(true)
 
-    const userId = ++_mid
-    const assistantId = ++_mid
+    const userId = nextId()
+    const assistantId = nextId()
+
     const selected: Selected =
       kind === 'agent'
         ? (() => {
@@ -243,39 +491,48 @@ export default function ChatView() {
       test: { input: '', reply: '', state: 'idle' },
     }
 
-    recordUsage({ integrationsProposed: usageRef.current.integrationsProposed + 1 })
+    recordUsage({ integrationsProposed: store.usage.integrationsProposed + 1 })
     recordActivity({ action: `build.${kind}.propose`, target: selected.id, summary: scenario })
 
-    setMessages((prev) => [
-      ...prev,
-      { id: userId, role: 'user', text },
-      { id: assistantId, role: 'assistant', build },
+    appendChatMessages(chatId, [
+      { id: userId, role: 'user', text, status: 'done' },
+      {
+        id: assistantId,
+        role: 'assistant',
+        text: '',
+        status: 'done',
+        build,
+      },
     ])
     requestScroll()
   }
 
-  async function approveBuild(id: number) {
-    const msg = messages.find((m) => m.id === id)
+  async function approveBuild(ts: number) {
+    const msg = chat?.messages.find((m) => m.id === ts) as (ChatMessage & { build?: BuildState }) | undefined
     const build = msg?.build
     if (!build || build.stage !== 'proposal') return
 
     const ctrl = { aborted: false }
-    ctrlRef.current.set(id, ctrl)
+    ctrlRef.current.set(ts, ctrl)
 
-    recordUsage({ integrationsApproved: usageRef.current.integrationsApproved + 1 })
-    recordActivity({ action: `build.${build.kind}.approve`, target: build.selected.id, summary: build.scenario })
+    recordUsage({ integrationsApproved: store.usage.integrationsApproved + 1 })
+    recordActivity({
+      action: `build.${build.kind}.approve`,
+      target: build.selected.id,
+      summary: build.scenario,
+    })
 
     for (const def of PIPELINE) {
       if (ctrl.aborted) break
-      patchBuild(id, { stage: def.stage })
+      patchBuild(ts, { stage: def.stage })
       const [start, end] = STAGE_RANGE[def.stage]
       const stepCount = def.hints.length
       for (let i = 0; i < stepCount; i++) {
         if (ctrl.aborted) break
         const prog = Math.round(start + ((end - start) * (i + 1)) / stepCount)
-        patchBuild(id, { progress: prog })
-        addLog(id, def.stage, 'think', def.hints[i])
-        recordUsage({ pipelineSteps: usageRef.current.pipelineSteps + 1 })
+        patchBuild(ts, { progress: prog })
+        addLog(ts, def.stage, 'think', def.hints[i])
+        recordUsage({ pipelineSteps: store.usage.pipelineSteps + 1 })
         recordActivity({
           action: `build.${build.kind}.${def.stage}`,
           target: build.selected.id,
@@ -285,29 +542,38 @@ export default function ChatView() {
       }
     }
 
-    ctrlRef.current.delete(id)
+    ctrlRef.current.delete(ts)
     if (ctrl.aborted) return
 
-    // Verify the picked item into the demo roster.
     const t = scenarioTest(build.selected.name, build.kind)
-    patchBuild(id, {
+    patchBuild(ts, {
       stage: 'ready',
       progress: 100,
       test: { input: t.input, reply: t.reply, state: 'idle' },
     })
-    recordActivity({ action: `build.${build.kind}.ready`, target: build.selected.id, summary: build.selected.name })
+    recordActivity({
+      action: `build.${build.kind}.ready`,
+      target: build.selected.id,
+      summary: build.selected.name,
+    })
     if (build.kind === 'agent') {
       recordUsage({
         agentsIntegrated: [
-          { id: build.selected.id, name: build.selected.name, role: build.selected.role || '', description: build.selected.description || '', ts: Date.now() },
-          ...usageRef.current.agentsIntegrated,
+          {
+            id: build.selected.id,
+            name: build.selected.name,
+            role: build.selected.role || '',
+            description: build.selected.description || '',
+            ts: Date.now(),
+          },
+          ...store.usage.agentsIntegrated,
         ].slice(0, 50),
       })
     } else {
       recordUsage({
         toolsIntegrated: [
           { id: build.selected.id, name: build.selected.name, category: build.selected.category || '', ts: Date.now() },
-          ...usageRef.current.toolsIntegrated,
+          ...store.usage.toolsIntegrated,
         ].slice(0, 50),
       })
     }
@@ -315,38 +581,63 @@ export default function ChatView() {
     requestScroll()
   }
 
-  function cancelBuild(id: number) {
-    const ctrl = ctrlRef.current.get(id)
+  function cancelBuild(ts: number) {
+    const ctrl = ctrlRef.current.get(ts)
     if (ctrl) ctrl.aborted = true
-    const msg = messages.find((m) => m.id === id)
+    const msg = chat?.messages.find((m) => m.id === ts) as (ChatMessage & { build?: BuildState }) | undefined
     const build = msg?.build
     if (!build) return
-    ctrlRef.current.delete(id)
-    patchBuild(id, { stage: 'cancelled' })
-    recordUsage({ integrationsCancelled: usageRef.current.integrationsCancelled + 1 })
-    recordActivity({ action: `build.${build.kind}.cancel`, target: build.selected.id, summary: build.scenario })
-    addLog(id, 'cancelled', 'warn', cancelMessage(build.kind, build.selected.name))
+    ctrlRef.current.delete(ts)
+    patchBuild(ts, { stage: 'cancelled' })
+    recordUsage({ integrationsCancelled: store.usage.integrationsCancelled + 1 })
+    recordActivity({
+      action: `build.${build.kind}.cancel`,
+      target: build.selected.id,
+      summary: build.scenario,
+    })
+    addLog(ts, 'cancelled', 'warn', cancelMessage(build.kind, build.selected.name))
     setBusy(false)
     requestScroll()
   }
 
-  async function runTest(id: number) {
-    const msg = messages.find((m) => m.id === id)
+  async function runTest(ts: number) {
+    const msg = chat?.messages.find((m) => m.id === ts) as (ChatMessage & { build?: BuildState }) | undefined
     const build = msg?.build
     if (!build || build.test.state !== 'idle') return
-    patchBuild(id, { test: { ...build.test, state: 'running', reply: '' } })
-    recordActivity({ action: `build.${build.kind}.test`, target: build.selected.id, summary: build.test.input })
+    patchBuild(ts, { test: { ...build.test, state: 'running', reply: '' } })
+    recordActivity({
+      action: `build.${build.kind}.test`,
+      target: build.selected.id,
+      summary: build.test.input,
+    })
     await sleep(900)
-    const ctrl = ctrlRef.current.get(id)
+    const ctrl = ctrlRef.current.get(ts)
     if (ctrl?.aborted) return
-    patchBuild(id, { test: { ...build.test, state: 'done', reply: build.test.reply } })
+    patchBuild(ts, { test: { ...build.test, state: 'done', reply: build.test.reply } })
     recordUsage({
       scenarioTests: [
         { agent: build.selected.name, input: build.test.input, reply: build.test.reply, ts: Date.now() },
-        ...usageRef.current.scenarioTests,
+        ...store.usage.scenarioTests,
       ].slice(0, 50),
     })
     requestScroll()
+  }
+
+  const patchBuild = (id: number, patch: Partial<BuildState>) => {
+    const cur = chatRef.current?.messages.find((m) => m.id === id) as (ChatMessage & { build?: BuildState }) | undefined
+    if (!cur?.build) return
+    updateChat(chatId, {
+      messages: (chatRef.current?.messages ?? []).map((m) =>
+        m.id === id ? ({ ...m, build: { ...cur.build, ...patch } } as ChatMessage & { build: BuildState }) : m,
+      ),
+    })
+  }
+
+  const addLog = (ts: number, stage: PipelineStage, kind: LogLine['kind'], text: string) => {
+    const cur = chatRef.current?.messages.find((m) => m.id === ts) as (ChatMessage & { build?: BuildState }) | undefined
+    if (!cur?.build) return
+    const line: LogLine = { id: ++_lid, stage, kind, text, at: Date.now() }
+    patchBuild(ts, { stage, log: [...cur.build.log, line].slice(-60) })
   }
 
   // ---- dispatch -----------------------------------------------------------
@@ -374,13 +665,15 @@ export default function ChatView() {
   // ---- render -------------------------------------------------------------
 
   return (
-    <div className="view" style={{ padding: 0 }}>
+    <>
       <div className="messages" ref={messagesEl} style={{ padding: '16px 18px' }}>
-        {messages.map((m) =>
-          m.build ? (
+        {messages.map((m) => {
+          const build = (m as ChatMessage & { build?: BuildState }).build
+          return build ? (
             <BuildCard
               key={m.id}
-              message={m}
+              ts={m.id}
+              build={build}
               onApprove={approveBuild}
               onCancel={cancelBuild}
               onTest={runTest}
@@ -406,8 +699,8 @@ export default function ChatView() {
                 )}
               </div>
             </div>
-          ),
-        )}
+          )
+        })}
         {messages.length === 0 && (
           <div className="reply empty" style={{ margin: 'auto' }}>
             Ask Mosh anything — or build an agent or tool. Mosh always asks before it
@@ -452,24 +745,26 @@ export default function ChatView() {
           </button>
         </div>
       </div>
-    </div>
+    </>
   )
 }
 
 // ---- build card -----------------------------------------------------------
 
 function BuildCard({
-  message,
+  ts,
+  build,
   onApprove,
   onCancel,
   onTest,
 }: {
-  message: Message
-  onApprove: (id: number) => void
-  onCancel: (id: number) => void
-  onTest: (id: number) => void
+  ts: number
+  build: BuildState
+  onApprove: (ts: number) => void
+  onCancel: (ts: number) => void
+  onTest: (ts: number) => void
 }) {
-  const b = message.build!
+  const b = build
   const stageLabel: Record<PipelineStage, string> = {
     proposal: 'Proposal',
     think: 'Thinking',
@@ -481,7 +776,7 @@ function BuildCard({
   }
   const stageState = (s: PipelineStage): 'done' | 'active' | 'pending' => {
     if (b.stage === 'cancelled') {
-      return s === STAGE_ORDER[0] ? 'pending' : 'pending'
+      return 'pending'
     }
     if (b.stage === 'ready') return 'done'
     const cur = STAGE_ORDER.indexOf(b.stage)
@@ -517,9 +812,7 @@ function BuildCard({
               {b.selected.role && <span className="tag">{b.selected.role}</span>}
               {b.selected.category && <span className="tag">{b.selected.category}</span>}
             </div>
-            {b.selected.description && (
-              <p className="build-desc">{b.selected.description}</p>
-            )}
+            {b.selected.description && <p className="build-desc">{b.selected.description}</p>}
             <ul className="build-why">
               {b.proposalWhy.map((w, i) => (
                 <li key={i}>{w}</li>
@@ -530,10 +823,10 @@ function BuildCard({
               anything until you approve.
             </p>
             <div className="row" style={{ marginTop: 8 }}>
-              <button className="btn" onClick={() => onApprove(message.id)}>
+              <button className="btn" onClick={() => onApprove(ts)}>
                 <IconCheck /> Approve &amp; integrate
               </button>
-              <button className="btn danger" onClick={() => onCancel(message.id)}>
+              <button className="btn danger" onClick={() => onCancel(ts)}>
                 Cancel
               </button>
             </div>
@@ -547,7 +840,11 @@ function BuildCard({
               {STAGE_ORDER.map((s) => (
                 <div key={s} className={`stage-row stage-${stageState(s)}`}>
                   <span className="stage-ico">
-                    {stageState(s) === 'done' ? <IconCheck /> : stageState(s) === 'active' ? <span className="dot-spin" /> : null}
+                    {stageState(s) === 'done' ? (
+                      <IconCheck />
+                    ) : stageState(s) === 'active' ? (
+                      <span className="dot-spin" />
+                    ) : null}
                   </span>
                   <span className="stage-name">{stageLabel[s]}</span>
                 </div>
@@ -580,7 +877,7 @@ function BuildCard({
               <span className="tag" style={{ color: 'var(--success)', borderColor: 'var(--success)' }}>
                 Integrated
               </span>
-              <button className="btn ghost" onClick={() => onTest(message.id)} disabled={b.test.state !== 'idle'}>
+              <button className="btn ghost" onClick={() => onTest(ts)} disabled={b.test.state !== 'idle'}>
                 <IconDownload /> Test scenario
               </button>
             </div>

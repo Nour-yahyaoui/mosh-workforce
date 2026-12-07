@@ -41,6 +41,11 @@ const TABS: Array<{ id: TabId; label: string; Icon: () => React.ReactElement }> 
   { id: 'settings', label: 'Settings', Icon: IconSettings },
 ]
 
+// Primary destinations shown in the mobile bottom navigation bar.
+const BOTTOM_TABS = TABS.filter((t) =>
+  ['chat', 'agents', 'tools', 'files', 'activity'].includes(t.id),
+)
+
 const POLL_MS = 30_000
 
 export default function ConsoleApp() {
@@ -175,6 +180,20 @@ export default function ConsoleApp() {
         {active === 'usage' && <UsageView />}
         {active === 'settings' && <SettingsView onChanged={onSettingsChanged} />}
       </main>
+
+      <nav className="bottom-nav" aria-label="Primary">
+        {BOTTOM_TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            className={`bottom-nav-item${active === t.id ? ' active' : ''}`}
+            onClick={() => setActive(t.id)}
+          >
+            <t.Icon />
+            <span>{t.label}</span>
+          </button>
+        ))}
+      </nav>
     </div>
   )
 }

@@ -109,6 +109,25 @@ export const IconDownload = (p?: IconProps) =>
 export const IconCheck = (p?: IconProps) =>
   svg(<path d="M20 6 9 17l-5-5" />, p)
 
+export const IconPlus = (p?: IconProps) =>
+  svg(
+    <>
+      <path d="M12 5v14" />
+      <path d="M5 12h14" />
+    </>,
+    p,
+  )
+
+export const IconTrash = (p?: IconProps) =>
+  svg(
+    <>
+      <path d="M3 6h18" />
+      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+      <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+    </>,
+    p,
+  )
+
 // Full-page gate used before the console mounts (avoids hydration flashes).
 export const IconBrainLarge = () => (
   <svg

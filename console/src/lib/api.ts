@@ -23,6 +23,9 @@ import type {
   AgentRunResponse,
   ToolRunResponse,
   ToolsListResponse,
+  CreateSessionResponse,
+  SessionsListResponse,
+  SessionMessagesResponse,
 } from './types'
 
 function base(): string {
@@ -131,6 +134,22 @@ export const api = {
 
   listFiles: () => request<FileListResponse>('GET', '/api/files'),
 
+  // ---- Chat sessions (separate, persisted chats) -----------------------
+  createSession: () =>
+    request<CreateSessionResponse>('POST', '/api/sessions', {}, {
+      activity: { action: 'chat.new', target: 'session', summary: 'New chat' },
+    }),
+
+  listSessions: () => request<SessionsListResponse>('GET', '/api/sessions'),
+
+  getSessionMessages: (id: string) =>
+    request<SessionMessagesResponse>('GET', `/api/sessions/${encodeURIComponent(id)}/messages`),
+
+  deleteSession: (id: string) =>
+    request<{ deleted: string }>('DELETE', `/api/sessions/${encodeURIComponent(id)}`, undefined, {
+      activity: { action: 'chat.delete', target: 'session', summary: id },
+    }),
+
   // Text files come back as JSON { name, content, size }; binary as a blob.
   async getFile(name: string): Promise<FileContentResponse | { blob: Blob; name: string }> {
     const url = base() + '/api/file?name=' + encodeURIComponent(name)
@@ -165,12 +184,14 @@ export const api = {
 export function streamChat(
   message: string,
   {
+    sessionId,
     onWord,
     onDone,
     onError,
   }: {
+    sessionId?: string
     onWord?: (word: string) => void
-    onDone?: (full: string) => void
+    onDone?: (full: string, sessionId?: string) => void
     onError?: (msg: string) => void
   },
 ): () => void {
@@ -179,6 +200,7 @@ export function streamChat(
   let started = false
   let settled = false
   let full = ''
+  let resolvedSessionId = sessionId
 
   const settleError = (msg: string) => {
     if (settled) return
@@ -190,7 +212,7 @@ export function streamChat(
   fetch(url, {
     method: 'POST',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ message }),
+    body: JSON.stringify({ message, session_id: sessionId }),
     signal: controller.signal,
   })
     .then(async (resp) => {
@@ -217,7 +239,7 @@ export function streamChat(
           buf = buf.slice(idx + 2)
           const line = raw.split('\n').find((l) => l.startsWith('data: '))
           if (!line) continue
-          let data: { type?: string; word?: string; error?: string }
+          let data: { type?: string; word?: string; error?: string; session_id?: string }
           try {
             data = JSON.parse(line.slice(6))
           } catch {
@@ -232,9 +254,10 @@ export function streamChat(
             onWord?.(data.word || '')
           } else if (data.type === 'done') {
             if (!settled) {
+              if (data.session_id) resolvedSessionId = data.session_id
               settled = true
               recordActivity({ action: 'chat.send', target: 'chat', summary: message })
-              onDone?.(full)
+              onDone?.(full, resolvedSessionId)
             }
           } else if (data.type === 'error') {
             settleError(data.error || 'stream error')
@@ -245,7 +268,7 @@ export function streamChat(
       if (started && !settled) {
         settled = true
         recordActivity({ action: 'chat.send', target: 'chat', summary: message })
-        onDone?.(full)
+        onDone?.(full, resolvedSessionId)
       }
     })
     .catch((e: unknown) => {

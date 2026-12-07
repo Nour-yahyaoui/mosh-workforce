@@ -97,3 +97,30 @@ export type FileContentResponse = {
   content: string
   size: number
 }
+
+// ---- Chat sessions -------------------------------------------------------
+
+export type SessionMessage = {
+  role: 'user' | 'assistant' | string
+  content: string
+}
+
+export type SessionSummary = {
+  id: string
+  title: string
+  message_count: number
+}
+
+export type SessionsListResponse = {
+  count: number
+  sessions: SessionSummary[]
+}
+
+export type SessionMessagesResponse = {
+  session_id: string
+  messages: SessionMessage[]
+}
+
+export type CreateSessionResponse = {
+  session_id: string
+}
