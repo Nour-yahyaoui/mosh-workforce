@@ -4,6 +4,7 @@
 mod build_info;
 mod models;
 mod neon;
+mod wall;
 mod neon_schema;
 mod orchestrator;
 mod registry;
@@ -31,6 +32,7 @@ pub struct AppState {
     pub storage: DeskStorage,
     pub port: u16,
     pub neon: neon::NeonState,
+    pub wall: wall::DeskWall,
 }
 
 fn resolve_paths() -> (PathBuf, PathBuf, PathBuf) {
@@ -1196,7 +1198,7 @@ async fn main() -> std::io::Result<()> {
         port
     );
 
-    let shared = web::Data::new(AppState { storage, port, neon: neon::NeonState::new() });
+    let shared = web::Data::new(AppState { storage, port, neon: neon::NeonState::new(), wall: wall::DeskWall::new() });
 
     HttpServer::new(move || {
         App::new()
@@ -1207,6 +1209,7 @@ async fn main() -> std::io::Result<()> {
             .service(health)
             .service(get_build_info)
             .configure(neon::routes)
+            .configure(wall::routes)
             .service(inspect_agents_gateway)
             .service(post_agents_gateway)
             .service(get_desk_state)

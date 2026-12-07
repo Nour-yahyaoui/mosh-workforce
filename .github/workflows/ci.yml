@@ -310,6 +310,9 @@ jobs:
                   sys.exit(result.returncode)
           PY
 
+      - name: Manual Arena Wall real brain and desk regression
+        run: python3 server/tests/wall_flow.py
+
       - name: Groq model-first and six-key failover regressions (offline provider)
         run: python3 server/tests/groq_failover.py
 

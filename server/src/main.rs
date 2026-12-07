@@ -25,6 +25,7 @@ mod db;
 mod tools;
 mod ui;
 mod sse;
+mod wall;
 
 use std::path::PathBuf;
 
@@ -948,9 +949,12 @@ async fn main() -> std::io::Result<()> {
         2 + agent::WORKFORCE.len()
     );
 
+    let wall = web::Data::new(wall::WallState::new(std::env::var("WALL_OWNER_KEY").ok()));
     HttpServer::new(move || {
         App::new()
             .app_data(state.clone())
+            .app_data(wall.clone())
+            .configure(wall::routes)
             .wrap(Logger::default())
             .wrap(Cors::permissive())
             .service(index)
