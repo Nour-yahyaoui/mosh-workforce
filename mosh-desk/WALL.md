@@ -38,8 +38,11 @@ pairing or deployment is implied by the automated tests.
    **MOSH_WALL_OWNER_KEY** in the desk process environment. Never commit it or
    paste it into a chat, URL, screenshot or shell command containing the value.
    Values shorter than 32 or longer than 512 bytes disable/reject pairing.
-3. Set the desk's brain URL to the intended **HTTPS** server and restart the desk
-   (`make desk`). The wall owner secret is independent of the existing brain
+3. Pin **MOSH_WALL_URL** in the desk environment to the intended **HTTPS** Mosh
+   server and restart the desk (`make desk`). An explicitly set MOSH_BRAIN_URL
+   environment variable is also accepted as a fallback. The UI-editable saved
+   brain URL is never used for wall authentication, so changing normal desk
+   settings cannot redirect the wall owner secret to a different server. The wall owner secret is independent of the existing brain
    token setting; it is never returned in general desk state or browser responses.
 4. Open the grid/wall button beside the composer, or type **/start-wall** in the
    local chat. Approve pairing that chat. The UI calls the authenticated server

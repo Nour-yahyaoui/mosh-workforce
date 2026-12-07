@@ -34,7 +34,12 @@ async fn start(req: HttpRequest, app: web::Data<AppState>, body: web::Json<Start
     if app.storage.get_chat(&body.chat_id).await.is_none() { return fail("Select a chat first"); }
     let mut session = app.wall.session.lock().await;
     if session.as_ref().is_some_and(|s| s.expires > Instant::now()) { return fail("Revoke the current wall before pairing again"); }
-    let url = app.storage.snapshot().await.brain_url.trim_end_matches('/').to_string();
+    // Never send the owner secret to the UI-editable brain_url. The wall target
+    // is pinned by the operator's environment, independently of desk settings.
+    let url = match std::env::var("MOSH_WALL_URL").or_else(|_| std::env::var("MOSH_BRAIN_URL")) {
+        Ok(url) => url.trim_end_matches('/').to_string(),
+        Err(_) => return fail("Set an operator-pinned MOSH_WALL_URL for the wall server"),
+    };
     let parsed = match reqwest::Url::parse(&url) { Ok(u) => u, Err(_) => return fail("Invalid brain URL") };
     let local_test = std::env::var("MOSH_WALL_ALLOW_LOOPBACK").as_deref() == Ok("1") && matches!(parsed.host_str(), Some("localhost" | "127.0.0.1"));
     if (parsed.scheme() != "https" && !local_test) || !parsed.username().is_empty() || parsed.password().is_some() || parsed.query().is_some() || parsed.fragment().is_some() { return fail("Wall requires an HTTPS brain URL without credentials or query parameters"); }

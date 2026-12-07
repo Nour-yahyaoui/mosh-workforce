@@ -62,6 +62,8 @@ def main():
             _, other = call(desk, '/api/desk/chats', {})
             assert call(desk, '/api/desk/wall/start', {'chat_id':chat['id'], 'consent':False})[0] == 400
             assert call(desk, '/api/desk/wall/start', {'chat_id':chat['id'], 'consent':True}, origin='https://evil.example')[0] == 400
+            # A UI-editable brain URL must never redirect the wall owner secret.
+            call(desk, '/api/desk/config', {'brain_url':'https://untrusted.invalid'})
             status, paired = call(desk, '/api/desk/wall/start', {'chat_id':chat['id'], 'consent':True})
             assert status == 200, paired
             sid, worker = paired['session_id'], paired['worker_token']
