@@ -217,29 +217,20 @@ function tokClass(w){
   return '';
 }
 
-// O(1) active-word tracking (per bubble) + rAF-batched scrolling so long
-// messages don't force a reflow per word. Appends are batched via a
-// DocumentFragment to minimise DOM mutations.
+// Active-word tracking via a WeakMap (keyed by bubble) avoids a per-word
+// querySelectorAll, and rAF-batched scrolling avoids a reflow per word — so
+// long replies stay smooth. Per-word appends are simpler and crash-proof
+// compared to batched fragments (which could hit a null lastChild).
+const _activeByBubble=new WeakMap();
 function appendWord(el,text,active){
-  if(el._activeWord){el._activeWord.classList.remove('active');}
+  if(!el) return;
+  const prev=_activeByBubble.get(el);
+  if(prev) prev.classList.remove('active');
   const s=document.createElement('span');
   s.className='word'+(active?' active':'');
   s.textContent=text;
   el.appendChild(s);
-  if(active){el._activeWord=s;s.classList.add('active');}
-  requestScroll();
-}
-function appendWords(el,words,activeLast){
-  if(el._activeWord){el._activeWord.classList.remove('active');}
-  const frag=document.createDocumentFragment();
-  for(let i=0;i<words.length;i++){
-    const s=document.createElement('span');
-    s.className='word'+(i===words.length-1&&activeLast?' active':'');
-    s.textContent=words[i];
-    frag.appendChild(s);
-  }
-  el.appendChild(frag);
-  if(activeLast){el._activeWord=frag.lastChild;el._activeWord.classList.add('active');}
+  if(active){_activeByBubble.set(el,s);s.classList.add('active');}
   requestScroll();
 }
 
@@ -262,9 +253,6 @@ async function sendChat(){
   addMsg('user',msg,false);
   const bub=addMsg('assistant','',true);
   const el=bub;let started=false;
-  // Batch incoming words so long messages don't append one DOM node per word.
-  const pending=[];let flushTimer=null;
-  const flush=()=>{flushTimer=null;if(pending.length){appendWords(el,pending.splice(0),true);}};
   try{
     const resp=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:msg})});
     if(!resp.ok||!resp.body) throw new Error('HTTP '+resp.status);
@@ -280,24 +268,20 @@ async function sendChat(){
         if(!line) continue;
         const data=JSON.parse(line.slice(6));
         if(data.type==='word'){
-          if(!started){started=true;el.classList.remove('typing');el.textContent='';}
-          pending.push(data.word);
-          if(pending.length>=6){flush();}
-          else if(!flushTimer){flushTimer=setTimeout(flush,40);}
+          if(!started){started=true;el.classList.remove('typing');el.textContent='';_activeByBubble.delete(el);}
+          appendWord(el,data.word,true);
         }else if(data.type==='error'){
-          if(flushTimer){clearTimeout(flushTimer);flushTimer=null;}flush();
-          el.classList.remove('typing');el.textContent='';appendWord(el,'⚠ '+data.error,false);
+          el.classList.remove('typing');el.textContent='';_activeByBubble.delete(el);
+          appendWord(el,'⚠ '+data.error,false);
         }else if(data.type==='done'){
           el.classList.remove('typing');
         }
       }
     }
   }catch(e){
-    if(flushTimer){clearTimeout(flushTimer);flushTimer=null;}flush();
     el.classList.remove('typing');
-    if(!el.textContent) appendWord(el,'⚠ '+e.message,false);
+    if(!started){el.textContent='';_activeByBubble.delete(el);appendWord(el,'⚠ '+e.message,false);}
   }
-  if(flushTimer){clearTimeout(flushTimer);flushTimer=null;}flush();
   input.disabled=false;$('send-btn').disabled=false;input.focus();
   scrollBottom();
 }
