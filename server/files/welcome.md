@@ -15,7 +15,7 @@ This file is served by the Actix brain server and streamed back to the UI
 
 ## How it works
 
-The server rotates through **five Groq API keys** (`apikey-1` … `apikey-5`),
+The server uses **up to six Groq API keys**, trying available models on the current key before rotating keys,
 streams the response from Groq, splits it into words, and sends each word to
 the browser over Server-Sent Events. Conversation history is kept in
 memory and persisted to **NeonDB**.

@@ -6,10 +6,92 @@ Mosh. No separate frontend: the glassmorphism UI is embedded as a string in
 returns files that the UI displays **highlighted, streamed and animated word by
 word**.
 
+## Groq: model-first failover, then key rotation
+
+Set `GROQ_API_KEY_1` through `GROQ_API_KEY_6` as server secrets. Blank slots are
+ignored; keys are trimmed and duplicates are removed. The sixth key is loaded
+without requiring all earlier slots to be populated. Never commit real keys.
+
+Default model order on **each key**:
+
+1. `openai/gpt-oss-120b`
+2. `openai/gpt-oss-20b`
+3. `qwen/qwen3.8-27b`
+4. `openai/gpt-oss-safeguard-20b`
+
+A successful request stays on the same key. On HTTP 429 (TPM/TPD/RPM/RPD), only
+that **key + model** is cooled down and the next available model on that key is
+tried. The next key is used only after no models on the current key are available.
+The pool is shared across streaming chat, non-streaming agents, and continuation
+requests. Cooldowns persist across requests within the running server, so a new
+chat does not immediately hammer a known exhausted model. They reset on process
+restart and are not coordinated across multiple server replicas.
+
+`Retry-After` (seconds or HTTP date) is honored first, followed by reset headers
+for an exhausted token/request budget, then a provider retry hint. Without a reset
+hint, daily limits cool down for a day and other 429s for a minute. Available
+routes are retried after cooldown. If all routes are cooling down, the server
+returns an explicit error immediately instead of looping or sleeping indefinitely.
+Concurrent requests share cooldown state; requests already in flight cannot be
+recalled after another request receives a 429.
+
+Exceptions: a revoked/invalid credential (401) disables that key until restart;
+model access/unavailability (403/404 or a recognized model error) tries the next
+model with a five-minute cooldown. Temporary upstream/network failures have a
+five-second cooldown. Malformed requests and other client errors stop immediately
+rather than burning every key. Attempts are bounded to one try per key/model per
+completion-open call. Once a stream has emitted text, a stream interruption is
+reported honestly; it is not silently replayed as a duplicate response.
+`finish_reason: length` still uses the existing continuation flow—it is not a
+quota error and does not by itself rotate models or keys.
+
+Configuration:
+
+```bash
+# Optional: an explicit ordered list replaces the defaults (even one model).
+GROQ_MODELS=openai/gpt-oss-120b,openai/gpt-oss-20b,qwen/qwen3.8-27b,openai/gpt-oss-safeguard-20b
+# Legacy GROQ_MODEL is still supported as the preferred model if GROQ_MODELS
+# is unset/blank; the remaining defaults are appended without duplicates.
+GROQ_MODEL=openai/gpt-oss-120b
+```
+
+Model availability and quota windows are provider/account-specific. The supplied
+model IDs are used as configured; enable them in your Groq account or replace the
+list if a model is unavailable. The safeguard model is specialized for safety
+classification and may not be suitable for normal chat; omit it from `GROQ_MODELS`
+if you only want general-purpose fallbacks. Adding Qwen to this list does **not**
+add image upload support: the current chat API still accepts text only.
+
+Groq may share limits between keys in the **same organization**. Rotating keys
+cannot bypass a shared account/model limit. The provider's rate-limit responses,
+not hardcoded estimates of the supplied 30 RPM / 1K RPD / 8K TPM / 200K TPD
+(or safeguard 3 RPM / 2K TPM), determine cooldowns. Output budgets remain controlled
+by `GROQ_MAX_COMPLETION_TOKENS`; a context/request too large for a model must be
+reduced, not solved by swapping credentials.
+
+`GET /api/status` includes `models` and `routing` (strategy, active key slot,
+last successful model and per-model cooldowns). `model` remains the configured
+preferred model for compatibility. Key slots in routing are ordinal positions in
+the deduplicated configured pool, not necessarily the environment variable suffix.
+No secret values or raw provider error bodies are exposed in routing logs/errors.
+
+Offline verification (build first; no real Groq traffic):
+
+```bash
+cargo test --manifest-path server/Cargo.toml
+cargo build --release --manifest-path server/Cargo.toml
+python3 server/tests/groq_failover.py
+```
+
+The live binary regressions verify model-before-key order, the sixth key, shared
+chat/agent cooldowns, all-route exhaustion, cooldown recovery, invalid keys,
+unavailable models, fatal request errors, explicit model lists, continuation
+failover, and credential/error-body redaction. They also run in CI.
+
 ## What it does
 
-- **Chat** — `POST /api/chat` rotates through **five Groq API keys**
-  (`apikey-1` … `apikey-5`), streams the model reply, and emits one word per SSE
+- **Chat** — `POST /api/chat` uses **up to six Groq API keys**, trying each model on the current key before
+  moving to the next key, streams the model reply, and emits one word per SSE
   event so the browser animates it in smoothly.
 - **Files** — `GET /api/file?name=…` returns a file. Text files come back as
   JSON and the UI renders them with syntax highlighting + word-by-word animation;
@@ -178,6 +260,7 @@ GROQ_API_KEY_2=...
 GROQ_API_KEY_3=...
 GROQ_API_KEY_4=...
 GROQ_API_KEY_5=...
+GROQ_API_KEY_6=...
 GROQ_MODEL=openai/gpt-oss-120b
 GROQ_BASE_URL=https://api.groq.com/openai/v1/chat/completions
 DATABASE_URL=postgres://...@ep-xxx.region.neon.tech/mosh?sslmode=require
@@ -204,7 +287,7 @@ tries the next one. The WhatsApp agent is disabled until all three
 
 1. Render detects the **Rust** runtime and runs `cargo build --release`.
 2. Link a **NeonDB** add-on to the project — Render injects `DATABASE_URL`.
-3. Set the five `GROQ_API_KEY_*` values (and optionally `GROQ_MODEL`) in the
+3. Set the six `GROQ_API_KEY_*` values (and optionally `GROQ_MODEL`) in the
    Render dashboard / `render.yaml`.
 4. The web service starts at `./target/release/mosh-brain` on `0.0.0.0:8080`.
 
@@ -248,7 +331,8 @@ Pull and run it:
 docker pull ghcr.io/Nour-yahyaoui/mosh-workforce:latest
 docker run -p 8080:8080 \
   -e GROQ_API_KEY_1=... -e GROQ_API_KEY_2=... \
-  -e GROQ_API_KEY_3=... -e GROQ_API_KEY_4=... -e GROQ_API_KEY_5=... \
+  -e GROQ_API_KEY_3=... -e GROQ_API_KEY_4=... -e GROQ_API_KEY_5=...
+GROQ_API_KEY_6=... \
   ghcr.io/Nour-yahyaoui/mosh-workforce:latest
 # open http://localhost:8080
 ```

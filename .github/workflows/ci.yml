@@ -29,6 +29,7 @@ jobs:
       GROQ_API_KEY_3: dummy-key-3
       GROQ_API_KEY_4: dummy-key-4
       GROQ_API_KEY_5: dummy-key-5
+      GROQ_API_KEY_6: dummy-key-6
       GROQ_MODEL: openai/gpt-oss-120b
       GROQ_BASE_URL: https://api.groq.com/openai/v1/chat/completions
 
@@ -288,6 +289,9 @@ jobs:
               print(f"::error title=smoke-test::{exc}", flush=True)
               raise
           PY
+
+      - name: Groq model-first and six-key failover regressions (offline provider)
+        run: python3 server/tests/groq_failover.py
 
       - name: Long response and interrupted stream regressions (offline mock model)
         run: python3 server/tests/long_responses.py
