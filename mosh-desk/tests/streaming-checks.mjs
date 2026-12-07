@@ -28,7 +28,7 @@ export async function verifyStreamingExperience(page, directory) {
   assert.equal(await page.locator('#chat-header-title').evaluate((el) => getComputedStyle(el).whiteSpace), 'normal');
   assert.equal(await page.locator('#chat-list').evaluate((el) => el.inert), false);
   await page.waitForTimeout(250);
-  assert.equal(await page.locator('#chat-list').evaluate((el) => el.getBoundingClientRect().left), 104, 'opening the panel cannot horizontally scroll the app');
+  assert.equal(await page.locator('#chat-list').evaluate((el) => el.getBoundingClientRect().left), await page.locator('.sidebar').evaluate((el) => el.getBoundingClientRect().right), 'opening the panel cannot horizontally scroll the app');
   await page.screenshot({ path: `${directory}/history-title-desktop.png` });
   await page.keyboard.press('Escape');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'mobile-list-btn');

@@ -13,6 +13,7 @@ import { verifyConversation } from './conversation-checks.mjs';
 import { verifyStreamingExperience } from './streaming-checks.mjs';
 import { verifyNeonUi } from './neon-ui-checks.mjs';
 import { verifyWallUi } from './wall-ui-checks.mjs';
+import { verifyHomeSpacing } from './home-spacing-checks.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const require = createRequire(path.join(root, '.cache/ui-tests/package.json'));
 const { chromium } = require('playwright-core');
@@ -123,7 +124,7 @@ try {
   });
   const initialLayout = await getLayout();
   assert(initialLayout.rail.width < 128, 'sidebar must remain a narrow icon rail');
-  assert(initialLayout.input.width > 900, 'home command input must be the primary wide element');
+  assert(initialLayout.input.width >= 780 && initialLayout.input.width <= 822, 'home composer uses a focused writing width');
   assert.equal(await desktop.locator('body').evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)');
   await desktop.screenshot({ path: path.join(screenshots, 'rust-home-light.png') });
   await desktop.getByRole('button', { name: 'Settings', exact: true }).first().click();
@@ -134,6 +135,7 @@ try {
   assert.equal(await desktop.locator('body').evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(5, 5, 5)');
   assert.deepEqual(await getLayout(), initialLayout, 'both themes must use exactly the same geometry');
   await desktop.screenshot({ path: path.join(screenshots, 'rust-home-dark.png') });
+  await verifyHomeSpacing(desktop, screenshots);
   await desktop.reload();
   assert.equal(await desktop.locator('html').getAttribute('data-theme'), 'dark');
 
