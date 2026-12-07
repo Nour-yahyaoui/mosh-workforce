@@ -1,6 +1,6 @@
 //! Mosh — Leader Brain. A raw Actix-web server.
 //!
-//! - `POST /api/chat`  : streaming chat. Rotates through five Groq API keys,
+//! - `POST /api/chat`  : streaming chat. Tries models before rotating up to six Groq API keys,
 //!   streams the reply back word-by-word over SSE. History is kept in memory
 //!   and persisted to NeonDB.
 //! - `GET /api/file`   : returns a file. Text files are streamed to the UI,
@@ -20,6 +20,7 @@
 
 mod agent;
 mod brain;
+mod groq_pool;
 mod db;
 mod tools;
 mod ui;
@@ -78,6 +79,8 @@ async fn status(state: web::Data<AppState>) -> HttpResponse {
         "model": state.model,
         "groq_url": state.groq_url,
         "keys": state.pool.len(),
+        "models": state.pool.models(),
+        "routing": state.pool.status(),
         "db": state.db.enabled(),
         "agents": agents_status(&state),
     }))
@@ -392,7 +395,7 @@ async fn chat(body: web::Json<ChatRequest>, state: web::Data<AppState>) -> HttpR
         content: user_msg.clone(),
     });
 
-    // Open a Groq stream (rotating keys on failure).
+    // Open a Groq stream (try models on this key before rotating keys).
     let resp = match brain::open_stream(&state, &messages).await {
         Ok(r) => r,
         Err(e) => {
@@ -884,14 +887,14 @@ async fn main() -> std::io::Result<()> {
         .and_then(|p| p.parse().ok())
         .unwrap_or(8080);
     let bind = std::env::var("BIND").unwrap_or_else(|_| "0.0.0.0".to_string());
-    let model = std::env::var("GROQ_MODEL").unwrap_or_else(|_| brain::GROQ_DEFAULT_MODEL.to_string());
+    let models = groq_pool::configured_models(
+        std::env::var("GROQ_MODELS").ok().as_deref(),
+        std::env::var("GROQ_MODEL").ok().as_deref(),
+    );
+    let model = models[0].clone();
     let groq_url = std::env::var("GROQ_BASE_URL").unwrap_or_else(|_| brain::GROQ_DEFAULT_URL.to_string());
 
-    // Five Groq keys, apikey-1 .. apikey-5.
-    let keys: Vec<String> = (1..=5)
-        .filter_map(|i| std::env::var(format!("GROQ_API_KEY_{}", i)).ok())
-        .filter(|k| !k.trim().is_empty())
-        .collect();
+    let keys = groq_pool::configured_keys(|name| std::env::var(name).ok());
 
     let db = db::Db::init(std::env::var("DATABASE_URL").ok()).await;
     let files_dir = std::env::var("FILES_DIR")
@@ -904,7 +907,7 @@ async fn main() -> std::io::Result<()> {
     let agent = agent::SupportAgent::new(agent::WhatsAppConfig::from_env());
     let research = agent::ResearchAgent::new();
     let state = web::Data::new(AppState {
-        pool: brain::KeyPool::new(keys),
+        pool: brain::KeyPool::new(keys, models),
         model,
         groq_url,
         db,
@@ -914,8 +917,8 @@ async fn main() -> std::io::Result<()> {
     });
 
     log::info!(
-        "Mosh Leader Brain — model {}, {} groq key(s), db={}",
-        state.model,
+        "Mosh Leader Brain — models {:?} (model-first failover), {} groq key(s), db={}",
+        state.pool.models(),
         key_count,
         if state.db.enabled() { "NeonDB" } else { "in-memory" }
     );

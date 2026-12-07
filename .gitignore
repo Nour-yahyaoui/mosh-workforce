@@ -22,3 +22,7 @@ mosh-desk/.mosh-desk/
 
 # Local UI verification dependencies and browser artifacts
 .cache/
+
+# Python test bytecode
+__pycache__/
+*.py[cod]

@@ -1,10 +1,13 @@
 //! Mosh brain — Groq streaming client.
 //!
-//! Rotates through five Groq API keys (`apikey-1` … `apikey-5`), opens a
+//! Tries each configured model on a sticky key before rotating up to six keys; opens a
 //! streaming chat completion, and parses the Groq SSE byte stream into word
 //! tokens so the server can emit a smooth, word-by-word stream to the UI.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::collections::HashSet;
+use std::time::{Duration, SystemTime};
+
+pub use crate::groq_pool::KeyPool;
 
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
@@ -13,7 +16,6 @@ use serde_json::{json, Value};
 use crate::AppState;
 
 pub const GROQ_DEFAULT_URL: &str = "https://api.groq.com/openai/v1/chat/completions";
-pub const GROQ_DEFAULT_MODEL: &str = "openai/gpt-oss-120b";
 
 /// System prompt that establishes the Mosh persona for the leader brain.
 /// Injected as the first message in every chat completion so the model always
@@ -50,99 +52,140 @@ pub struct ChatMsg {
     pub content: String,
 }
 
-/// Round-robin pool of Groq API keys.
-pub struct KeyPool {
-    keys: Vec<String>,
-    idx: AtomicUsize,
-}
-
-impl KeyPool {
-    pub fn new(keys: Vec<String>) -> Self {
-        Self {
-            keys,
-            idx: AtomicUsize::new(0),
-        }
-    }
-
-    pub fn len(&self) -> usize {
-        self.keys.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.keys.is_empty()
-    }
-
-    fn next_key(&self) -> Option<&str> {
-        if self.keys.is_empty() {
-            return None;
-        }
-        let i = self.idx.fetch_add(1, Ordering::Relaxed) % self.keys.len();
-        Some(self.keys[i].as_str())
-    }
-}
-
-/// Open a streaming Groq response, trying each key in rotation until one works.
+/// Streaming and non-streaming callers share exactly the same routing policy.
 pub async fn open_stream(
     state: &AppState,
     messages: &[ChatMsg],
 ) -> Result<reqwest::Response, String> {
-    let client = reqwest::Client::builder()
-        .connect_timeout(std::time::Duration::from_secs(15))
-        .read_timeout(std::time::Duration::from_secs(90))
-        .build().map_err(|e| e.to_string())?;
-    let url = state.groq_url.clone();
-    let model = state.model.clone();
-    let pool = &state.pool;
-    let n = pool.len();
-
-    if n == 0 {
-        return Err("No Groq API keys configured (set GROQ_API_KEY_1..5)".to_string());
-    }
-
-    let mut last_err = String::from("no keys");
-    for _ in 0..n {
-        let key = pool.next_key().unwrap();
-        let body = json!({
-            "model": model,
-            "messages": messages,
-            "stream": true,
-            "temperature": 0.7,
-            "max_completion_tokens": max_completion_tokens(),
-        });
-        let resp = client
-            .post(&url)
-            .bearer_auth(key)
-            .json(&body)
-            .send()
-            .await
-            .map_err(|e| e.to_string())?;
-
-        if resp.status().is_success() {
-            return Ok(resp);
-        }
-
-        let status = resp.status();
-        let text = resp.text().await.unwrap_or_default();
-        last_err = format!(
-            "{} {}: {}",
-            status.as_u16(),
-            status.canonical_reason().unwrap_or(""),
-            truncate(&text, 200)
-        );
-        log::warn!("Groq key attempt failed -> {}", last_err);
-    }
-
-    Err(format!("All {} Groq keys failed. Last: {}", n, last_err))
+    request_completion(&state.pool, &state.groq_url, messages, true).await
 }
 
-fn truncate(s: &str, n: usize) -> String {
-    if s.chars().count() <= n {
-        s.to_string()
-    } else {
-        let mut out: String = s.chars().take(n).collect();
-        out.push('…');
-        out
+async fn request_completion(
+    pool: &KeyPool,
+    url: &str,
+    messages: &[ChatMsg],
+    stream: bool,
+) -> Result<reqwest::Response, String> {
+    if pool.is_empty() {
+        return Err("No Groq API keys configured (set GROQ_API_KEY_1..6)".into());
     }
+    let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(15))
+        .read_timeout(Duration::from_secs(90))
+        .build().map_err(|_| "Could not initialize Groq HTTP client".to_string())?;
+    let mut attempted = HashSet::new();
+    let mut last_error = "All configured key/model routes are cooling down or disabled. Retry after their quota reset.".to_string();
+    while let Some(route) = pool.next(&attempted) {
+        attempted.insert(route);
+        let response = client.post(url).bearer_auth(pool.key(route)).json(&json!({
+            "model": pool.model(route),
+            "messages": messages,
+            "stream": stream,
+            "temperature": 0.7,
+            "max_completion_tokens": max_completion_tokens(),
+        })).send().await;
+        let response = match response {
+            Ok(response) => response,
+            Err(_) => {
+                // No bytes have been delivered to our caller yet. A brief
+                // route cooldown bounds retries without permanently disabling it.
+                pool.cooldown(route, Duration::from_secs(5));
+                last_error = "Groq connection failed before a response opened".into();
+                continue;
+            }
+        };
+        if response.status().is_success() {
+            pool.succeeded(route);
+            return Ok(response);
+        }
+        let status = response.status();
+        let headers = response.headers().clone();
+        let text = response.text().await.unwrap_or_default();
+        let error: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+        let code = error.pointer("/error/code").and_then(Value::as_str).unwrap_or("");
+        // Never log/return provider error bodies: they can contain prompt text,
+        // account identifiers or echoed credentials. Route indices are not keys.
+        last_error = format!("Groq HTTP {} on model {} (key slot {})", status.as_u16(), pool.model(route), route.key + 1);
+        match status.as_u16() {
+            429 => {
+                let delay = rate_limit_delay(&headers, &error);
+                pool.cooldown(route, delay);
+                last_error.push_str(&format!("; quota retry in {} seconds", delay.as_secs()));
+            }
+            401 => pool.disable_key(route),
+            403 if code == "invalid_api_key" => pool.disable_key(route),
+            403 | 404 => pool.cooldown(route, Duration::from_secs(300)),
+            400 if matches!(code, "model_not_found" | "model_decommissioned" | "model_not_available") => {
+                pool.cooldown(route, Duration::from_secs(300));
+            }
+            500..=599 | 408 => pool.cooldown(route, Duration::from_secs(5)),
+            _ => return Err(format!("{last_error}. Request rejected; check message size, model access and request parameters.")),
+        }
+        log::warn!("{}; trying the next available model before another key", last_error);
+    }
+    Err(format!("No Groq route available ({} keys, {} models). {last_error}", pool.len(), pool.models().len()))
+}
+
+/// Prefer the provider's Retry-After (seconds or HTTP date), then the reset for
+/// the exhausted budget. A TPD/RPD fallback waits a day, not a tight retry loop.
+fn rate_limit_delay(headers: &reqwest::header::HeaderMap, error: &Value) -> Duration {
+    let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
+    if let Some(value) = header("retry-after") {
+        if let Some(delay) = parse_delay(value) { return delay; }
+        if let Ok(date) = httpdate::parse_http_date(value) {
+            return bounded_delay(date.duration_since(SystemTime::now()).unwrap_or_default().as_secs_f64());
+        }
+    }
+    let message = error.pointer("/error/message").and_then(Value::as_str).unwrap_or("").to_ascii_lowercase();
+    let mut resets = Vec::new();
+    for budget in ["tokens", "requests"] {
+        let exhausted = header(&format!("x-ratelimit-remaining-{budget}"))
+            .and_then(|value| value.parse::<f64>().ok()).is_some_and(|value| value <= 0.0);
+        if exhausted {
+            if let Some(delay) = header(&format!("x-ratelimit-reset-{budget}")).and_then(parse_delay) {
+                resets.push(delay);
+            }
+        }
+    }
+    if let Some(delay) = resets.into_iter().max() { return delay; }
+    if let Some(rest) = message.split("try again in ").nth(1) {
+        if let Some(value) = rest.split_whitespace().next() {
+            if let Some(delay) = parse_delay(value.trim_end_matches('.')) { return delay; }
+        }
+    }
+    if message.contains("per day") || message.contains("tpd") || message.contains("rpd") {
+        Duration::from_secs(86400)
+    } else {
+        Duration::from_secs(60)
+    }
+}
+
+fn bounded_delay(seconds: f64) -> Duration {
+    Duration::from_secs_f64(seconds.clamp(1.0, 7.0 * 86400.0).ceil())
+}
+
+/// Groq reset values can be compound durations, e.g. 1h2m3.5s or 250ms.
+fn parse_delay(value: &str) -> Option<Duration> {
+    if let Ok(seconds) = value.parse::<f64>() {
+        return seconds.is_finite().then(|| bounded_delay(seconds));
+    }
+    let mut rest = value.trim();
+    if rest.is_empty() { return None; }
+    let mut total = 0.0;
+    while !rest.is_empty() {
+        let end = rest.find(|c: char| !c.is_ascii_digit() && c != '.')?;
+        let amount: f64 = rest[..end].parse().ok()?;
+        rest = &rest[end..];
+        let (unit, scale) = if rest.starts_with("ms") { (2, 0.001) }
+            else if rest.starts_with('s') { (1, 1.0) }
+            else if rest.starts_with('m') { (1, 60.0) }
+            else if rest.starts_with('h') { (1, 3600.0) }
+            else if rest.starts_with('d') { (1, 86400.0) }
+            else { return None; };
+        total += amount * scale;
+        rest = &rest[unit..];
+    }
+    total.is_finite().then(|| bounded_delay(total))
 }
 
 /// Non-streaming completion: returns the full assistant message text. Used by
@@ -173,61 +216,11 @@ async fn complete_once(
     state: &AppState,
     messages: &[ChatMsg],
 ) -> Result<(String, String), String> {
-    let client = reqwest::Client::builder()
-        .connect_timeout(std::time::Duration::from_secs(15))
-        .read_timeout(std::time::Duration::from_secs(90))
-        .build().map_err(|e| e.to_string())?;
-    let url = state.groq_url.clone();
-    let model = state.model.clone();
-    let pool = &state.pool;
-    let n = pool.len();
-
-    if n == 0 {
-        return Err("No Groq API keys configured (set GROQ_API_KEY_1..5)".to_string());
-    }
-
-    let mut last_err = String::from("no keys");
-    for _ in 0..n {
-        let key = pool.next_key().unwrap();
-        let body = json!({
-            "model": model,
-            "messages": messages,
-            "stream": false,
-            "temperature": 0.7,
-            "max_completion_tokens": max_completion_tokens(),
-        });
-        let resp = client
-            .post(&url)
-            .bearer_auth(key)
-            .json(&body)
-            .send()
-            .await
-            .map_err(|e| e.to_string())?;
-
-        if resp.status().is_success() {
-            let v: Value = resp.json().await.map_err(|e| e.to_string())?;
-            let text = v
-                .pointer("/choices/0/message/content")
-                .and_then(|x| x.as_str())
-                .unwrap_or("")
-                .to_string();
-            let reason = v.pointer("/choices/0/finish_reason")
-                .and_then(Value::as_str).unwrap_or("unknown").to_string();
-            return Ok((text, reason));
-        }
-
-        let status = resp.status();
-        let text = resp.text().await.unwrap_or_default();
-        last_err = format!(
-            "{} {}: {}",
-            status.as_u16(),
-            status.canonical_reason().unwrap_or(""),
-            truncate(&text, 200)
-        );
-        log::warn!("Groq key attempt failed -> {}", last_err);
-    }
-
-    Err(format!("All {} Groq keys failed. Last: {}", n, last_err))
+    let response = request_completion(&state.pool, &state.groq_url, messages, false).await?;
+    let value: Value = response.json().await.map_err(|_| "Invalid Groq completion JSON".to_string())?;
+    let text = value.pointer("/choices/0/message/content").and_then(Value::as_str).unwrap_or("").to_string();
+    let reason = value.pointer("/choices/0/finish_reason").and_then(Value::as_str).unwrap_or("unknown").to_string();
+    Ok((text, reason))
 }
 
 /// Explicit output budget; provider defaults can otherwise cut long answers short.
@@ -308,6 +301,31 @@ where
 mod stream_tests {
     use super::*;
     use actix_web::web::Bytes;
+
+    #[test]
+    fn quota_reset_parsing_and_daily_fallback() {
+        use reqwest::header::{HeaderMap, HeaderValue};
+        assert_eq!(parse_delay("1h2m3.5s").unwrap().as_secs(), 3724);
+        assert_eq!(parse_delay("250ms").unwrap().as_secs(), 1);
+        assert_eq!(parse_delay("3.2").unwrap().as_secs(), 4);
+        for invalid in ["", "NaN", "infs", "nonsense", "12fortnights"] {
+            assert!(parse_delay(invalid).is_none(), "{invalid}");
+        }
+        let mut headers = HeaderMap::new();
+        assert_eq!(rate_limit_delay(&headers, &json!({"error":{"message":"tokens per day exceeded"}})).as_secs(), 86400);
+        assert_eq!(rate_limit_delay(&headers, &Value::Null).as_secs(), 60);
+        headers.insert("x-ratelimit-remaining-tokens", HeaderValue::from_static("0"));
+        headers.insert("x-ratelimit-reset-tokens", HeaderValue::from_static("2m3s"));
+        headers.insert("x-ratelimit-remaining-requests", HeaderValue::from_static("900"));
+        headers.insert("x-ratelimit-reset-requests", HeaderValue::from_static("23h"));
+        assert_eq!(rate_limit_delay(&headers, &Value::Null).as_secs(), 123);
+        headers.insert("retry-after", HeaderValue::from_static("8"));
+        assert_eq!(rate_limit_delay(&headers, &Value::Null).as_secs(), 8);
+        headers.insert("retry-after", HeaderValue::from_static("Wed, 21 Oct 2015 07:28:00 GMT"));
+        assert_eq!(rate_limit_delay(&headers, &Value::Null).as_secs(), 1);
+        headers.clear();
+        assert_eq!(rate_limit_delay(&headers, &json!({"error":{"message":"Please try again in 7m2.5s. Visit settings."}})).as_secs(), 423);
+    }
 
     async fn decode(input: &str) -> Vec<Result<StreamEvent, String>> {
         // One byte at a time exercises UTF-8 and frame fragmentation.
