@@ -36,8 +36,77 @@ export type ActivityEntry = {
   summary: string
 }
 
+/** A locally-integrated agent (demo roster — survives refresh). */
+export type IntegratedAgent = {
+  id: string
+  name: string
+  role: string
+  description: string
+  ts: number
+}
+
+/** A locally-integrated tool (demo roster — survives refresh). */
+export type IntegratedTool = {
+  id: string
+  name: string
+  category: string
+  ts: number
+}
+
+/** A recorded scenario test of an integrated agent. */
+export type ScenarioTest = {
+  agent: string
+  input: string
+  reply: string
+  ts: number
+}
+
+/**
+ * Local usage counters and demo rosters. Persisted so the "my usage" view
+ * survives a refresh. No auth: everything is attributed to the local user.
+ * The counters are the source for the Usage tab.
+ */
+export type Usage = {
+  /** Free-chat messages sent to the server. */
+  chatsSent: number
+  /** Words streamed back from the server in free chat. */
+  wordsReceived: number
+  /** Integration proposals Mosh made (ask-first). */
+  integrationsProposed: number
+  /** Proposals the user approved. */
+  integrationsApproved: number
+  /** Proposals the user declined. */
+  integrationsCancelled: number
+  /** Pipeline steps executed across all integrations. */
+  pipelineSteps: number
+  /** Scenario tests run against integrated agents. */
+  scenarioTests: ScenarioTest[]
+  /** Agents integrated (demo roster). */
+  agentsIntegrated: IntegratedAgent[]
+  /** Tools integrated (demo roster). */
+  toolsIntegrated: IntegratedTool[]
+  /** Timestamp of the first recorded action this session (for uptime). */
+  sessionStart: number
+  /** Timestamp of the last recorded action. */
+  lastActive: number
+}
+
+export const emptyUsage = (): Usage => ({
+  chatsSent: 0,
+  wordsReceived: 0,
+  integrationsProposed: 0,
+  integrationsApproved: 0,
+  integrationsCancelled: 0,
+  pipelineSteps: 0,
+  scenarioTests: [],
+  agentsIntegrated: [],
+  toolsIntegrated: [],
+  sessionStart: Date.now(),
+  lastActive: Date.now(),
+})
+
 export type StoreState = {
-  /** The Mosh server base URL, e.g. http://localhost:8080 */
+  /** The Mosh server base URL. Defaults to the public Render instance. */
   serverUrl: string
   /** Auth token — empty until auth is wired in. api.ts attaches it as a bearer header automatically when present. */
   token: string
@@ -48,15 +117,18 @@ export type StoreState = {
   /** Connection status snapshot from /api/health */
   serverStatus: ServerStatus | null
   lastCheck: number
+  /** Local usage counters + demo rosters for the Usage tab. */
+  usage: Usage
 }
 
 let state: StoreState = {
-  serverUrl: 'http://localhost:8080',
+  serverUrl: 'https://mosh-workforce.onrender.com',
   token: '',
   user: 'local',
   activity: [],
   serverStatus: null,
   lastCheck: 0,
+  usage: emptyUsage(),
 }
 
 // Hooks are exported from this module too, so disable the fast-refresh lint
@@ -93,6 +165,7 @@ function persist() {
         token: state.token,
         user: state.user,
         activity: state.activity,
+        usage: state.usage,
       }),
     )
   } catch {
@@ -115,6 +188,14 @@ export function loadStore() {
         // Keep activity ids unique across reloads.
         const maxId = data.activity.reduce((m, a) => Math.max(m, Number(a.id) || 0), 0)
         _aid = Math.max(_aid, maxId)
+      }
+      if (data.usage && typeof data.usage === 'object') {
+        // Restore the persisted usage, keeping any rosters capped and sane.
+        const u = { ...emptyUsage(), ...(data.usage as Partial<Usage>) }
+        u.agentsIntegrated = Array.isArray(u.agentsIntegrated) ? u.agentsIntegrated.slice(0, 50) : []
+        u.toolsIntegrated = Array.isArray(u.toolsIntegrated) ? u.toolsIntegrated.slice(0, 50) : []
+        u.scenarioTests = Array.isArray(u.scenarioTests) ? u.scenarioTests.slice(0, 50) : []
+        patch.usage = u
       }
     }
   } catch {
@@ -180,6 +261,26 @@ export function recordActivity({
 
 export function clearActivity() {
   state = { ...state, activity: [] }
+  emit()
+  persist()
+}
+
+/**
+ * Merge a patch into the usage counters/rosters and persist. Used by the
+ * guided integration flow and free chat to keep the Usage tab accurate.
+ * Every call bumps `lastActive` so the session feels alive.
+ */
+export function recordUsage(patch: Partial<Usage>) {
+  const usage: Usage = { ...state.usage, ...patch, lastActive: Date.now() }
+  if (!usage.sessionStart) usage.sessionStart = Date.now()
+  state = { ...state, usage }
+  emit()
+  persist()
+}
+
+/** Reset all usage counters and demo rosters (used by the Usage tab). */
+export function resetUsage() {
+  state = { ...state, usage: emptyUsage() }
   emit()
   persist()
 }

@@ -82,6 +82,33 @@ export const IconRefresh = (p?: IconProps) =>
     p,
   )
 
+export const IconChart = (p?: IconProps) =>
+  svg(
+    <>
+      <path d="M3 3v18h18" />
+      <rect x="7" y="11" width="3" height="6" />
+      <rect x="12" y="7" width="3" height="10" />
+      <rect x="17" y="13" width="3" height="4" />
+    </>,
+    p,
+  )
+
+export const IconBolt = (p?: IconProps) =>
+  svg(<path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z" />, p)
+
+export const IconDownload = (p?: IconProps) =>
+  svg(
+    <>
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <path d="M7 10l5 5 5-5" />
+      <path d="M12 15V3" />
+    </>,
+    p,
+  )
+
+export const IconCheck = (p?: IconProps) =>
+  svg(<path d="M20 6 9 17l-5-5" />, p)
+
 // Full-page gate used before the console mounts (avoids hydration flashes).
 export const IconBrainLarge = () => (
   <svg

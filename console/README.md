@@ -15,27 +15,43 @@ npm install
 npm run dev
 ```
 
-Then open the printed local URL (default **http://localhost:3000**) and set the
-**Server URL** in **Settings** to where your Mosh server is running, e.g.:
+Then open the printed local URL (default **http://localhost:3000**). The console
+defaults to the public Mosh instance at **`https://mosh-workforce.onrender.com`** —
+the connection pill turns green as soon as it responds. You can change the **Server
+URL** in **Settings** to point at a locally-run server (e.g. `http://localhost:8080`)
+when you have one up.
 
-```
-http://localhost:8080
-```
-
-The connection pill in the top bar turns green when the server responds. The server
-uses permissive CORS, so the console can call it directly from any origin — no proxy
-or rebuild needed when you change the URL.
+The server uses permissive CORS, so the console can call it directly from any origin —
+no proxy or rebuild needed when you change the URL.
 
 ## What it does
 
 | Tab        | Capability |
 |------------|------------|
-| **Chat**   | Streaming word-by-word chat with the Mosh leader brain (SSE). Words are batched per animation frame so long replies stay smooth. |
+| **Chat**   | Streaming word-by-word chat with the Mosh leader brain (SSE). **Ask Mosh to build an agent or tool** (or use the **Agent / Tool** buttons) — Mosh always **asks first**, then walks you through Think → Download → Integrate → Verify live, showing every step. Plain questions stream a normal reply. |
 | **Agents** | Inspect support/research status, test the WhatsApp support agent, run research reports, and drive any agent in the full workforce roster. |
 | **Tools**  | List the Mosh tool ecosystem, run any tool with JSON arguments, and view its result. |
 | **Files**  | List server files, view text files with syntax highlighting, and download binary files. |
 | **Activity** | A full log of **who did what when** — every action is recorded with a timestamp, the actor, the action, the target and a summary. Filterable. |
+| **Usage**  | **Your usage** — chats, words, integrations proposed/approved/cancelled, pipeline steps, and the local demo rosters of integrated agents and tools, plus every scenario test. Persists across refreshes. |
 | **Settings** | Set the server URL, the display user, and (later) the auth token. |
+
+### The ask-first build flow
+
+When you ask Mosh to integrate/build/add an **agent** or **tool**, Mosh never acts
+silently:
+
+1. **Proposal** — Mosh picks the right agent/tool for your scenario and asks *“Shall I
+   download and integrate the X?”* with **Approve** / **Cancel**. Nothing happens
+   until you approve.
+2. **Pipeline** — on approval, Mosh runs a live, step-by-step pipeline, each stage
+   streaming its reasoning into a log: **Think** → **Download** → **Integrate** →
+   **Verify** → **Ready**, with a progress bar.
+3. **Scenario test** — once **Ready**, the agent/tool is added to your local roster and
+   you can run a scenario test to see it respond.
+
+The build flow is a local, deterministic demo: it works fully offline, so you can test
+agent-building from a scenario even before the sub-agents are wired up on the server.
 
 ## Auth (coming soon)
 
@@ -65,18 +81,20 @@ console/
       globals.css      # shared solid (non-glassmorphism) theme
       error.tsx        # last-resort error boundary
     lib/
-      store.ts         # persisted state + activity log (useSyncExternalStore)
+      store.ts         # persisted state + activity log + usage counters (useSyncExternalStore)
       api.ts           # central API client: base URL, auth header, activity recording, SSE chat
+      build.ts         # ask-first integration flow: catalogs, intent detection, pipeline stages
       types.ts         # response types for the Mosh server API
     components/
       ConsoleApp.tsx   # shell: sidebar nav, connection status, view switching
       icons.tsx        # inline SVG icons (no icon dependency)
       views/
-        ChatView.tsx
+        ChatView.tsx   # streaming chat + guided ask-first build flow
         AgentsView.tsx
         ToolsView.tsx
         FilesView.tsx
         ActivityView.tsx
+        UsageView.tsx  # your usage + integrated demo rosters + scenario tests
         SettingsView.tsx
 ```
 

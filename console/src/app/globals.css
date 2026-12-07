@@ -675,6 +675,235 @@ table.act td.summary {
   background: var(--muted);
 }
 
+/* ---- guided build / integration flow ---- */
+.build-head {
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-bottom: none;
+  border-radius: 12px 12px 0 0;
+}
+.stage-badge {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+.stage-badge.stage-think {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+.stage-badge.stage-download {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.stage-badge.stage-integrate {
+  color: #60a5fa;
+  border-color: #60a5fa;
+}
+.stage-badge.stage-verify {
+  color: #c084fc;
+  border-color: #c084fc;
+}
+.stage-badge.stage-ready {
+  color: var(--success);
+  border-color: var(--success);
+}
+.stage-badge.stage-cancelled {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+.progress {
+  margin-top: 8px;
+  height: 6px;
+  background: var(--bg-2);
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+.progress-bar {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), var(--accent-hover));
+  transition: width 0.4s ease;
+  border-radius: 999px;
+}
+
+.build-proposal,
+.build-stages,
+.build-ready,
+.build-cancelled {
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: none;
+  border-radius: 0 0 12px 12px;
+}
+.build-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  margin-bottom: 6px;
+}
+.build-desc {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 8px;
+  line-height: 1.5;
+}
+.build-why {
+  margin: 0 0 10px;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--text);
+  line-height: 1.6;
+}
+.build-why li {
+  margin-bottom: 2px;
+}
+.build-ask {
+  font-size: 13px;
+  color: var(--text);
+  line-height: 1.5;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 9px 11px;
+}
+
+.build-stages {
+  display: flex;
+  gap: 12px;
+  align-items: stretch;
+}
+.stage-list {
+  width: 150px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.stage-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--muted);
+  transition: all 0.2s;
+}
+.stage-row.stage-active {
+  color: var(--text);
+  border-color: var(--accent);
+  background: var(--surface-2);
+}
+.stage-row.stage-done {
+  color: var(--success);
+  border-color: var(--success-bg);
+}
+.stage-ico {
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: var(--faint);
+}
+.stage-row.stage-active .stage-ico {
+  color: var(--accent);
+}
+.stage-row.stage-done .stage-ico {
+  color: var(--success);
+}
+.dot-spin {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: blink 1s infinite;
+}
+.build-log {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  max-height: 240px;
+  padding: 2px;
+}
+.log-empty {
+  font-size: 12px;
+  color: var(--faint);
+  font-style: italic;
+}
+.log-line {
+  display: flex;
+  gap: 8px;
+  font-size: 12px;
+  font-family: var(--mono);
+  line-height: 1.5;
+  padding: 4px 7px;
+  border-radius: 4px;
+  background: var(--bg-2);
+  animation: rise 0.2s ease both;
+}
+.log-kind {
+  flex-shrink: 0;
+  font-size: 9px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--faint);
+  min-width: 70px;
+}
+.log-think .log-kind {
+  color: var(--warn);
+}
+.log-download .log-kind {
+  color: var(--accent);
+}
+.log-integrate .log-kind {
+  color: #60a5fa;
+}
+.log-verify .log-kind {
+  color: #c084fc;
+}
+.log-ok .log-kind {
+  color: var(--success);
+}
+.log-warn {
+  color: var(--danger);
+}
+.log-warn .log-kind {
+  color: var(--danger);
+}
+
+.build-ready {
+  border-color: var(--success-bg);
+}
+.build-cancelled {
+  border-color: var(--danger-bg);
+}
+
+@media (max-width: 720px) {
+  .build-stages {
+    flex-direction: column;
+  }
+  .stage-list {
+    width: 100%;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}
+
 @media (max-width: 720px) {
   .app {
     grid-template-columns: 1fr;

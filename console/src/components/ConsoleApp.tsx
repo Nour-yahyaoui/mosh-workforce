@@ -14,12 +14,14 @@ import AgentsView from './views/AgentsView'
 import ToolsView from './views/ToolsView'
 import FilesView from './views/FilesView'
 import ActivityView from './views/ActivityView'
+import UsageView from './views/UsageView'
 import SettingsView from './views/SettingsView'
 import {
   IconActivity,
   IconBrain,
   IconBrainLarge,
   IconChat,
+  IconChart,
   IconFile,
   IconRefresh,
   IconSettings,
@@ -27,7 +29,7 @@ import {
   IconWrench,
 } from './icons'
 
-export type TabId = 'chat' | 'agents' | 'tools' | 'files' | 'activity' | 'settings'
+export type TabId = 'chat' | 'agents' | 'tools' | 'files' | 'activity' | 'usage' | 'settings'
 
 const TABS: Array<{ id: TabId; label: string; Icon: () => React.ReactElement }> = [
   { id: 'chat', label: 'Chat', Icon: IconChat },
@@ -35,6 +37,7 @@ const TABS: Array<{ id: TabId; label: string; Icon: () => React.ReactElement }> 
   { id: 'tools', label: 'Tools', Icon: IconWrench },
   { id: 'files', label: 'Files', Icon: IconFile },
   { id: 'activity', label: 'Activity', Icon: IconActivity },
+  { id: 'usage', label: 'Usage', Icon: IconChart },
   { id: 'settings', label: 'Settings', Icon: IconSettings },
 ]
 
@@ -126,8 +129,8 @@ export default function ConsoleApp() {
           </div>
         </div>
         <div className="tagline">
-          Local control interface for the Mosh server. Set a server URL and drive chat, agents,
-          tools and files.
+          Local control interface for the Mosh server. Chat, or ask Mosh to build an agent or tool —
+          Mosh always asks first, then walks you through every step.
         </div>
 
         <nav className="nav">
@@ -169,6 +172,7 @@ export default function ConsoleApp() {
         {active === 'tools' && <ToolsView />}
         {active === 'files' && <FilesView />}
         {active === 'activity' && <ActivityView />}
+        {active === 'usage' && <UsageView />}
         {active === 'settings' && <SettingsView onChanged={onSettingsChanged} />}
       </main>
     </div>
