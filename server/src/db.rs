@@ -163,6 +163,7 @@ impl Db {
             .fetch_all(pool)
             .await;
             return rows
+                .unwrap_or_default()
                 .into_iter()
                 .map(|(id, title, count)| SessionSummary { id, title, message_count: count })
                 .collect();
@@ -176,7 +177,7 @@ impl Db {
                 message_count: s.messages.len() as i64,
             })
             .collect();
-        out.sort_by(|a, b| b.message_count.cmp(&a.message_count));
+        out.sort_by_key(|b| std::cmp::Reverse(b.message_count));
         out
     }
 
@@ -190,6 +191,7 @@ impl Db {
             .fetch_all(pool)
             .await;
             return rows
+                .unwrap_or_default()
                 .into_iter()
                 .map(|(role, content)| SessionMessage { role, content })
                 .collect();

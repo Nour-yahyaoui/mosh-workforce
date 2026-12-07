@@ -1,18 +1,12 @@
 name: CI
 
-# Deploy-readiness check for Render. Reproduces Render's build + run environment
-# for the `mosh-brain` Rust/Actix service (see server/render.yaml) and smoke
-# tests it end-to-end against a Postgres service container (Render links NeonDB).
-#
-# Render config being mirrored:
-#   buildCommand: cargo build --release      (run in server/)
-#   startCommand: ./target/release/mosh-brain (run in server/)
-#   healthCheckPath: /api/status
-#   runtime: rust (latest stable)
+# End-to-end Rust build, lint, unit test & live integration smoke test for:
+#   1. `server/`     (`mosh-brain` — Leader Brain + Postgres/NeonDB)
+#   2. `mosh-desk/`  (`mosh-desk`  — Local Rust Console + `/agents` gateway + skills + local memory)
 
 on:
   push:
-    branches: [main, ci/verify]
+    branches: [main, ci/verify, 'arena/**']
   pull_request:
 
 permissions:
@@ -20,11 +14,9 @@ permissions:
 
 jobs:
   verify:
-    name: Build, lint & smoke test (Render-equivalent)
+    name: Build, lint & smoke test (mosh-brain + mosh-desk)
     runs-on: ubuntu-latest
 
-    # Dummy values — the server starts with these; real keys/DB are injected at
-    # deploy time. DATABASE_URL points at the Postgres service container below.
     env:
       PORT: "8080"
       BIND: 0.0.0.0
@@ -66,7 +58,10 @@ jobs:
       - name: Cache cargo dependencies
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: server
+          cache-on-failure: true
+          workspaces: |
+            server
+            mosh-desk
 
       - name: Wait for Postgres
         run: |
@@ -80,78 +75,200 @@ jobs:
           echo "Postgres did not come up"
           exit 1
 
-      - name: Lint (clippy)
-        working-directory: server
+      - name: Lint mosh-brain & mosh-desk (clippy)
         run: |
-          set -o pipefail
-          cargo clippy --all-targets --all-features 2>&1 | tee /tmp/clippy.log
+          python3 - <<'PY'
+          import json, subprocess, sys
 
-      - name: Unit tests
+          failed = False
+          for crate in ["server", "mosh-desk"]:
+              print(f"=== Running clippy for {crate} ===", flush=True)
+              p = subprocess.run(
+                  ["cargo", "clippy", "--all-targets", "--all-features", "--message-format=json", "--", "-D", "warnings"],
+                  cwd=crate,
+                  capture_output=True,
+                  text=True,
+              )
+              for line in p.stdout.splitlines():
+                  try:
+                      obj = json.loads(line)
+                  except Exception:
+                      continue
+                  if obj.get("reason") == "compiler-message":
+                      msg = obj.get("message", {})
+                      level = msg.get("level", "")
+                      rendered = msg.get("rendered", "").strip()
+                      if rendered:
+                          print(rendered, flush=True)
+                      if level in ("error", "warning"):
+                          spans = msg.get("spans") or []
+                          primary = next((s for s in spans if s.get("is_primary")), spans[0] if spans else {})
+                          fname = f"{crate}/{primary.get('file_name', crate)}"
+                          lno = primary.get("line_start", 1)
+                          text = msg.get("message", "clippy diagnostic").replace("\n", " ")
+                          print(f"::error file={fname},line={lno},title={crate}::{text}", flush=True)
+              if p.returncode != 0:
+                  print(p.stderr, flush=True)
+                  failed = True
+          sys.exit(1 if failed else 0)
+          PY
+
+      - name: Unit tests (mosh-brain)
         working-directory: server
         run: cargo test
 
-      - name: Build (exact Render build command)
+      - name: Build mosh-brain (exact Render build command)
         working-directory: server
         run: cargo build --release
 
-      - name: Start server & smoke test (exact Render start command)
-        working-directory: server
+      - name: Unit tests (mosh-desk)
+        working-directory: mosh-desk
+        run: cargo test
+
+      - name: Build mosh-desk (release)
+        working-directory: mosh-desk
+        run: cargo build --release
+
+      - name: Start mosh-brain + mosh-desk & run end-to-end integration smoke test
         run: |
           set -euo pipefail
 
-          # Start the server exactly as Render does.
-          ./target/release/mosh-brain > /tmp/mosh-brain.log 2>&1 &
-          SERVER_PID=$!
-          echo "$SERVER_PID" > /tmp/mosh-brain.pid
-          cleanup() { kill "$SERVER_PID" 2>/dev/null || true; wait "$SERVER_PID" 2>/dev/null || true; }
+          # 1. Start mosh-brain on :8080
+          (cd server && ./target/release/mosh-brain) > /tmp/mosh-brain.log 2>&1 &
+          BRAIN_PID=$!
+
+          # 2. Start mosh-desk on :3000 with isolated /agents + data dir pointing at local mosh-brain
+          SMOKE_DIR=$(mktemp -d)
+          MOSH_DESK_PORT=3000 \
+          MOSH_BRAIN_URL="http://127.0.0.1:8080" \
+          MOSH_DESK_DATA_DIR="$SMOKE_DIR/data" \
+          MOSH_AGENTS_DIR="$SMOKE_DIR/agents" \
+          MOSH_REGISTRY_DIR="$PWD/registry" \
+            ./mosh-desk/target/release/mosh-desk > /tmp/mosh-desk.log 2>&1 &
+          DESK_PID=$!
+
+          cleanup() {
+            kill "$DESK_PID" "$BRAIN_PID" 2>/dev/null || true
+            wait "$DESK_PID" "$BRAIN_PID" 2>/dev/null || true
+            rm -rf "$SMOKE_DIR"
+          }
           trap cleanup EXIT
 
-          # Wait for the health endpoint (Render healthCheckPath is /api/status;
-          # /api/health is a lighter readiness probe).
-          echo "Waiting for server on :$PORT ..."
-          up=0
-          for i in $(seq 1 60); do
-            if curl -sf "http://127.0.0.1:${PORT}/api/health" >/dev/null 2>&1; then
-              echo "Server is up after ${i}s"
-              up=1
-              break
-            fi
-            if ! kill -0 "$SERVER_PID" 2>/dev/null; then
-              echo "Server process exited unexpectedly"
-              cat /tmp/mosh-brain.log
-              exit 1
-            fi
-            sleep 1
-          done
-          if [ "$up" -ne 1 ]; then
-            echo "Server did not become healthy in time"
-            cat /tmp/mosh-brain.log
-            exit 1
-          fi
+          SMOKE_DIR="$SMOKE_DIR" python3 - <<'PY'
+          import json, os, sys, time, urllib.error, urllib.request
 
-          # Smoke test key endpoints — fail on non-200 or any 5xx.
-          base="http://127.0.0.1:${PORT}"
-          for ep in / /api/health /api/status /api/tools /api/agents; do
-            code=$(curl -s -o /dev/null -w "%{http_code}" "$base$ep")
-            echo "GET $ep -> $code"
-            if [ "$code" -ge 500 ]; then
-              echo "FAIL: $ep returned $code (5xx)"
-              cat /tmp/mosh-brain.log
-              exit 1
-            fi
-            if [ "$code" -ne 200 ]; then
-              echo "FAIL: $ep returned $code (expected 200)"
-              cat /tmp/mosh-brain.log
-              exit 1
-            fi
-          done
+          smoke_dir = os.environ["SMOKE_DIR"]
 
-          # Verify the health body is well-formed.
-          body=$(curl -sf "$base/api/health")
-          echo "health body: $body"
-          echo "$body" | grep -q '"status"' || { echo "FAIL: health body unexpected"; exit 1; }
+          def req(url, method="GET", body=None, timeout=60):
+              data = json.dumps(body).encode("utf-8") if body is not None else None
+              headers = {"Content-Type": "application/json"} if body is not None else {}
+              r = urllib.request.Request(url, data=data, headers=headers, method=method)
+              with urllib.request.urlopen(r, timeout=timeout) as resp:
+                  return resp.status, resp.read().decode("utf-8")
 
-          echo "Smoke test passed."
+          try:
+              for i in range(45):
+                  try:
+                      s1, _ = req("http://127.0.0.1:8080/api/health", timeout=2)
+                      s2, _ = req("http://127.0.0.1:3000/health", timeout=2)
+                      if s1 == 200 and s2 == 200:
+                          print(f"Both mosh-brain (:8080) and mosh-desk (:3000) ready after {i+1}s")
+                          break
+                  except Exception:
+                      pass
+                  time.sleep(1)
+              else:
+                  raise RuntimeError("Servers did not come up in time")
+
+              # 1. Verify mosh-brain endpoints & orchestration planner
+              for ep in ["/", "/api/health", "/api/status", "/api/tools", "/api/agents"]:
+                  st, _ = req("http://127.0.0.1:8080" + ep)
+                  assert st == 200, f"mosh-brain {ep} returned {st}"
+
+              _, raw_plan = req(
+                  "http://127.0.0.1:8080/api/orchestrate/plan",
+                  method="POST",
+                  body={
+                      "message": "Build a small JavaScript HTML shop",
+                      "skills": [{"name": "shop-skill.md", "summary": "Teal #2dd4bf storefront"}],
+                  },
+              )
+              plan = json.loads(raw_plan)
+              assert plan["mode"] == "orchestrate", f"unexpected plan mode: {plan}"
+              plan_ids = [a["id"] for a in plan["agents"]]
+              assert "coder" in plan_ids and "ui_builder" in plan_ids, f"unexpected agents: {plan_ids}"
+
+              # 2. Verify mosh-desk Rust UI & empty /agents state
+              _, ui_html = req("http://127.0.0.1:3000/")
+              assert "MOSH-DESK" in ui_html and "renderIntegrationSvg" in ui_html
+              _, health_raw = req("http://127.0.0.1:3000/api/desk/brain-health")
+              assert json.loads(health_raw)["ok"] is True, health_raw
+
+              _, gw_raw = req("http://127.0.0.1:3000/agents")
+              gw = json.loads(gw_raw)
+              assert gw["installed_count"] == 0, f"expected 0 installed agents initially: {gw}"
+
+              # 3. Upload Skill file + create chat + send build request
+              _, sk_raw = req(
+                  "http://127.0.0.1:3000/api/desk/skills",
+                  method="POST",
+                  body={"name": "shop-skill.md", "content": "# Storefront Skill\nUse #2dd4bf accents."},
+              )
+              skill_id = json.loads(sk_raw)["id"]
+
+              _, ch_raw = req("http://127.0.0.1:3000/api/desk/chats", method="POST")
+              chat_data = json.loads(ch_raw)
+              chat_id = chat_data["id"]
+              assert chat_data["session_id"], f"missing brain session: {chat_data}"
+
+              _, send_raw = req(
+                  f"http://127.0.0.1:3000/api/desk/chats/{chat_id}/send",
+                  method="POST",
+                  body={"message": "Build a small JavaScript HTML shop", "skill_ids": [skill_id]},
+              )
+              send_data = json.loads(send_raw)
+              assert send_data["mode"] == "orchestrate"
+              run_obj = send_data["run"]
+              assert run_obj["needs_download_permission"] is True
+              run_id = run_obj["id"]
+
+              # 4. Calling POST /agents BEFORE user grants permission must fail (HTTP 400)
+              try:
+                  req(
+                      "http://127.0.0.1:3000/agents",
+                      method="POST",
+                      body={"agent_id": "coder", "chat_id": chat_id, "task": "test"},
+                  )
+                  raise AssertionError("Expected HTTP 400 for uninstalled agent before permission")
+              except urllib.error.HTTPError as he:
+                  assert he.code == 400, f"Expected 400, got {he.code}"
+
+              # 5. Approve permission -> GitHub download into /agents -> sequential POST /agents -> merge!
+              _, sse_stream = req(
+                  f"http://127.0.0.1:3000/api/desk/runs/{run_id}/execute",
+                  method="POST",
+                  timeout=120,
+              )
+              assert '"stage":"ready"' in sse_stream, f"Run did not reach ready stage: {sse_stream[-500:]}"
+
+              # 6. Verify /agents/<id>/manifest.json pinned to single /agents gateway + merged artifacts
+              coder_manifest_path = os.path.join(smoke_dir, "agents", "coder", "manifest.json")
+              ui_manifest_path = os.path.join(smoke_dir, "agents", "ui_builder", "manifest.json")
+              assert os.path.isfile(coder_manifest_path), "missing /agents/coder/manifest.json"
+              assert os.path.isfile(ui_manifest_path), "missing /agents/ui_builder/manifest.json"
+              with open(coder_manifest_path) as f:
+                  cm = json.load(f)
+                  assert cm["gateway"] == "http://127.0.0.1:3000/agents", f"wrong gateway: {cm}"
+
+              _, files_raw = req("http://127.0.0.1:3000/api/desk/all-files")
+              files_list = json.loads(files_raw)["files"]
+              assert any("index.html" in x for x in files_list), f"missing index.html in {files_list}"
+              assert any("shop.js" in x for x in files_list), f"missing shop.js in {files_list}"
+              print("ALL MOSH-BRAIN + MOSH-DESK INTEGRATION SMOKE TESTS PASSED!")
+          except Exception as exc:
+              print(f"::error title=smoke-test::{exc}", flush=True)
+              raise
+          PY
 
       - name: Upload logs on failure
         if: failure()
@@ -160,5 +277,5 @@ jobs:
           name: ci-logs
           path: |
             /tmp/mosh-brain.log
-            /tmp/clippy.log
+            /tmp/mosh-desk.log
           if-no-files-found: ignore

@@ -1,29 +1,32 @@
 # Mosh — local run helpers
 #
-# The console defaults to the public Render instance
-# (https://mosh-workforce.onrender.com), so `make console` works with zero
-# config. To run everything on your own machine, start the server with
-# `make server`, then open the console and switch the Server URL in Settings
-# to http://localhost:8080.
+# `mosh-desk` (pure Rust, zero TypeScript) defaults to the public Render
+# `mosh-brain` instance (https://mosh-workforce.onrender.com), so `make desk`
+# works out of the box. To run everything locally, start `make server` (:8080)
+# and point `MOSH_BRAIN_URL=http://127.0.0.1:8080 make desk` (:3000).
 
-.PHONY: server console build install clean
+.PHONY: desk mosh-desk server build test clean
 
-# Build + run the Rust Mosh server (serves the API + embedded UI on :8080).
+# Build + run `mosh-desk` (Rust local console + `/agents` gateway on :3000).
+desk:
+	cd mosh-desk && cargo run
+
+mosh-desk: desk
+
+# Build + run `mosh-brain` (Rust leader brain server on :8080).
 server:
 	cd server && cargo run
 
-# Build the Rust server without running it.
+# Release build of both Rust crates (`mosh-brain` and `mosh-desk`).
 build:
 	cd server && cargo build --release
+	cd mosh-desk && cargo build --release
 
-# Install deps + run the Next.js console on :3000 (points at Render by default).
-console:
-	cd console && npm install && npm run dev
-
-# Production build of the console.
-install:
-	cd console && npm install && npm run build
+# Run Rust test suites.
+test:
+	cd server && cargo test
+	cd mosh-desk && cargo test
 
 clean:
 	cd server && cargo clean
-	cd console && rm -rf .next node_modules
+	cd mosh-desk && cargo clean

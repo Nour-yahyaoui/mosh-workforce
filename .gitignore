@@ -12,3 +12,10 @@ node_modules/
 # OS / editor
 .DS_Store
 *.log
+
+# Mosh Desk runtime directories (downloaded local agents, memory, uploaded skills)
+/agents/*
+!/agents/README.md
+.mosh-desk/
+mosh-desk/.mosh-desk/
+

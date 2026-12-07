@@ -492,7 +492,7 @@ fn tool_text_stats(args: &Value) -> Result<Value, String> {
     let chars_no_space = text.chars().filter(|c| !c.is_whitespace()).count();
     let lines = if text.is_empty() { 0 } else { text.lines().count() };
     let sentences = text
-        .split(|c: char| matches!(c, '.' | '!' | '?'))
+        .split(['.', '!', '?'])
         .map(|s| s.trim())
         .filter(|s| !s.is_empty())
         .count();
@@ -521,9 +521,9 @@ fn tool_json_run(args: &Value) -> Result<Value, String> {
 
 fn parse_and_apply(parsed: Value, mode: &str, args: &Value) -> Result<Value, String> {
     match mode {
-        "minify" => Ok(serde_json::to_string(&parsed)
-            .map(|s| Value::String(s))
-            .map_err(|e| e.to_string())?),
+        "minify" => serde_json::to_string(&parsed)
+            .map(Value::String)
+            .map_err(|e| e.to_string()),
         "extract" => {
             let path = opt_str(args, "path", "");
             if path.is_empty() {
@@ -538,9 +538,9 @@ fn parse_and_apply(parsed: Value, mode: &str, args: &Value) -> Result<Value, Str
             Ok(cur.clone())
         }
         // default: pretty
-        _ => Ok(serde_json::to_string_pretty(&parsed)
-            .map(|s| Value::String(s))
-            .map_err(|e| e.to_string())?),
+        _ => serde_json::to_string_pretty(&parsed)
+            .map(Value::String)
+            .map_err(|e| e.to_string()),
     }
 }
 
@@ -577,7 +577,7 @@ fn strip_inline(s: &str) -> String {
     let mut r = strip_md_links(s);
     // Bold / italic
     r = r.replace("**", "").replace("__", "");
-    r = r.replace('*', "").replace('_', "");
+    r = r.replace(['*', '_'], "");
     // Inline code `code` -> code
     strip_ticks(&r)
 }
@@ -590,7 +590,7 @@ fn strip_md_links(s: &str) -> String {
     while i < bytes.len() {
         let open_len = if s[i..].starts_with("![") {
             2
-        } else if s[i..].starts_with("[") {
+        } else if s[i..].starts_with('[') {
             1
         } else {
             0
@@ -617,18 +617,7 @@ fn strip_md_links(s: &str) -> String {
 }
 
 fn strip_ticks(s: &str) -> String {
-    let mut out = String::new();
-    let mut in_tick = false;
-    for c in s.chars() {
-        if c == '`' {
-            in_tick = !in_tick;
-        } else if in_tick {
-            out.push(c);
-        } else {
-            out.push(c);
-        }
-    }
-    out
+    s.replace('`', "")
 }
 
 /// 4. Slugify
@@ -775,10 +764,10 @@ fn b64_decode(input: &str) -> Result<Vec<u8>, String> {
         let v3 = chunk.get(3).and_then(|&c| val(c)).unwrap_or(0);
         let n = (v0 << 18) | (v1 << 12) | (v2 << 6) | v3;
         out.push((n >> 16) as u8);
-        if chunk.get(2).is_some() && chunk[2] != b'=' {
+        if chunk.get(2).is_some_and(|&b| b != b'=') {
             out.push((n >> 8) as u8);
         }
-        if chunk.get(3).is_some() && chunk[3] != b'=' {
+        if chunk.get(3).is_some_and(|&b| b != b'=') {
             out.push(n as u8);
         }
     }
@@ -1006,8 +995,7 @@ fn tool_extract_emails(args: &Value) -> Result<Value, String> {
         .split_whitespace()
         .filter(|tok| {
             let t = tok.trim_matches(|c: char| !c.is_alphanumeric() && c != '@' && c != '.' && c != '_' && c != '-');
-            t.contains('@')
-                && t.find('@').map_or(false, |i| t[i + 1..].contains('.'))
+            t.split_once('@').is_some_and(|(_, dom)| dom.contains('.'))
                 && !t.contains(' ')
         })
         .map(|s| s.trim_matches(|c: char| !c.is_alphanumeric() && c != '@' && c != '.' && c != '_' && c != '-').to_string())
@@ -1231,8 +1219,7 @@ fn tool_json_to_csv(args: &Value) -> Result<Value, String> {
             }
         }
     }
-    let mut lines: Vec<String> = Vec::new();
-    lines.push(headers.join(","));
+    let mut lines: Vec<String> = vec![headers.join(",")];
     for item in arr.iter() {
         let fields: Vec<String> = headers
             .iter()

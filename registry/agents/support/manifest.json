@@ -1,0 +1,20 @@
+{
+  "id": "support",
+  "brain_id": "support",
+  "name": "Customer Support",
+  "role": "Communication",
+  "version": "1.0.0",
+  "description": "Handles customer support conversations with per-contact memory.",
+  "gateway": "/agents",
+  "mechanics": [
+    {
+      "phase": "triage",
+      "label": "Read customer intent & history"
+    },
+    {
+      "phase": "respond",
+      "label": "Draft helpful, concise support response"
+    }
+  ],
+  "system_mechanics": "Respond warmly, concisely, and accurately using saved memory and support skills."
+}

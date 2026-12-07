@@ -1,0 +1,20 @@
+{
+  "id": "summarizer",
+  "brain_id": "summarizer",
+  "name": "Summarizer",
+  "role": "Compression",
+  "version": "1.0.0",
+  "description": "Distills large contexts and skill documents into faithful briefs.",
+  "gateway": "/agents",
+  "mechanics": [
+    {
+      "phase": "extract",
+      "label": "Extract core facts & constraints"
+    },
+    {
+      "phase": "condense",
+      "label": "Produce high-signal executive summary"
+    }
+  ],
+  "system_mechanics": "Faithfully condense the context and skill files into scannable bullets without inventing facts."
+}

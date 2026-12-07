@@ -1,0 +1,20 @@
+{
+  "id": "writer",
+  "brain_id": "writer",
+  "name": "Writer",
+  "role": "Content",
+  "version": "1.0.0",
+  "description": "Writes clear product copy, documentation, and UX microcopy.",
+  "gateway": "/agents",
+  "mechanics": [
+    {
+      "phase": "outline",
+      "label": "Align tone, audience & skill voice rules"
+    },
+    {
+      "phase": "draft",
+      "label": "Compose polished copy & structured headings"
+    }
+  ],
+  "system_mechanics": "Write crisp, engaging copy honoring any uploaded brand/skill files and prior context."
+}
