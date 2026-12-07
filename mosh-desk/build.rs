@@ -2,6 +2,7 @@ use std::{env, fs, process::Command};
 
 fn main() {
     println!("cargo:rerun-if-changed=src/ui.rs");
+    println!("cargo:rerun-if-changed=src/vendor/markdown-it-15.0.3.min.js");
     println!("cargo:rerun-if-changed=../.git/HEAD");
     println!("cargo:rerun-if-changed=../.git/refs/heads");
     println!("cargo:rerun-if-changed=../.git/packed-refs");
@@ -9,7 +10,8 @@ fn main() {
 
     // Deterministic UI identity, not a security checksum. A changed embedded
     // template produces a different identity even in a source archive without Git.
-    let source = fs::read("src/ui.rs").expect("read embedded mosh-desk UI");
+    let mut source = fs::read("src/ui.rs").expect("read embedded mosh-desk UI");
+    source.extend(fs::read("src/vendor/markdown-it-15.0.3.min.js").expect("read embedded Markdown parser"));
     let fingerprint = source.iter().fold(0xcbf29ce484222325_u64, |hash, byte| {
         (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3)
     });

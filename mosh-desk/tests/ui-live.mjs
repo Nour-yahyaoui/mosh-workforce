@@ -9,6 +9,7 @@ import path from 'node:path';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { verifyConversation } from './conversation-checks.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const require = createRequire(path.join(root, '.cache/ui-tests/package.json'));
 const { chromium } = require('playwright-core');
@@ -147,6 +148,8 @@ try {
   assert.equal(state.skills[0].name, 'brand.md');
   assert.equal(await desktop.locator('.home-welcome').isVisible(), false);
 
+  await verifyConversation(desktop, screenshots);
+
   mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: 'light', reducedMotion: 'reduce' });
   mobile.on('pageerror', (error) => errors.push(error.message));
   await mobile.goto(base);
@@ -160,7 +163,7 @@ try {
     await mobile.screenshot({ path: path.join(screenshots, `rust-mobile-${theme}.png`) });
   }
   assert.deepEqual(errors, []);
-  console.log(`PASS: real Rust executable ${version.trim()}; HTTP/UI/export identity, no-cache headers, occupied-port warning, identical theme layouts, browser persistence, mobile screenshots, skill storage, and chat forwarding.`);
+  console.log(`PASS: real Rust executable ${version.trim()}; HTTP/UI/export identity, no-cache headers, occupied-port warning, identical theme layouts, browser persistence, mobile screenshots, skill storage, chat forwarding, compact/full-height conversation layout, safe Markdown, clipboard copies, and scroll preservation.`);
 } catch (error) {
   console.error(`::error title=Rust workspace UI verification::${error.message}`);
   console.error(stderr);

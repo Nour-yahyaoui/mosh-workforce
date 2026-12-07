@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { createFixture } from './ui-fixture.mjs';
+import { verifyConversation } from './conversation-checks.mjs';
 const require = createRequire(new URL('../../.cache/ui-tests/package.json', import.meta.url));
 const { chromium } = require('playwright-core');
 const ChromiumModule = require('@sparticuz/chromium');
@@ -93,9 +94,9 @@ try {
     const send = el.querySelector('#send-btn').getBoundingClientRect();
     return { height: input.height, below: send.top >= input.bottom, inputWidth: input.width, width: el.clientWidth };
   });
-  assert(composerMetrics.height >= 96, 'conversation input needs multiline writing space');
-  assert(composerMetrics.below, 'send belongs in a toolbar below the text area');
-  assert(composerMetrics.inputWidth > composerMetrics.width * .85, 'text area must use the full writing width');
+  assert(composerMetrics.height <= 48, 'conversation input starts compact');
+  assert(!composerMetrics.below, 'send shares the compact input row');
+  assert(composerMetrics.inputWidth > composerMetrics.width * .7, 'input keeps ample writing width');
   await page.screenshot({ path: '.cache/ui-screenshots/chat-dark.png' });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => applyTheme('light'));
@@ -107,7 +108,7 @@ try {
     const bubble = getComputedStyle(document.querySelector('.msg.user .bubble'));
     return { height: input.height, visible: composer.bottom <= nav.top, color: bubble.color, background: bubble.backgroundColor };
   });
-  assert(mobileComposer.height >= 96);
+  assert(mobileComposer.height <= 48);
   assert(mobileComposer.visible, 'composer must remain above mobile navigation');
   assert.equal(mobileComposer.color, 'rgb(255, 255, 255)');
   assert.equal(mobileComposer.background, 'rgb(5, 5, 5)');
@@ -122,6 +123,8 @@ try {
   await page.locator('#mobile-list-btn').click();
   await page.locator('.chat-item').first().click();
   assert.equal(await page.locator('.home-welcome').isVisible(), false);
+
+  await verifyConversation(page, '.cache/ui-screenshots');
 
   // Both mobile themes fit without horizontal overflow; controls remain usable.
   for (const width of [320, 390, 768]) {
@@ -189,7 +192,7 @@ try {
   await page.emulateMedia({ colorScheme: 'light' });
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
   assert.deepEqual(errors, []);
-  console.log('PASS: desktop/mobile themes, accessibility, persistence, system preference, tools, files, skills, chat/history, agent approval, multiline composer geometry, and legacy message contrast (7:1 minimum).');
+  console.log('PASS: desktop/mobile themes, accessibility, persistence, system preference, tools, files, skills, chat/history, agent approval, compact/growing composer geometry, safe Markdown, exact clipboard copies, reading scroll preservation, and legacy message contrast (7:1 minimum).');
 } finally {
   await browser.close();
   await new Promise((resolve) => fixture.server.close(resolve));

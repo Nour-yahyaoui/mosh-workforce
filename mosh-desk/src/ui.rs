@@ -698,28 +698,44 @@ dialog::backdrop { background: #0008; backdrop-filter: blur(4px); }.dialog-head 
 }
 @media (max-width: 390px) { .chat-main.is-home { padding-left: 16px; padding-right: 16px; }.home-welcome h1 { font-size: 32px; }.home-welcome p { font-size: 15px; }.quick-action { padding: 10px 12px; }.theme-swatch { height: 60px; } }
 @media (max-height: 620px) { .chat-main.is-home { overflow-y: auto; justify-content: flex-start; padding-top: 15px; }.hero-mark { width: 70px; height: 60px; margin-bottom: 17px; }.home-welcome { margin-bottom: 20px; }.home-welcome h1 { font-size: 32px; }.quick-actions { margin-top: 18px; margin-bottom: 20px; } }
-/* Agent-grade conversation composer: writing space first, tools second. */
+/* Conversation-first layout: a full-height transcript and compact growing input. */
 .composer-toolbar-label { display: none; }
-.chat-main:not(.is-home) .composer {
-  display: grid; grid-template-columns: 44px minmax(0,1fr) 48px;
-  gap: 6px 10px; padding: 12px 14px; border-radius: 22px;
-}
-.chat-main:not(.is-home) .composer textarea {
-  grid-column: 1 / -1; grid-row: 1; min-height: 96px; height: 104px;
-  max-height: min(240px,30dvh); padding: 8px 5px;
-  font-size: 16px; line-height: 1.65; caret-color: var(--text);
-}
-.chat-main:not(.is-home) .composer-attach { grid-column: 1; grid-row: 2; }
-.chat-main:not(.is-home) .composer-toolbar-label { display: block; grid-column: 2; grid-row: 2; color: var(--muted); font-size: 12px; }
-.chat-main:not(.is-home) .submit-command { grid-column: 3; grid-row: 2; }
+.main.conversation-active .topbar { min-height: 64px; padding: 10px 28px; }
+.chat-main:not(.is-home) { max-width: none; height: 100%; }
+.chat-main:not(.is-home) .chat-header { min-height: 36px; padding-bottom: 8px; }
+.chat-main:not(.is-home) .messages { padding: 16px clamp(24px, 6vw, 96px) 28px; scroll-behavior: auto; overscroll-behavior: contain; overflow-anchor: none; }
+.msg { flex-shrink: 0; min-width: 0; }
+.msg.assistant, .msg.assistant .bubble, .md { min-width: 0; }
+.chat-main:not(.is-home) .composer-wrap { padding: 8px clamp(24px, 6vw, 96px) 12px; flex-shrink: 0; }
+.chat-main:not(.is-home) .composer { display: flex; align-items: flex-end; gap: 8px; padding: 8px; border-radius: 24px; min-height: 62px; }
+.chat-main:not(.is-home) .composer textarea { min-width: 0; min-height: 44px; height: 44px; max-height: min(132px, 22dvh); padding: 10px 6px; font-size: 16px; line-height: 24px; overflow-y: auto; caret-color: var(--text); }
+.chat-main:not(.is-home) .composer-attach, .chat-main:not(.is-home) .submit-command { width: 44px; min-width: 44px; height: 44px; }
+.chat-main:not(.is-home) .composer-hint { font-size: 10px; }
 .msg.user .bubble { background: var(--text); color: var(--bg); border: 1px solid var(--text); opacity: 1; box-shadow: none; }
 .msg.user .bubble .word { color: inherit; }
+.msg-copy-btn { min-height: 32px; padding: 5px 9px; color: var(--muted); font-family: var(--sans); }
+.msg-copy-btn svg { width: 14px; height: 14px; }
+.message-actions { display: flex; margin-top: 4px; }
+.md { overflow-wrap: anywhere; }
+.md p { margin: 0 0 16px; }
+.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { margin: 24px 0 12px; line-height: 1.35; color: var(--text); }
+.md ul, .md ol { margin: 0 0 16px; padding-left: 26px; }
+.md li { margin: 5px 0; }.md li > p { margin-bottom: 8px; }
+.md blockquote { margin: 16px 0; padding: 2px 0 2px 18px; border-left: 3px solid var(--border-light); color: var(--muted); }
+.md blockquote > :last-child { margin-bottom: 0; }
+.md hr { border: 0; border-top: 1px solid var(--border); margin: 24px 0; }
+.md a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.md .code-block { margin: 18px 0; border: 1px solid var(--border-light); border-radius: 12px; overflow: hidden; background: var(--surface); }
+.code-block-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--surface-2); color: var(--muted); font: 12px var(--mono); }
+.md .code-block pre { margin: 0; padding: 16px; border: 0; border-radius: 0; background: transparent; overflow-x: auto; white-space: pre; font: 13px/1.7 var(--mono); tab-size: 2; }
+.md .code-block code { font: inherit; white-space: pre; overflow-wrap: normal; word-break: normal; }
 @media (max-width:760px) {
-  .chat-main:not(.is-home) .composer { border-radius: 20px; padding: 10px 12px; }
-  .chat-main:not(.is-home) .composer textarea { min-height: 96px; height: 104px; font-size: 16px; }
-}
-@media (max-height:540px) {
-  .chat-main:not(.is-home) .composer textarea { min-height: 60px; height: 60px; max-height: 25dvh; }
+  .main.conversation-active .topbar { min-height: 58px; padding: 8px 16px; }
+  .chat-main:not(.is-home) .messages { padding: 12px 18px 24px; gap: 22px; }
+  .chat-main:not(.is-home) .composer-wrap { padding: 6px 12px max(8px, env(safe-area-inset-bottom)); }
+  .chat-main:not(.is-home) .composer-hint { display: none; }
+  .chat-main:not(.is-home) .composer { border-radius: 22px; padding: 6px; }
+  .msg { max-width: 92%; }.md { font-size: 15px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
 
@@ -765,95 +781,67 @@ function fmtDateTime(ts) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${fmtTime(ts)}`;
 }
 
-// Lightweight, safe Markdown renderer supporting fenced code blocks, tables, headings & lists.
+// Vendored CommonMark/GFM-style Markdown parser, embedded by Rust (no CDN).
+// Raw HTML is disabled; markdown-it also rejects unsafe link protocols.
+const markdown = window.markdownit({ html: false, breaks: false, linkify: false, typographer: false });
+markdown.renderer.rules.fence = (tokens, idx) => {
+  const token = tokens[idx];
+  const language = token.info.trim().split(/\s+/)[0] || 'text';
+  return `<div class="code-block"><div class="code-block-header"><span>${esc(language)}</span><button type="button" class="msg-copy-btn" data-copy-code aria-label="Copy code">Copy code</button></div><pre tabindex="0" aria-label="${esc(language)} code"><code>${esc(token.content)}</code></pre></div>`;
+};
+// Indented code gets the same copy affordance as fenced code, including while
+// a model is still streaming an unfinished fence.
+markdown.renderer.rules.code_block = markdown.renderer.rules.fence;
+const defaultLinkOpen = markdown.renderer.rules.link_open || ((tokens, idx, options, env, self) => self.renderToken(tokens, idx, options));
+markdown.renderer.rules.link_open = (tokens, idx, options, env, self) => {
+  tokens[idx].attrSet('target', '_blank');
+  tokens[idx].attrSet('rel', 'noopener noreferrer');
+  return defaultLinkOpen(tokens, idx, options, env, self);
+};
+// Do not send silent third-party image requests from model-authored Markdown.
+markdown.renderer.rules.image = (tokens, idx) => `<span class="markdown-image">[Image: ${esc(tokens[idx].content)}]</span>`;
 function renderMarkdown(raw) {
-  if (!raw) return '';
-  const blocks = [];
-  let text = String(raw).replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
-    const idx = blocks.length;
-    const cleanLang = esc(lang || 'code');
-    blocks.push(
-      `<pre><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:10px;color:var(--muted)"><span>${cleanLang}</span><button class="msg-copy-btn" onclick="copyCodeBlock(this)">Copy</button></div><code>${esc(code.replace(/\n$/, ''))}</code></pre>`
-    );
-    return `\u0000CODEBLOCK_${idx}\u0000`;
-  });
-
-  const lines = text.split('\n');
-  const out = [];
-  let inList = false;
-  let inTable = false;
-
-  const inlineFmt = (s) =>
-    esc(s)
-      .replace(/`([^`]+)`/g, '<code>$1</code>')
-      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-      .replace(/\*([^*]+)\*/g, '<em>$1</em>');
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const codeMatch = line.match(/^\u0000CODEBLOCK_(\d+)\u0000$/);
-    if (codeMatch) {
-      if (inList) { out.push('</ul>'); inList = false; }
-      if (inTable) { out.push('</tbody></table>'); inTable = false; }
-      out.push(blocks[Number(codeMatch[1])]);
-      continue;
-    }
-    if (line.trim().startsWith('|') && line.trim().endsWith('|')) {
-      const cells = line.trim().slice(1, -1).split('|').map((c) => c.trim());
-      if (cells.every((c) => /^[-:]+$/.test(c))) continue;
-      if (!inTable) {
-        if (inList) { out.push('</ul>'); inList = false; }
-        inTable = true;
-        out.push('<table><thead><tr>' + cells.map((c) => `<th>${inlineFmt(c)}</th>`).join('') + '</tr></thead><tbody>');
-      } else {
-        out.push('<tr>' + cells.map((c) => `<td>${inlineFmt(c)}</td>`).join('') + '</tr>');
-      }
-      continue;
-    } else if (inTable) {
-      out.push('</tbody></table>');
-      inTable = false;
-    }
-
-    if (/^###\s+/.test(line)) {
-      if (inList) { out.push('</ul>'); inList = false; }
-      out.push(`<h3>${inlineFmt(line.replace(/^###\s+/, ''))}</h3>`);
-    } else if (/^##\s+/.test(line)) {
-      if (inList) { out.push('</ul>'); inList = false; }
-      out.push(`<h2>${inlineFmt(line.replace(/^##\s+/, ''))}</h2>`);
-    } else if (/^#\s+/.test(line)) {
-      if (inList) { out.push('</ul>'); inList = false; }
-      out.push(`<h1>${inlineFmt(line.replace(/^#\s+/, ''))}</h1>`);
-    } else if (/^[-*]\s+/.test(line.trim())) {
-      if (!inList) { inList = true; out.push('<ul>'); }
-      out.push(`<li>${inlineFmt(line.trim().replace(/^[-*]\s+/, ''))}</li>`);
-    } else if (line.trim() === '') {
-      if (inList) { out.push('</ul>'); inList = false; }
-    } else {
-      if (inList) { out.push('</ul>'); inList = false; }
-      out.push(`<p>${inlineFmt(line)}</p>`);
-    }
-  }
-  if (inList) out.push('</ul>');
-  if (inTable) out.push('</tbody></table>');
-
-  let html = out.join('');
-  html = html.replace(/\u0000CODEBLOCK_(\d+)\u0000/g, (_, idx) => blocks[Number(idx)]);
-  return `<div class="md">${html}</div>`;
+  return `<div class="md">${markdown.render(String(raw || ''))}</div>`;
 }
 
-window.copyCodeBlock = function(btn) {
-  const pre = btn.closest('pre');
-  const code = pre ? pre.querySelector('code')?.textContent || '' : '';
-  navigator.clipboard?.writeText(code);
-  btn.textContent = 'Copied ✓';
-  setTimeout(() => { btn.textContent = 'Copy'; }, 1200);
-};
-
-window.copyRawText = function(encoded) {
+async function writeClipboard(text) {
   try {
-    navigator.clipboard?.writeText(decodeURIComponent(encoded));
-  } catch {}
-};
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+  } catch { /* Fall back for denied permission or insecure LAN origins. */ }
+  const previousFocus = document.activeElement;
+  const selection = window.getSelection();
+  const ranges = selection ? Array.from({ length: selection.rangeCount }, (_, i) => selection.getRangeAt(i).cloneRange()) : [];
+  const field = document.createElement('textarea');
+  field.value = text;
+  field.setAttribute('aria-label', 'Copy text');
+  field.style.cssText = 'position:fixed;top:0;left:-9999px;opacity:0';
+  document.body.appendChild(field);
+  field.select();
+  let copied = false;
+  try { copied = document.execCommand('copy'); }
+  finally {
+    field.remove();
+    previousFocus?.focus({ preventScroll: true });
+    if (selection) { selection.removeAllRanges(); ranges.forEach((range) => selection.addRange(range)); }
+  }
+  if (!copied) throw new Error('Clipboard unavailable. Select the text and copy it manually.');
+}
+
+async function copyChatContent(button, text) {
+  const original = button.textContent;
+  try {
+    await writeClipboard(text);
+    button.textContent = 'Copied';
+    notify('Copied to clipboard');
+  } catch (error) {
+    button.textContent = 'Copy failed';
+    notify(error.message || 'Copy failed. Select the text and copy it manually.');
+  }
+  setTimeout(() => { if (button.isConnected) button.textContent = original; }, 1800);
+}
 
 // ---- Small Inline SVG Shapes: Integration & Merge Topology ----------------
 // Renders live geometric SVG shapes illustrating:
@@ -1327,22 +1315,27 @@ window.openArtifactInFiles = async function(fileKey) {
   await loadFilesTab(fileKey);
 };
 
+let renderedChatId = null;
 function renderActiveChat() {
   const chat = STATE.chats.find((c) => c.id === STATE.activeChatId);
   $('chat-header-title').textContent = chat ? chat.title || 'New chat' : 'Mosh Desk';
   $('chat-header-sub').textContent = chat ? `${(chat.messages || []).length} turns · local memory` : '';
 
   const box = $('messages');
+  const previousScroll = box.scrollTop;
+  const followLatest = renderedChatId !== chat?.id || box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  renderedChatId = chat?.id || null;
   const isHome = !chat || !(chat.messages || []).length;
+  document.querySelector('.main').classList.toggle('conversation-active', !isHome);
   document.querySelector('.chat-main').classList.toggle('is-home', isHome);
-  $('chat-input').placeholder = isHome ? 'Ask mosh anything...' : 'Give mosh a goal. Add context, constraints, or files…';
+  $('chat-input').placeholder = isHome ? 'Ask mosh anything...' : 'Message mosh…';
   if (isHome) {
     box.innerHTML = '';
     return;
   }
 
   box.innerHTML = chat.messages
-    .map((m) => {
+    .map((m, messageIndex) => {
       const skillBadges = (m.skills || [])
         .map((s) => `<span class="skill-chip">${ICONS['file-text'] || ''} ${esc(s.name)}</span>`)
         .join('');
@@ -1357,10 +1350,9 @@ function renderActiveChat() {
           </div>`;
       }
       const isUser = m.role === 'user';
-      const copyBtn =
-        !isUser && m.text
-          ? `<button class="msg-copy-btn" onclick="copyRawText('${ encodeURIComponent(m.text) }')">${ICONS['copy'] || ''} Copy</button>`
-          : '';
+      const copyBtn = m.text
+        ? `<div class="message-actions"><button type="button" class="msg-copy-btn" data-copy-message="${messageIndex}" aria-label="${isUser ? 'Copy message' : 'Copy response'}">${ICONS['copy'] || ''} ${isUser ? 'Copy message' : 'Copy response'}</button></div>`
+        : '';
       const bodyHtml =
         m.status === 'streaming' && !m.text
           ? '<div class="bubble typing"><span></span><span></span><span></span></div>'
@@ -1372,21 +1364,22 @@ function renderActiveChat() {
           <div class="msg-meta">
             <span class="role-pill">${esc(m.author || (isUser ? 'YOU' : 'MOSH BRAIN'))}</span>
             <span>${fmtTime(m.ts)}</span>
-            ${copyBtn}
           </div>
           ${skillBadges ? `<div class="skill-chips">${skillBadges}</div>` : ''}
           ${bodyHtml}
+          ${copyBtn}
         </div>`;
     })
     .join('');
 
   requestAnimationFrame(() => {
-    box.scrollTop = box.scrollHeight;
+    box.scrollTop = followLatest ? box.scrollHeight : previousScroll;
   });
 }
 
 window.useQuickPrompt = function(text) {
   $('chat-input').value = text;
+  resizeChatInput();
   $('chat-input').focus();
 };
 
@@ -1831,6 +1824,27 @@ $('chat-input').addEventListener('keydown', (e) => {
     sendMessage().catch((e) => notify(e.message));
   }
 });
+function resizeChatInput() {
+  const input = $('chat-input');
+  input.style.height = '';
+  if (!input.value) return;
+  const limit = parseFloat(getComputedStyle(input).maxHeight) || 132;
+  input.style.height = Math.min(input.scrollHeight, limit) + 'px';
+}
+$('chat-input').addEventListener('input', resizeChatInput);
+$('messages').addEventListener('click', (event) => {
+  const codeButton = event.target.closest('[data-copy-code]');
+  if (codeButton) {
+    copyChatContent(codeButton, codeButton.closest('.code-block').querySelector('code').textContent);
+    return;
+  }
+  const messageButton = event.target.closest('[data-copy-message]');
+  if (messageButton) {
+    const chat = STATE.chats.find((item) => item.id === STATE.activeChatId);
+    const message = chat?.messages[Number(messageButton.dataset.copyMessage)];
+    if (message) copyChatContent(messageButton, message.text);
+  }
+});
 $('skill-btn').addEventListener('click', () => $('skill-file-input').click());
 $('skill-file-input').addEventListener('change', (e) => {
   if (e.target.files?.length) handleSkillFileInput(e.target.files);
@@ -1861,11 +1875,6 @@ $('confirm-agent-picker').addEventListener('click', async () => {
   button.disabled = false;
   button.textContent = 'Download agent';
   if (installed) { $('agent-picker').close(); switchTab('agents'); }
-});
-$('chat-input').addEventListener('input', () => {
-  const input = $('chat-input');
-  input.style.height = '42px';
-  input.style.height = Math.min(input.scrollHeight, 150) + 'px';
 });
 document.addEventListener('keydown', (event) => {
   if (!$('chat-list').classList.contains('open')) return;
@@ -2143,6 +2152,7 @@ const HTML_TEMPLATE: &str = r##"<!doctype html>
   <div class="toast" id="desk-notice" role="status" hidden></div>
 </div>
 
+<script>__MARKDOWN_VENDOR__</script>
 <script>
 const ICONS = __ICONS_JSON__;
 __SCRIPT__
@@ -2166,6 +2176,7 @@ pub fn index() -> String {
         .replace("__IC_HISTORY__", &ic("panel-left"))
         .replace("__IC_CLOSE__", &ic("x"))
         .replace("__STYLE__", STYLE)
+        .replace("__MARKDOWN_VENDOR__", include_str!("vendor/markdown-it-15.0.3.min.js"))
         .replace("__SCRIPT__", SCRIPT)
         .replace("__ICONS_JSON__", &build_icons_json())
         .replace("__IC_BRAIN__", &ic("brain"))
@@ -2188,7 +2199,7 @@ mod tests {
     #[test]
     fn renders_monochrome_workspace_without_unresolved_placeholders() {
         let html = super::index();
-        for placeholder in ["__MARK__", "__STYLE__", "__SCRIPT__", "__ICONS_JSON__", "__IC_HOME__", "__IC_CUBE__", "__UI_FINGERPRINT__", "__SOURCE_REVISION__", "__APP_VERSION__"] {
+        for placeholder in ["__MARK__", "__STYLE__", "__SCRIPT__", "__ICONS_JSON__", "__IC_HOME__", "__IC_CUBE__", "__UI_FINGERPRINT__", "__SOURCE_REVISION__", "__APP_VERSION__", "__MARKDOWN_VENDOR__"] {
             assert!(!html.contains(placeholder), "unresolved {placeholder}");
         }
         assert!(html.contains("mosh-desk — Your AI workspace"));
