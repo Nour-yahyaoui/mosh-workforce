@@ -1,3 +1,8 @@
+/* ---------------------------------------------------------------------------
+   Shared solid (non-glassmorphism) theme for the Mosh console.
+   Ported 1:1 from the original Vite + Vue console stylesheet.
+--------------------------------------------------------------------------- */
+
 :root {
   --bg: #0d1117;
   --bg-2: #0f141c;
@@ -31,8 +36,7 @@
 }
 
 html,
-body,
-#app {
+body {
   height: 100%;
 }
 
@@ -42,6 +46,11 @@ body {
   background: var(--bg);
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
+}
+
+/* Next.js mounts the app inside body's children wrapper; give it full height. */
+body > div {
+  height: 100%;
 }
 
 svg {
@@ -128,6 +137,7 @@ svg {
   background: none;
   border: none;
   text-align: left;
+  font-family: inherit;
   transition: color 0.15s, background 0.15s;
 }
 .nav-item:hover {
@@ -147,6 +157,7 @@ svg {
   text-align: center;
   line-height: 1.5;
   border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
 }
 
 /* ---- main ---- */
@@ -200,14 +211,11 @@ svg {
 
 .view {
   flex: 1;
-  display: none;
+  display: flex;
   flex-direction: column;
   overflow: hidden;
   min-height: 0;
   padding: 16px;
-}
-.view.active {
-  display: flex;
 }
 
 /* ---- shared controls ---- */
@@ -229,6 +237,10 @@ select {
   outline: none;
   width: 100%;
 }
+textarea::placeholder,
+input::placeholder {
+  color: var(--faint);
+}
 textarea:focus,
 input:focus,
 select:focus {
@@ -236,6 +248,7 @@ select:focus {
 }
 textarea {
   resize: vertical;
+  line-height: 1.5;
 }
 button.btn {
   padding: 9px 15px;
@@ -243,6 +256,7 @@ button.btn {
   border-radius: var(--radius);
   font-weight: 700;
   font-size: 13px;
+  font-family: inherit;
   cursor: pointer;
   background: var(--accent);
   color: #062e28;
@@ -454,6 +468,7 @@ button.btn.danger {
   cursor: pointer;
   transition: border-color 0.15s, background 0.15s;
   font-size: 13px;
+  font-family: inherit;
 }
 .list-item:hover {
   border-color: var(--accent);
@@ -530,6 +545,8 @@ button.btn.danger {
   cursor: pointer;
   transition: border-color 0.15s, background 0.15s;
   text-align: left;
+  font-family: inherit;
+  color: var(--text);
 }
 .wf-card:hover {
   border-color: var(--accent);
