@@ -6,6 +6,8 @@ export async function verifyHomeSpacing(page, directory) {
     await page.setViewportSize({ width, height });
     for (const theme of ['dark', 'light']) {
       await page.evaluate((theme) => { goHome(); applyTheme(theme, false); document.activeElement?.blur(); }, theme);
+      // Wait for token-driven color transitions before measuring/capturing a theme.
+      await page.waitForFunction((theme) => getComputedStyle(document.body).backgroundColor === (theme === 'dark' ? 'rgb(5, 5, 5)' : 'rgb(255, 255, 255)'), theme);
       const geometry = await page.evaluate(() => {
         const rect = (selector) => { const b = document.querySelector(selector).getBoundingClientRect(); return {left:b.left,right:b.right,top:b.top,bottom:b.bottom,width:b.width,height:b.height}; };
         const icon = (selector) => rect(selector).width;
