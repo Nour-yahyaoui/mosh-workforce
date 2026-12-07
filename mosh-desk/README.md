@@ -20,6 +20,38 @@ MOSH_BRAIN_URL=http://127.0.0.1:8080 make desk
 
 The production interface is embedded in `src/ui.rs`; it needs **no Node.js, TypeScript, frontend compilation, or external CDN**. The older Next.js prototype in `console/` is not this application.
 
+## Still seeing the old teal dashboard?
+
+The monochrome workspace is compiled **inside the Rust executable**. Updating the
+source or refreshing a tab does not replace a running process or a downloaded binary.
+
+1. Stop the old desk with **Ctrl+C in the terminal that started it**.
+2. Update your local checkout to the latest merged code, then run `make desk`
+   from that checkout. If you normally launch a downloaded executable, replace it
+   with the rebuilt executable; do not keep launching the older download.
+3. Open `http://localhost:3000` again. Settings → **About this build** must show
+   **Monochrome workspace v2**, a UI fingerprint, and a source revision.
+
+You can identify the actual process without opening the UI:
+
+```bash
+curl http://localhost:3000/api/desk/build
+cargo run --manifest-path mosh-desk/Cargo.toml -- --version
+```
+
+The API should report `design: "monochrome-workspace-v2"`; its `ui_fingerprint`
+should match the binary's `--version` output. A missing endpoint or a different
+fingerprint means you are reaching an older/different executable. The JSON also
+reports the running executable's path. The source revision identifies the checkout
+at build time; the fingerprint identifies the embedded UI, including local edits.
+
+A second launch now refuses an occupied port **before modifying workspace data**
+and gives restart instructions rather than implying that the new UI started.
+It never kills the existing process automatically. For a side-by-side check, use
+`MOSH_DESK_PORT=3001 make desk` and open `http://localhost:3001`.
+Newly served workspace HTML and build metadata are marked `no-store`.
+**Do not delete your data, chats, memory, skills, or agents to update the interface.**
+
 ## Workspace
 
 - **Home:** geometric M, personalized greeting, and a single command input. Use the sparkle to attach skill files or drop them onto the composer. Enter sends; Shift+Enter inserts a line break.
@@ -52,7 +84,23 @@ npm install --prefix .cache/ui-tests --no-audit --no-fund \
 node mosh-desk/tests/ui-browser.mjs
 ```
 
-These tests extract the Rust-embedded HTML/CSS/JavaScript and exercise it in Chromium against **explicit fixture APIs**, not a live brain. They check themes, persistence, system preference, responsive layout, accessibility, utility actions, chat/history, skills, and download confirmation. Optional screenshots and dependencies stay under ignored `.cache/`. Rust integration/CI tests separately cover the real backend.
+These tests extract the Rust-embedded HTML/CSS/JavaScript and exercise it in Chromium against **explicit fixture APIs**, not a live brain. They check themes, persistence, system preference, responsive layout, accessibility, utility actions, chat/history, skills, and download confirmation. Optional screenshots and dependencies stay under ignored `.cache/`. Rust integration tests separately cover the real backend.
+
+The additional live-browser check builds and launches the **actual Rust executable**,
+compares HTTP `/` to that executable's `--export-ui` output, and verifies build
+identity, no-cache headers, occupied-port diagnostics, identical light/dark geometry,
+persisted appearance, mobile layout, real skill storage, and chat forwarding:
+
+```bash
+cargo build --release --manifest-path mosh-desk/Cargo.toml
+node mosh-desk/tests/ui-live.mjs
+```
+
+Only the upstream brain/model is replaced by a local offline test server; the UI,
+HTTP handlers, SSE forwarding, and storage are real Rust code. These checks run in
+CI after the release build and upload actual light/dark desktop/mobile screenshots
+as the `rust-workspace-screenshots` artifact. They do not prove a user's existing
+local process has been replaced or test a live language model.
 
 To inspect the design without Rust:
 
