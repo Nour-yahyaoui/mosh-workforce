@@ -111,7 +111,7 @@ CI uses its Postgres service, never a user's Neon database:
 ```bash
 cargo test --manifest-path mosh-desk/Cargo.toml
 cargo build --release --manifest-path mosh-desk/Cargo.toml
-python3 -m pip install 'psycopg[binary]==3.2.6'
+python3 -m pip install 'psycopg[binary]==3.3.9'
 NEON_TEST_ADMIN_URL='postgresql://test_user:test_password@127.0.0.1:5432/test_database' \
   python3 mosh-desk/tests/neon-flow.py
 ```
