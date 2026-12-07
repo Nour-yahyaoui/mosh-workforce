@@ -88,6 +88,14 @@ chat/agent cooldowns, all-route exhaustion, cooldown recovery, invalid keys,
 unavailable models, fatal request errors, explicit model lists, continuation
 failover, and credential/error-body redaction. They also run in CI.
 
+## Neon architecture role
+
+The `neon_db` workforce role emits structured schema drafts and independent Mosh
+review JSON. It never receives DB credentials or executes SQL. The permission,
+connection, compiler, approval and execution flow lives in local `mosh-desk`; see
+[the Neon workflow documentation](../mosh-desk/NEON.md). Deploy both the brain and
+desk updates together; an older brain leaves planning blocked.
+
 ## What it does
 
 - **Chat** — `POST /api/chat` uses **up to six Groq API keys**, trying each model on the current key before

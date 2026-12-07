@@ -290,6 +290,26 @@ jobs:
               raise
           PY
 
+      - name: Neon agent consent, review and transactional Postgres regressions
+        env:
+          NEON_TEST_ADMIN_URL: postgres://mosh:mosh@127.0.0.1:5432/mosh?sslmode=disable
+        run: |
+          python3 - <<'PY'
+          import subprocess, sys
+          for command in [
+              [sys.executable, "-m", "venv", ".cache/neon-tests"],
+              [".cache/neon-tests/bin/python", "-m", "pip", "install", "psycopg[binary]==3.3.9"],
+              [".cache/neon-tests/bin/python", "mosh-desk/tests/neon-flow.py"],
+          ]:
+              result = subprocess.run(command, capture_output=True, text=True)
+              print(result.stdout, flush=True)
+              print(result.stderr, file=sys.stderr, flush=True)
+              if result.returncode:
+                  detail = (result.stdout + result.stderr)[-16000:].replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                  print("::error title=Neon integration command failed::" + detail, flush=True)
+                  sys.exit(result.returncode)
+          PY
+
       - name: Groq model-first and six-key failover regressions (offline provider)
         run: python3 server/tests/groq_failover.py
 
