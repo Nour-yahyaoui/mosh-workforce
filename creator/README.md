@@ -24,13 +24,23 @@ description + acceptance criteria so we can triage and fix them while coding.
   `security`, `performance`, `testing`, `docs`, `infra`, `analytics`, `devx`,
   `developer-experience`, `compliance`, `community`.
 - ✅ **Generator script ready** at `creator/create-roadmap-issues.mjs` — defines
-  200 distinct issues (title + description + acceptance criteria + category
-  label) and creates them via `gh issue create`.
-- ❌ **Blocked**: the GitHub token in this sandbox lacks **Issues: write**.
-  Every `gh issue create` fails with:
-  `403 Resource not accessible by integration` (confirmed on both GraphQL and
-  REST; 0 of 200 succeeded, so it is a permission gap, not a rate limit).
+  **exactly 200 issues** (title + description + acceptance criteria + category
+  label) across 20 categories, and is **idempotent**: it fetches existing issue
+  titles and skips any that already exist, so re-running only creates the
+  missing ones (no duplicates).
+- ✅ **149 of the 200 issues already exist** in the repo (created through an
+  external channel — not from this sandbox). They cover: brain-core (12),
+  orchestration (14), agent-factory (10), tools (12), memory (12), auth (12),
+  observability (12), console (14), channels (12), research (10), files (8),
+  security (12), performance (9).
+- ❌ **51 issues still missing** (1 performance + all of testing, docs, infra,
+  analytics, devx, compliance, community, plus 2 extra brain/observability
+  items).
+- ❌ **Still blocked from this sandbox**: the GitHub token lacks **Issues: write**.
+  `gh issue create` returns
+  `403 Resource not accessible by integration` (confirmed on GraphQL and REST).
   The token can do git/PRs/labels/read-issues but **cannot create issues**.
+  The 149 existing issues were NOT created from here.
 
 ## What the next session must do (exact steps)
 
@@ -65,16 +75,16 @@ gh issue delete --repo Nour-yahyaoui/mosh-workforce <NUMBER>
 If the test issue **still fails with 403**, the connection does not yet have
 Issues: write — tell the user to reconnect with the `issues` scope and stop here.
 
-### 2. Check no partial/duplicate issues exist
+### 2. Check current count (informational — the script is now safe to run regardless)
 
 ```bash
-gh issue list --repo Nour-yahyaoui/mosh-workforce --state all --limit 300 --json number
+gh issue list --repo Nour-yahyaoui/mosh-workforce --state all --limit 400 --json number
 ```
 
-- If the count is **0** → run the generator (step 3).
-- If the count is **200** → the run already succeeded; skip to step 4.
-- Any other number → investigate before running (the generator is **not
-  idempotent** — running it twice creates duplicates).
+- Expected: **149 exist, 51 missing** (as of the last session). The script is
+  **idempotent** — it skips titles that already exist, so running it now creates
+  only the 51 missing ones. Even if the count is already 200, running it is safe
+  (it will skip everything).
 
 ### 3. Run the generator
 
@@ -120,8 +130,8 @@ category to attack first.
 
 - The script calls `gh issue create --repo Nour-yahyaoui/mosh-workforce
   --title ... --body ... --label roadmap,<category>` for each issue.
-- It is **not idempotent** — only run it when the issue count is 0 (or when you
-  intentionally want a fresh set).
+- It **is idempotent** — it fetches existing titles first and skips any that
+  already exist, so it is safe to re-run. It only creates the missing ones.
 - `devx` and `developer-experience` are both valid labels on the repo; the
   script uses `devx`.
 - No token is needed in chat — the connection is configured in Arena.

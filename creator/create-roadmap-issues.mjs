@@ -639,6 +639,14 @@ const ISSUES = [
   ['community', 'Roadmap tracking dashboard',
     'A dashboard to track the roadmap (this set of issues) by status.',
     ['Roadmap board view', 'Status categories', 'Progress metrics']],
+
+  // ---- Extra brain/observability items to round the set to 200 ----
+  ['brain-core', 'LLM output guardrails and safety filtering',
+    'Filter and guard model outputs before they reach users or tools to keep responses safe.',
+    ['Guardrail pass on every reply', 'Configurable safety policy', 'Log and override guardrail hits']],
+  ['observability', 'Agent reasoning traces and explainability',
+    'Capture and show an agent\'s reasoning trace so decisions are explainable and debuggable.',
+    ['Record per-step reasoning', 'Expose trace view per run', 'Surface traces in the console']],
 ]
 
 function body(issue) {
@@ -647,18 +655,40 @@ function body(issue) {
   return lines.join('\n')
 }
 
+// Idempotent: skip any issue whose title already exists in the repo, so
+// re-running only creates the missing ones (no duplicates).
+let existing = new Set()
+try {
+  const out = execFileSync(
+    'gh',
+    ['issue', 'list', '--repo', REPO, '--state', 'all', '--limit', '500', '--json', 'title'],
+    { encoding: 'utf8' },
+  )
+  existing = new Set(JSON.parse(out).map((x) => x.title))
+} catch (e) {
+  console.log('Warning: could not read existing issues (' + (e.message || e) + '); will attempt all.')
+}
+console.log(`Existing issues in repo: ${existing.size}`)
+console.log(`Issues defined in script: ${ISSUES.length}`)
+
 let created = 0
+let skipped = 0
 let failed = 0
 const failures = []
 for (let i = 0; i < ISSUES.length; i++) {
   const issue = ISSUES[i]
   const [, title] = issue
+  if (existing.has(title)) {
+    skipped++
+    continue
+  }
   const labels = `roadmap,${issue[0]}`
   const args = ['issue', 'create', '--repo', REPO, '--title', title, '--body', body(issue), '--label', labels]
   try {
     const out = execFileSync('gh', args, { encoding: 'utf8' })
     // gh prints the issue URL on success
     const num = out.trim().split('/').pop()
+    existing.add(title)
     console.log(`#${i + 1} created issue #${num}: ${title}`)
     created++
   } catch (e) {
@@ -667,7 +697,7 @@ for (let i = 0; i < ISSUES.length; i++) {
     console.log(`#${i + 1} FAILED: ${title}`)
   }
 }
-console.log(`\n=== Done: ${created} created, ${failed} failed of ${ISSUES.length} ===`)
+console.log(`\n=== Done: ${created} created, ${skipped} already existed, ${failed} failed of ${ISSUES.length} ===`)
 if (failures.length) {
   console.log('Failures:')
   failures.forEach((f) => console.log(' - ' + f))
