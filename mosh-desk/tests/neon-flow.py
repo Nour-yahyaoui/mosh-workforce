@@ -48,7 +48,11 @@ def request(base, path, body, origin=None):
     req = urllib.request.Request(base + path, data=json.dumps(body).encode(), headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=180) as res: return res.status, json.loads(res.read())
-    except urllib.error.HTTPError as error: return error.code, json.loads(error.read())
+    except urllib.error.HTTPError as error:
+        raw = error.read().decode()
+        try: body = json.loads(raw)
+        except json.JSONDecodeError: body = {"error": raw}
+        return error.code, body
 
 def main():
     global MODE
