@@ -38,12 +38,15 @@ function wallPoll() {
 }
 async function openWall() {
   $('wall-dialog').showModal();
+  $('wall-dialog').scrollTop = 0;
   $('wall-prompt').value = $('chat-input').value === '/start-wall' ? '' : $('chat-input').value;
   await wallWork(async () => { WALL.session = await wallApi('status'); wallPoll(); });
 }
 $('wall-open').addEventListener('click', openWall);
 $('wall-close').addEventListener('click', () => $('wall-dialog').close());
-$('wall-dialog').addEventListener('close', () => { WALL.bundle = null; $('wall-context').value = ''; $('wall-share').checked = false; renderWall(); });
+function clearWallSecrets() { WALL.bundle = null; $('wall-context').value = ''; $('wall-share').checked = false; renderWall(); }
+$('wall-dialog').addEventListener('close', clearWallSecrets);
+$('wall-dialog').addEventListener('cancel', clearWallSecrets);
 $('wall-pair').addEventListener('click', () => wallWork(async () => {
   if (!$('wall-consent').checked) throw new Error('Approve pairing first. No prompt will be sent yet.');
   if (!STATE.activeChatId) await createNewChat();

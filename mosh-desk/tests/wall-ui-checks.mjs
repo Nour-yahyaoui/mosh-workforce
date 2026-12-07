@@ -67,8 +67,10 @@ export async function verifyWallUi(page, directory) {
   await page.setViewportSize({ width:390,height:844 });
   await audit();
   assert.equal(await page.locator('#wall-dialog').evaluate((el) => el.scrollWidth <= el.clientWidth), true);
+  await page.locator('#wall-dialog').evaluate((el) => { el.scrollTop = 0; });
   await page.screenshot({path:`${directory}/arena-wall-mobile.png`});
   await page.keyboard.press('Escape');
+  await page.waitForFunction(() => WALL.bundle === null && !document.querySelector('#wall-dialog').open);
   assert.equal(await page.evaluate(() => WALL.bundle), null, 'closing clears worker credential bundle');
   await page.locator('#wall-open').click();
   await page.locator('#wall-revoke').click();

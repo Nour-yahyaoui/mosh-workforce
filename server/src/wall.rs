@@ -136,5 +136,8 @@ mod tests {
         let mut sessions = HashMap::new();
         sessions.insert("expired".into(), Session { worker:digest("secret"), expires:Instant::now()-Duration::from_secs(1), job:None, last_read:None });
         sweep(&mut sessions); assert!(sessions.is_empty());
+        sessions.insert("active".into(), Session { worker:digest("secret"), expires:Instant::now()+SESSION_TTL, last_read:None,
+            job:Some(Job { id:"old".into(),prompt:"sensitive".into(),context:String::new(),answer:None,expires:Instant::now()-Duration::from_secs(1) }) });
+        sweep(&mut sessions); assert!(sessions["active"].job.is_none());
     }
 }
