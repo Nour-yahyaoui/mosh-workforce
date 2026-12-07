@@ -9,6 +9,7 @@ import { verifyConversation } from './conversation-checks.mjs';
 import { verifyStreamingExperience } from './streaming-checks.mjs';
 import { verifyNeonUi } from './neon-ui-checks.mjs';
 import { verifyWallUi } from './wall-ui-checks.mjs';
+import { verifyHomeSpacing } from './home-spacing-checks.mjs';
 const require = createRequire(new URL('../../.cache/ui-tests/package.json', import.meta.url));
 const { chromium } = require('playwright-core');
 const ChromiumModule = require('@sparticuz/chromium');
@@ -34,6 +35,7 @@ try {
   await page.locator('#status-label').filter({ hasText: 'Online' }).waitFor();
   assert.equal(await page.locator('.sidebar .nav > button').count(), 3);
   assert.equal(await page.locator('.home-welcome').isVisible(), true);
+  await verifyHomeSpacing(page, '.cache/ui-screenshots');
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
   const ids = await page.locator('[id]').evaluateAll((elements) => elements.map((el) => el.id));
   assert.equal(new Set(ids).size, ids.length, 'duplicate element IDs');
