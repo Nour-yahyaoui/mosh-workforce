@@ -111,7 +111,7 @@ async fn send(req: HttpRequest, app: web::Data<AppState>, body: web::Json<Send>)
     output(json!({"request_id":receipt,"status":"waiting"}))
 }
 #[post("/api/desk/wall/status")]
-async fn status(req: HttpRequest, app: web::Data<AppState>) -> HttpResponse {
+async fn wall_status(req: HttpRequest, app: web::Data<AppState>) -> HttpResponse {
     if !intent(&req) { return fail("Same-origin intent required"); }
     let session = app.wall.session.lock().await;
     output(match session.as_ref() { Some(s) => json!({"session_id":s.id,"chat_id":s.chat_id,"pending":s.pending,"status":s.status,"expired":s.expires <= Instant::now()}),None => json!({"status":"Not paired","session_id":null}) })
@@ -128,4 +128,4 @@ async fn revoke(req: HttpRequest, app: web::Data<AppState>) -> HttpResponse {
     *session=None;
     output(json!({"revoked":true}))
 }
-pub fn routes(cfg: &mut web::ServiceConfig) { cfg.service(start).service(preview).service(send).service(status).service(revoke); }
+pub fn routes(cfg: &mut web::ServiceConfig) { cfg.service(start).service(preview).service(send).service(wall_status).service(revoke); }

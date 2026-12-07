@@ -52,6 +52,16 @@ It never kills the existing process automatically. For a side-by-side check, use
 Newly served workspace HTML and build metadata are marked `no-store`.
 **Do not delete your data, chats, memory, skills, or agents to update the interface.**
 
+## Arena Wall — manual provider bridge
+
+Open the wall/grid button beside the composer or type `/start-wall`. Pair the
+current chat, explicitly choose any context to share, and send a hard prompt.
+An authorized operator can fetch it when you say **“check the wall”** in Arena,
+then submit one matched answer back to the original chat. No provider fallback,
+agent execution or tool permission is implied. This is a manual HTTPS/polling
+bridge, not an always-on Arena server. See [WALL.md](WALL.md) for the required
+environment keys, private worker bundle, network-access constraints and tests.
+
 ## Neon database agent
 
 Use **Design a database** on Home or **Open Neon database agent** under Agents.

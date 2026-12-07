@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { verifyConversation } from './conversation-checks.mjs';
 import { verifyStreamingExperience } from './streaming-checks.mjs';
 import { verifyNeonUi } from './neon-ui-checks.mjs';
+import { verifyWallUi } from './wall-ui-checks.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const require = createRequire(path.join(root, '.cache/ui-tests/package.json'));
 const { chromium } = require('playwright-core');
@@ -153,6 +154,7 @@ try {
   await verifyConversation(desktop, screenshots);
   await verifyStreamingExperience(desktop, screenshots);
   await verifyNeonUi(desktop, screenshots);
+  await verifyWallUi(desktop, screenshots);
 
   mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: 'light', reducedMotion: 'reduce' });
   mobile.on('pageerror', (error) => errors.push(error.message));
