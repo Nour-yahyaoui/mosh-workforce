@@ -58,6 +58,8 @@ Newly served workspace HTML and build metadata are marked `no-store`.
 - **Create agent:** choose a catalog specialist, review its description, then explicitly approve the GitHub download. Opening or dismissing the picker does not install anything. Build tasks still use the brain-selected multi-agent plan and its separate approval flow.
 - **Run a tool:** choose a real brain tool and provide its JSON arguments.
 - **Open project:** browse existing workspace artifacts, uploaded skills, and brain files. This is not unrestricted access to your machine's filesystem.
+- **Conversation:** the transcript fills the remaining screen height and scrolls independently. The compact composer stays at the bottom, grows with multiline drafts, and leaves room for reading on desktop and mobile. Streaming follows the newest text only while you are already near the bottom.
+- **Markdown and copying:** model replies render headings, nested/ordered lists, tables, block quotes, links, inline code, and fenced or indented code. Code blocks have a language header and **Copy code**; each response has **Copy response** (original Markdown), and sent messages have **Copy message**. Copy preserves code whitespace and reports failures honestly, with a fallback for insecure LAN origins/denied clipboard permission. Raw HTML is displayed as text, unsafe link protocols are rejected, and model images do not trigger external requests. The parser is vendored with its license; there is no CDN dependency.
 - **Chat history:** open the top-left history control. New chats start with isolated local memory; existing chats remain accessible without crowding Home.
 - **Agents / Activity:** the narrow desktop rail or mobile bottom navigation. Usage is under Activity and Settings.
 - **Settings:** brain connection, display name, authentication token, appearance, and links to secondary workspace features.
@@ -89,7 +91,10 @@ These tests extract the Rust-embedded HTML/CSS/JavaScript and exercise it in Chr
 The additional live-browser check builds and launches the **actual Rust executable**,
 compares HTTP `/` to that executable's `--export-ui` output, and verifies build
 identity, no-cache headers, occupied-port diagnostics, identical light/dark geometry,
-persisted appearance, mobile layout, real skill storage, and chat forwarding:
+persisted appearance, mobile layout, real skill storage, and chat forwarding. Shared
+conversation regressions additionally check compact/growing input geometry,
+full-height reading space, safe Markdown, exact code/response clipboard contents,
+clipboard fallback/failure feedback, unfinished fences, and scroll preservation:
 
 ```bash
 cargo build --release --manifest-path mosh-desk/Cargo.toml
