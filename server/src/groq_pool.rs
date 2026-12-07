@@ -171,7 +171,7 @@ mod tests {
 
     #[test]
     fn exhausts_models_before_keys_and_retains_cooldowns_across_requests() {
-        let pool = KeyPool::new(vec!["first".into(), "second".into()], vec!["a".into(), "b".into()]);
+        let pool = KeyPool::new(vec!["secret-first-key".into(), "secret-second-key".into()], vec!["a".into(), "b".into()]);
         let now = Instant::now();
         let fresh = HashSet::new();
         let first = Route { key: 0, model: 0 };
@@ -191,7 +191,7 @@ mod tests {
 
     #[test]
     fn recovery_invalid_keys_and_attempt_bounds() {
-        let pool = KeyPool::new(vec!["first".into(), "second".into()], vec!["a".into(), "b".into()]);
+        let pool = KeyPool::new(vec!["secret-first-key".into(), "secret-second-key".into()], vec!["a".into(), "b".into()]);
         let first = Route { key: 0, model: 0 };
         let now = Instant::now();
         pool.cooldown_at(first, Duration::from_secs(30), now);
@@ -203,6 +203,6 @@ mod tests {
         let attempted = (0..2).map(|model| Route { key: 1, model }).collect();
         assert_eq!(pool.next_at(&attempted, now), None);
         assert!(KeyPool::new(vec![], vec![]).next(&HashSet::new()).is_none());
-        assert!(!pool.status().to_string().contains("first"));
+        assert!(!pool.status().to_string().contains("secret-first-key"));
     }
 }
