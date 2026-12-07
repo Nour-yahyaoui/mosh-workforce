@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(new URL('../../.cache/ui-tests/package.json', import.meta.url));
 export async function verifyWallUi(page, directory) {
   const calls = [];
+  let slowPair = false;
   let session = { session_id: null, status: 'Not paired' };
   await page.route('**/api/desk/wall/*', async (route) => {
     const action = route.request().url().split('/').at(-1);
@@ -11,6 +12,7 @@ export async function verifyWallUi(page, directory) {
     calls.push({ action, body });
     if (action === 'status') return route.fulfill({ json: session });
     if (action === 'start') {
+      if (slowPair) await new Promise((resolve) => setTimeout(resolve, 500));
       assert.equal(body.consent, true);
       session = { session_id: 'wall-fixture', chat_id: body.chat_id, pending: null, status: 'Paired', expired: false };
       return route.fulfill({ json: { session_id:session.session_id, worker_token:'private-wall-fixture-token', base_url:'https://brain.example' } });
@@ -72,6 +74,18 @@ export async function verifyWallUi(page, directory) {
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => WALL.bundle === null && !document.querySelector('#wall-dialog').open);
   assert.equal(await page.evaluate(() => WALL.bundle), null, 'closing clears worker credential bundle');
+  await page.locator('#wall-open').click();
+  await page.locator('#wall-revoke').click();
+  await page.locator('#wall-pair-stage').waitFor();
+  await page.keyboard.press('Escape');
+  // A pairing response arriving after Escape must not restore the secret bundle.
+  await page.locator('#wall-open').click();
+  await page.locator('#wall-consent').check();
+  slowPair = true;
+  await page.locator('#wall-pair').click();
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !WALL.busy);
+  assert.equal(await page.evaluate(() => WALL.bundle), null);
   await page.locator('#wall-open').click();
   await page.locator('#wall-revoke').click();
   await page.locator('#wall-pair-stage').waitFor();

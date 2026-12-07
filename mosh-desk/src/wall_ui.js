@@ -1,5 +1,5 @@
 // Manual bridge only. Pairing credentials are transient and never saved in chat/storage.
-let WALL = { session: null, bundle: null, busy: false, timer: null };
+let WALL = { session: null, bundle: null, busy: false, timer: null, epoch: 0 };
 async function wallApi(action, body = {}) {
   const response = await fetch('/api/desk/wall/' + action, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Mosh-Wall-Intent': 'user-granted' }, body: JSON.stringify(body) });
   const data = await response.json();
@@ -44,18 +44,21 @@ async function openWall() {
 }
 $('wall-open').addEventListener('click', openWall);
 $('wall-close').addEventListener('click', () => $('wall-dialog').close());
-function clearWallSecrets() { WALL.bundle = null; $('wall-context').value = ''; $('wall-share').checked = false; renderWall(); }
+function clearWallSecrets() { WALL.epoch++; WALL.bundle = null; $('wall-context').value = ''; $('wall-share').checked = false; renderWall(); }
 $('wall-dialog').addEventListener('close', clearWallSecrets);
 $('wall-dialog').addEventListener('cancel', clearWallSecrets);
 $('wall-pair').addEventListener('click', () => wallWork(async () => {
   if (!$('wall-consent').checked) throw new Error('Approve pairing first. No prompt will be sent yet.');
   if (!STATE.activeChatId) await createNewChat();
+  const epoch = WALL.epoch;
   const data = await wallApi('start', { chat_id: STATE.activeChatId, consent: true });
-  WALL.bundle = { base_url: data.base_url, session_id: data.session_id, worker_token: data.worker_token };
+  if (epoch === WALL.epoch && $('wall-dialog').open) WALL.bundle = { base_url: data.base_url, session_id: data.session_id, worker_token: data.worker_token };
   WALL.session = await wallApi('status');
 }));
 $('wall-preview').addEventListener('click', () => wallWork(async () => {
+  const epoch = WALL.epoch;
   const data = await wallApi('preview', { chat_id: STATE.activeChatId, skill_ids: STATE.pendingSkills.map((skill) => skill.id) });
+  if (epoch !== WALL.epoch || !$('wall-dialog').open) return;
   $('wall-context').value = data.context;
   $('wall-share').checked = false;
 }));
