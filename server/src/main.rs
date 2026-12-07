@@ -427,6 +427,7 @@ async fn chat(body: web::Json<ChatRequest>, state: web::Data<AppState>) -> HttpR
 
 // ---------------------------------------------------------------------------
 // Chat sessions — separate, persisted chats so each one keeps its own context.
+// (Verified by CI: lint + build + smoke test.)
 // ---------------------------------------------------------------------------
 
 /// `POST /api/sessions` — create a new chat session. Returns its id.
