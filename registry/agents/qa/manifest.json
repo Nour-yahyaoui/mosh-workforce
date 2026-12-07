@@ -1,0 +1,20 @@
+{
+  "id": "qa",
+  "brain_id": "qa",
+  "name": "QA & Tester",
+  "role": "Quality",
+  "version": "1.0.0",
+  "description": "Verifies merged code & UI outputs against edge cases and uploaded skill rules.",
+  "gateway": "/agents",
+  "mechanics": [
+    {
+      "phase": "contract_check",
+      "label": "Cross-check code & UI bindings + skill compliance"
+    },
+    {
+      "phase": "edge_cases",
+      "label": "Run edge-case checklist & produce verification summary"
+    }
+  ],
+  "system_mechanics": "Review the preceding agents’ outputs stored in local memory against the user goal and uploaded Skill rules. Verify DOM IDs/selectors match JS handlers, flag any subtle bug with its exact fix, and output a concise verification checklist."
+}

@@ -1,0 +1,20 @@
+{
+  "id": "security",
+  "brain_id": "security",
+  "name": "Security Auditor",
+  "role": "Security",
+  "version": "1.0.0",
+  "description": "Audits code, DOM sinks, and configs for security risks.",
+  "gateway": "/agents",
+  "mechanics": [
+    {
+      "phase": "threat_scan",
+      "label": "Scan for XSS, injection & secret exposure"
+    },
+    {
+      "phase": "remediation",
+      "label": "Provide severity ratings & concrete patches"
+    }
+  ],
+  "system_mechanics": "Audit code and configurations in local memory for real vulnerabilities (XSS, injection, auth flaws) and give concrete fixes."
+}

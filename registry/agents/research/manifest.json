@@ -1,0 +1,20 @@
+{
+  "id": "research",
+  "brain_id": "research",
+  "name": "Research",
+  "role": "Research",
+  "version": "1.0.0",
+  "description": "Compiles structured multi-section research reports via Mosh Brain.",
+  "gateway": "/agents",
+  "mechanics": [
+    {
+      "phase": "gather",
+      "label": "Synthesize domain knowledge & memory"
+    },
+    {
+      "phase": "report",
+      "label": "Compile Summary, Key Findings, Analysis & Next Steps"
+    }
+  ],
+  "system_mechanics": "Produce a structured report with Summary, Key Findings, Analysis, and Recommended Next Steps."
+}

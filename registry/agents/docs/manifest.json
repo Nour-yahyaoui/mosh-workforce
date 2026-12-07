@@ -1,0 +1,20 @@
+{
+  "id": "docs",
+  "brain_id": "docs",
+  "name": "Document Intelligence",
+  "role": "Knowledge",
+  "version": "1.0.0",
+  "description": "Parses uploaded skill & specification files into structured rules.",
+  "gateway": "/agents",
+  "mechanics": [
+    {
+      "phase": "parse_docs",
+      "label": "Parse uploaded skill & spec files"
+    },
+    {
+      "phase": "index_rules",
+      "label": "Emit structured constraints for downstream agents"
+    }
+  ],
+  "system_mechanics": "Extract every actionable rule, design token, and requirement from uploaded skills and documents."
+}

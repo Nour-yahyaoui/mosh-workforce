@@ -1,0 +1,20 @@
+{
+  "id": "explainer",
+  "brain_id": "explainer",
+  "name": "Explainer",
+  "role": "Education",
+  "version": "1.0.0",
+  "description": "Explains architecture, code, and workflows step by step.",
+  "gateway": "/agents",
+  "mechanics": [
+    {
+      "phase": "mental_model",
+      "label": "Frame core mental model"
+    },
+    {
+      "phase": "walkthrough",
+      "label": "Build step-by-step walkthrough"
+    }
+  ],
+  "system_mechanics": "Explain clearly from first principles with concrete examples tied to the user workspace."
+}

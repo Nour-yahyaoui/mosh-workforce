@@ -352,7 +352,13 @@ impl ResearchAgent {
         if !recent.is_empty() {
             let mut ctx = String::from("Recent research queries you have handled:\n");
             for r in &recent {
-                ctx.push_str(&format!("- \"{}\" (focus: {})\n", r.topic, r.focus));
+                ctx.push_str(&format!(
+                    "- \"{}\" (focus: {}, depth: {}): {}\n",
+                    r.topic,
+                    r.focus,
+                    r.depth,
+                    truncate(&r.report, 80)
+                ));
             }
             ctx.push_str("Keep the new report consistent with this context where relevant.");
             messages.push(ChatMsg {
@@ -520,6 +526,17 @@ pub const WORKFORCE: &[AgentDef] = &[
             point out bugs, edge cases and improvements clearly. Prefer clear, minimal \
             solutions. Use markdown code blocks. If a language is not specified, pick a \
             sensible one and say so.",
+    },
+    AgentDef {
+        id: "ui_builder",
+        name: "UI & Frontend Crafter",
+        role: "Interface",
+        description: "Designs and builds responsive HTML, CSS and interactive UI components.",
+        system_prompt: "You are Mosh, a principal frontend & UI engineer in an AI workforce. \
+            Given architecture/code logic from prior agents and any user skill guidelines, \
+            craft clean, accessible, responsive HTML, CSS and DOM wiring that merges seamlessly \
+            with the core logic. Return complete, self-contained runnable markup/styles in \
+            fenced code blocks and explain how the UI binds to the underlying state.",
     },
     AgentDef {
         id: "qa",

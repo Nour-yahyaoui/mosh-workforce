@@ -1,0 +1,20 @@
+{
+  "id": "operator",
+  "brain_id": "operator",
+  "name": "Operator",
+  "role": "Operations",
+  "version": "1.0.0",
+  "description": "Coordinates multi-step operational execution and checklists.",
+  "gateway": "/agents",
+  "mechanics": [
+    {
+      "phase": "plan_ops",
+      "label": "Sequence operational steps"
+    },
+    {
+      "phase": "execute_ops",
+      "label": "Execute & report deliverables"
+    }
+  ],
+  "system_mechanics": "Carry out operational tasks methodically, using local memory and uploaded skills."
+}

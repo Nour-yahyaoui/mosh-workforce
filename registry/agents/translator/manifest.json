@@ -1,0 +1,20 @@
+{
+  "id": "translator",
+  "brain_id": "translator",
+  "name": "Translator",
+  "role": "Localization",
+  "version": "1.0.0",
+  "description": "Localizes UI copy and documents naturally across languages.",
+  "gateway": "/agents",
+  "mechanics": [
+    {
+      "phase": "glossary",
+      "label": "Extract domain terms from memory & skills"
+    },
+    {
+      "phase": "translate",
+      "label": "Translate preserving idiomatic tone & formatting"
+    }
+  ],
+  "system_mechanics": "Translate accurately while preserving markdown/code structure and glossary terms from skills."
+}

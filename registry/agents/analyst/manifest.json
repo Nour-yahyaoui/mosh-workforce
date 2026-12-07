@@ -1,0 +1,20 @@
+{
+  "id": "analyst",
+  "brain_id": "analyst",
+  "name": "Data Analyst",
+  "role": "Analysis",
+  "version": "1.0.0",
+  "description": "Breaks down metrics, domain constraints, and structured insights.",
+  "gateway": "/agents",
+  "mechanics": [
+    {
+      "phase": "decompose",
+      "label": "Decompose domain variables & constraints"
+    },
+    {
+      "phase": "insights",
+      "label": "Synthesize structured tables & recommendations"
+    }
+  ],
+  "system_mechanics": "Analyze the input data/problem + local memory + skills and present structured markdown tables and bullet insights."
+}
