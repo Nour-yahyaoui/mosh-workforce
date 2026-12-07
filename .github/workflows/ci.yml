@@ -137,6 +137,17 @@ jobs:
         working-directory: mosh-desk
         run: cargo build --release
 
+      - name: Verify the real Rust workspace in Chromium
+        run: node mosh-desk/tests/ui-live.mjs
+
+      - name: Upload real Rust workspace screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-workspace-screenshots
+          path: .cache/ui-live-screenshots/*.png
+          if-no-files-found: ignore
+
       - name: Start mosh-brain + mosh-desk & run end-to-end integration smoke test
         run: |
           set -euo pipefail

@@ -1,6 +1,7 @@
 //! `mosh-desk` — Pure-Rust local agent console, `/agents` gateway, skill
 //! manager, and local memory orchestrator for `mosh-brain`.
 
+mod build_info;
 mod models;
 mod orchestrator;
 mod registry;
@@ -70,6 +71,10 @@ fn sse(payload: Value) -> Bytes {
 async fn serve_ui() -> HttpResponse {
     HttpResponse::Ok()
         .content_type("text/html; charset=utf-8")
+        .insert_header(("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0"))
+        .insert_header(("Pragma", "no-cache"))
+        .insert_header(("X-Mosh-UI-Design", build_info::DESIGN))
+        .insert_header(("X-Mosh-UI-Fingerprint", build_info::UI_FINGERPRINT))
         .body(ui::index())
 }
 
@@ -77,13 +82,22 @@ async fn serve_ui() -> HttpResponse {
 async fn health(app: web::Data<AppState>) -> HttpResponse {
     let local_agents = registry::list_local_agents(&app.storage.agents_dir).await;
     let installed = local_agents.iter().filter(|a| a.installed).count();
-    HttpResponse::Ok().json(json!({
+    HttpResponse::Ok().insert_header(("Cache-Control", "no-store")).json(json!({
         "status": "ok",
         "service": "mosh-desk",
+        "build": build_info::details(),
         "gateway": "/agents",
         "installed_agents": installed,
         "available_agents": local_agents.len(),
     }))
+}
+
+/// Inspect this process without opening Settings or confusing it with an old binary.
+#[get("/api/desk/build")]
+async fn get_build_info() -> HttpResponse {
+    HttpResponse::Ok()
+        .insert_header(("Cache-Control", "no-store"))
+        .json(build_info::details())
 }
 
 // ============================================================================
@@ -1101,8 +1115,64 @@ async fn brain_proxy_file(
 // Main Entrypoint
 // ============================================================================
 
+async fn bind_workspace(port: u16) -> std::io::Result<std::net::TcpListener> {
+    match std::net::TcpListener::bind(("0.0.0.0", port)) {
+        Ok(listener) => Ok(listener),
+        Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => {
+            let running = match reqwest::Client::builder()
+                .timeout(std::time::Duration::from_secs(2))
+                .build()
+            {
+                Ok(client) => match client.get(format!("http://127.0.0.1:{port}/health")).send().await {
+                    Ok(response) => response.json::<Value>().await.ok(),
+                    Err(_) => None,
+                },
+                Err(_) => None,
+            };
+            let detail = match running.as_ref() {
+                Some(value) if value.get("service").and_then(Value::as_str) == Some("mosh-desk") => {
+                    match value.pointer("/build/design").and_then(Value::as_str) {
+                        Some(design) => format!("A mosh-desk process ({design}) is already running."),
+                        None => "An older mosh-desk without the monochrome build identity is already running.".into(),
+                    }
+                }
+                _ => "Another process is already using this port.".into(),
+            };
+            Err(std::io::Error::new(error.kind(), format!(
+                "Port {port} is occupied. {detail}\nThe new workspace did NOT start. Stop the previous process with Ctrl+C in its terminal, then run make desk again.\nTo run alongside it instead: MOSH_DESK_PORT=3001 make desk\nRequested build: {}", build_info::description()
+            )))
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// Pure render/version commands work without starting a server, opening a port,
+/// connecting to the brain, or creating any memory/skill directories.
+fn handle_cli(args: &[String]) -> std::io::Result<bool> {
+    match args {
+        [] => Ok(false),
+        [flag] if flag == "--version" || flag == "-V" => {
+            println!("{}", build_info::description());
+            Ok(true)
+        }
+        [flag, output] if flag == "--export-ui" => {
+            std::fs::write(output, ui::index())?;
+            println!("Exported {} to {}", build_info::description(), output);
+            Ok(true)
+        }
+        [flag] if flag == "--help" || flag == "-h" => {
+            println!("mosh-desk\n  (no args)          Start the local workspace\n  --version         Show executable/UI build identity\n  --export-ui PATH  Export this binary's embedded HTML without starting a server\n\nIf you still see a teal dashboard, stop the old process, rebuild with make desk, and check /api/desk/build.");
+            Ok(true)
+        }
+        _ => Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "Usage: mosh-desk [--version | --export-ui PATH | --help]")),
+    }
+}
+
 #[actix_web::main]
 async fn main() -> std::io::Result<()> {
+    if handle_cli(&std::env::args().skip(1).collect::<Vec<_>>())? {
+        return Ok(());
+    }
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
 
     let port: u16 = std::env::var("MOSH_DESK_PORT")
@@ -1111,9 +1181,11 @@ async fn main() -> std::io::Result<()> {
         .and_then(|s| s.parse().ok())
         .unwrap_or(3000);
 
+    let listener = bind_workspace(port).await?;
     let (data_dir, agents_dir, registry_dir) = resolve_paths();
     let storage = DeskStorage::init(data_dir.clone(), agents_dir.clone(), registry_dir).await?;
 
+    log::info!("{}", build_info::description());
     log::info!(
         "mosh-desk listening on http://0.0.0.0:{} (local /agents dir: {}, gateway: http://127.0.0.1:{}/agents)",
         port,
@@ -1130,6 +1202,7 @@ async fn main() -> std::io::Result<()> {
             .app_data(web::JsonConfig::default().limit(4 * 1024 * 1024))
             .service(serve_ui)
             .service(health)
+            .service(get_build_info)
             .service(inspect_agents_gateway)
             .service(post_agents_gateway)
             .service(get_desk_state)
@@ -1156,7 +1229,7 @@ async fn main() -> std::io::Result<()> {
             .service(brain_proxy_invoke_tool)
             .service(brain_proxy_file)
     })
-    .bind(("0.0.0.0", port))?
+    .listen(listener)?
     .run()
     .await
 }
@@ -1169,6 +1242,47 @@ async fn main() -> std::io::Result<()> {
 mod tests {
     use super::*;
     use uuid::Uuid;
+
+    #[actix_web::test]
+    async fn real_ui_route_is_monochrome_and_never_cached() {
+        let app = actix_web::test::init_service(App::new().service(serve_ui).service(get_build_info)).await;
+        let response = actix_web::test::call_service(&app, actix_web::test::TestRequest::get().uri("/").to_request()).await;
+        assert_eq!(response.status(), 200);
+        assert!(response.headers().get("Cache-Control").unwrap().to_str().unwrap().contains("no-store"));
+        assert_eq!(response.headers().get("X-Mosh-UI-Design").unwrap().to_str().unwrap(), build_info::DESIGN);
+        assert_eq!(response.headers().get("X-Mosh-UI-Fingerprint").unwrap().to_str().unwrap(), build_info::UI_FINGERPRINT);
+        let body = actix_web::test::read_body(response).await;
+        let html = std::str::from_utf8(&body).unwrap();
+        assert!(html.contains("home-welcome"));
+        assert!(html.contains("Ask mosh anything..."));
+        assert!(html.contains("data-theme-choice=\"light\""));
+        assert!(html.contains("data-theme-choice=\"dark\""));
+        assert!(!html.contains("Local Rust workspace connected to"));
+        assert!(!html.contains("#2dd4bf"));
+        let info: Value = actix_web::test::call_and_read_body_json(&app, actix_web::test::TestRequest::get().uri("/api/desk/build").to_request()).await;
+        assert_eq!(info["ui_fingerprint"], build_info::UI_FINGERPRINT);
+        assert_eq!(info["design"], build_info::DESIGN);
+    }
+
+    #[tokio::test]
+    async fn occupied_port_reports_stale_process_instead_of_claiming_startup() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = [0_u8; 2048];
+            socket.read(&mut request).await.unwrap();
+            let body = r#"{"service":"mosh-desk","status":"ok"}"#;
+            socket.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body).as_bytes()).await.unwrap();
+        });
+        let error = bind_workspace(port).await.unwrap_err();
+        server.await.unwrap();
+        assert_eq!(error.kind(), std::io::ErrorKind::AddrInUse);
+        assert!(error.to_string().contains("older mosh-desk"));
+        assert!(error.to_string().contains("did NOT start"));
+        assert!(error.to_string().contains("Ctrl+C"));
+    }
 
     #[tokio::test]
     async fn full_local_agents_skill_and_memory_flow() {

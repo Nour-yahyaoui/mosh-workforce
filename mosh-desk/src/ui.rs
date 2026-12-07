@@ -680,6 +680,8 @@ input, select, textarea { padding: 12px 14px; font-size: 13px; }
 dialog { margin: auto; width: min(470px, calc(100vw - 32px)); border: 1px solid var(--border); border-radius: 22px; background: var(--bg); color: var(--text); padding: 28px; box-shadow: var(--shadow); }
 dialog::backdrop { background: #0008; backdrop-filter: blur(4px); }.dialog-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }.dialog-head h2 { font-size: 21px; font-weight: 600; }dialog p { font-size: 13px; line-height: 1.7; color: var(--muted); margin-bottom: 20px; }dialog select { margin: 9px 0 14px; }.dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 26px; }
 .toast { position: fixed; bottom: 25px; left: 50%; transform: translateX(-50%); max-width: min(500px,90vw); z-index: 200; padding: 14px 22px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-size: 13px; box-shadow: var(--shadow); }
+.build-details { display: grid; grid-template-columns: 120px minmax(0,1fr); gap: 12px; margin: 22px 0; font-size: 12px; }
+.build-details dt { color: var(--muted); }.build-details dd { margin: 0; overflow-wrap: anywhere; }.build-details code { font-family: var(--mono); }
 @media (min-width: 761px) and (max-height: 740px) { .chat-main.is-home { padding-bottom: 30px; }.hero-mark { width: 96px; height: 85px; margin-bottom: 24px; }.home-welcome { margin-bottom: 27px; }.home-welcome h1 { font-size: 44px; }.quick-actions { margin-top: 24px; } }
 @media (max-width: 1000px) { .app { grid-template-columns: 82px minmax(0,1fr); }.sidebar { padding-left: 14px; padding-right: 14px; }.chat-main.is-home { padding-left: 28px; padding-right: 28px; }.quick-action { padding: 13px 19px; }.quick-actions { gap: 10px; }.topbar { padding: 20px 24px; min-height: 86px; } }
 @media (max-width: 760px) {
@@ -1895,7 +1897,7 @@ setInterval(checkBrainHealth, 30000);
 "##;
 
 const HTML_TEMPLATE: &str = r##"<!doctype html>
-<html lang="en">
+<html lang="en" data-ui-design="monochrome-workspace-v2" data-ui-fingerprint="__UI_FINGERPRINT__" data-source-revision="__SOURCE_REVISION__">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
@@ -2119,6 +2121,7 @@ const HTML_TEMPLATE: &str = r##"<!doctype html>
           <span id="set-saved-msg" style="font-size:12px;color:var(--success)"></span>
         </div>
       </div>
+      <div class="card build-card"><h3>About this build</h3><p class="hint">This identifies the executable serving this page—not another checkout or an old terminal process.</p><dl class="build-details"><dt>App</dt><dd>mosh-desk __APP_VERSION__</dd><dt>Design</dt><dd>Monochrome workspace v2</dd><dt>UI fingerprint</dt><dd><code>__UI_FINGERPRINT__</code></dd><dt>Source</dt><dd><code>__SOURCE_REVISION__</code></dd></dl><p class="hint">If you see the old teal dashboard: stop that process, update your checkout, and run <code>make desk</code> again. No chats or skills need to be deleted.</p></div>
       <div class="card workspace-links"><h3>Workspace</h3><div class="row"><button class="btn ghost" data-tab="files">__IC_FOLDER__ Projects &amp; files</button><button class="btn ghost" data-tab="tools">__IC_CUBE__ Tools</button><button class="btn ghost" data-tab="usage">__IC_CHART__ Usage</button></div><p class="hint">mosh-desk · Rust-native local workspace</p><span id="foot-url" class="hint"></span><span id="foot-user" class="sr-only"></span></div>
       </div>
     </section>
@@ -2150,6 +2153,9 @@ __SCRIPT__
 
 pub fn index() -> String {
     HTML_TEMPLATE
+        .replace("__UI_FINGERPRINT__", crate::build_info::UI_FINGERPRINT)
+        .replace("__SOURCE_REVISION__", crate::build_info::SOURCE_REVISION)
+        .replace("__APP_VERSION__", crate::build_info::VERSION)
         .replace("__MARK__", MARK)
         .replace("__IC_HOME__", &ic("home"))
         .replace("__IC_CUBE__", &ic("cube"))
@@ -2182,7 +2188,7 @@ mod tests {
     #[test]
     fn renders_monochrome_workspace_without_unresolved_placeholders() {
         let html = super::index();
-        for placeholder in ["__MARK__", "__STYLE__", "__SCRIPT__", "__ICONS_JSON__", "__IC_HOME__", "__IC_CUBE__"] {
+        for placeholder in ["__MARK__", "__STYLE__", "__SCRIPT__", "__ICONS_JSON__", "__IC_HOME__", "__IC_CUBE__", "__UI_FINGERPRINT__", "__SOURCE_REVISION__", "__APP_VERSION__"] {
             assert!(!html.contains(placeholder), "unresolved {placeholder}");
         }
         assert!(html.contains("mosh-desk — Your AI workspace"));
@@ -2191,6 +2197,9 @@ mod tests {
         assert!(html.contains("prefers-reduced-motion"));
         assert!(html.contains("aria-label=\"Ask mosh anything\""));
         assert!(html.contains("id=\"agent-picker\""));
+        assert!(html.contains("data-ui-design=\"monochrome-workspace-v2\""));
+        assert!(!html.contains("Local Rust workspace connected to"));
+        assert!(!html.contains("#2dd4bf"));
     }
 
     #[test]
