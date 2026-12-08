@@ -774,6 +774,26 @@ dialog::backdrop { background: #0008; backdrop-filter: blur(4px); }.dialog-head 
 .neon-chat-approval, .neon-row-preview form { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin: 14px 0; }
 .neon-chat-approval label, .neon-row-preview label { display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.6; max-width: 100%; }
 .neon-chat-approval input:not([type="checkbox"]), .neon-row-preview input:not([type="checkbox"]) { width: min(360px, 100%); max-width: 100%; }
+
+/* Color is scoped to SQL and its approval controls, not the whole workspace. */
+:root { --sql-keyword:#c4b5fd; --sql-type:#67e8f9; --sql-string:#86efac; --sql-identifier:#fde68a; --sql-number:#fdba74; --sql-comment:#a1a1aa; --review-bg:#101e34; --review-border:#60a5fa; --review-text:#bfdbfe; --review-action:#1d4ed8; }
+:root[data-theme="light"] { --sql-keyword:#6d28d9; --sql-type:#0e677d; --sql-string:#166534; --sql-identifier:#854d0e; --sql-number:#9a3412; --sql-comment:#61616b; --review-bg:#eff6ff; --review-border:#2563eb; --review-text:#1e40af; --review-action:#1d4ed8; }
+.sql-keyword { color:var(--sql-keyword); font-weight:600; }
+.sql-type { color:var(--sql-type); }
+.sql-string { color:var(--sql-string); }
+.sql-identifier { color:var(--sql-identifier); }
+.sql-number { color:var(--sql-number); }
+.sql-comment { color:var(--sql-comment); font-style:italic; }
+.code-block-header [data-copy-code] { color:var(--review-text); background:var(--review-bg); border:1px solid var(--review-border); border-radius:6px; padding:5px 10px; }
+.neon-chat-approval { padding:18px; border-left:3px solid var(--review-border); border-radius:10px; background:var(--review-bg); width:100%; box-sizing:border-box; }
+.neon-approval-heading { color:var(--review-text); font-weight:650; font-size:14px; }
+.neon-confirm-copy { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+.neon-confirm-copy code { color:var(--review-text); font:600 14px var(--mono); overflow-wrap:anywhere; }
+.neon-chat-approval .neon-copy-confirm { background:var(--surface); color:var(--review-text); border:1px solid var(--review-border); }
+.neon-chat-approval .neon-execute { background:var(--review-action); color:#fff; }
+.neon-chat-approval .neon-execute:hover { background:#1e40af; }
+.neon-approval-status { color:var(--review-text); font-size:13px; line-height:1.6; margin:0; }
+
 .neon-check, .neon-chat-approval .neon-check, .neon-row-preview .neon-check { display: flex; flex-direction: row; align-items: flex-start; gap: 10px; font-size: 13px; line-height: 1.7; }
 .neon-check input[type="checkbox"] { width: 18px; height: 18px; flex: 0 0 18px; margin-top: 3px; }
 .neon-row-preview { margin: 12px 0; font-size: 12px; color: var(--muted); }
@@ -787,6 +807,29 @@ dialog::backdrop { background: #0008; backdrop-filter: blur(4px); }.dialog-head 
 .neon-dialog [hidden] { display: none !important; }.neon-dialog h3 { font-size: 19px; line-height: 1.5; margin: 20px 0 12px; }.neon-dialog p { line-height: 1.65; }.neon-dialog code { overflow-wrap: anywhere; }
 .neon-eyebrow { color: var(--muted); font-size: 10px; letter-spacing: 1.5px; }.neon-intro { color: var(--muted); margin: 14px 0 22px; }
 .neon-plug { background: #14753f; color: #fff; border-color: #14753f; }.neon-plug:hover { background: #105c32; border-color: #105c32; }.neon-plug svg { width: 18px; height: 18px; }
+
+.code-actions { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.code-block-header { flex-wrap:wrap; }
+.stream-toolbar { padding:9px 12px; border:1px solid var(--review-border); border-radius:12px; background:var(--review-bg); color:var(--review-text); align-items:center; }
+.stream-toolbar #stream-status { max-width:70%; line-height:1.5; }
+.stream-toolbar[data-state="running"] #stream-status::before, .work-orbit { content:''; display:inline-block; width:10px; height:10px; border:2px solid var(--review-border); border-right-color:transparent; border-radius:50%; margin-right:7px; animation:status-spin 1s linear infinite; }
+.stream-toolbar[data-state="done"], .work-success { color:#15803d; }
+:root:not([data-theme="light"]) .stream-toolbar[data-state="done"], :root:not([data-theme="light"]) .work-success { color:#86efac; }
+.stream-toolbar[data-state="error"], .work-error { color:var(--review-text); }
+.message-work-state { display:flex; gap:6px; align-items:center; font-size:12px; color:var(--review-text); margin:8px 0; }
+.message-work-state.work-success { color:#15803d; }
+.work-placeholder { color:var(--muted); font-size:13px; min-width:min(440px,100%); }
+.work-placeholder .typing { display:inline-flex; gap:4px; margin-right:10px; }
+.work-skeleton { display:grid; gap:10px; width:min(440px,100%); margin:18px 0; }
+.work-skeleton i { display:block; height:9px; border-radius:6px; background:linear-gradient(90deg,var(--border),var(--border-light),var(--border)); background-size:200% 100%; animation:work-shimmer 1.8s ease-in-out infinite; }
+.work-skeleton i:nth-child(2) { width:84%; }.work-skeleton i:nth-child(3) { width:58%; }
+.orch-agent-box.done { border-color:#15803d; }.stage-ready { color:#15803d; border-color:#15803d; }
+:root:not([data-theme="light"]) .stage-ready { color:#86efac; border-color:#86efac; }
+.neon-saved-options { margin:16px 0; font-size:13px; }.neon-saved-options summary { cursor:pointer; }.neon-saved-options label,.neon-saved-options p { margin:12px 0; }
+@keyframes work-shimmer { to { background-position:-200% 0; } }
+@media(prefers-reduced-motion:reduce) { .work-skeleton i,.work-orbit,.stream-toolbar[data-state="running"] #stream-status::before { animation:none; } }
+@media(max-width:760px) { .stream-toolbar { flex-wrap:wrap; }.stream-toolbar #stream-status { max-width:100%; }.code-actions { gap:2px; } }
+
 .neon-warning { border-left: 3px solid #a86800; padding-left: 12px; line-height: 1.7; font-size: 13px; }.neon-warning:empty { display: none; }.neon-progress { color: var(--muted); padding: 16px; border: 1px dashed var(--border-light); border-radius: 12px; font-size: 13px; }
 @media(max-width:760px) { .neon-dialog { padding: 18px; }.neon-dialog .dialog-actions { flex-wrap: wrap; }.neon-dialog .btn { max-width: 100%; white-space: normal; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
@@ -836,10 +879,24 @@ function fmtDateTime(ts) {
 // Vendored CommonMark/GFM-style Markdown parser, embedded by Rust (no CDN).
 // Raw HTML is disabled; markdown-it also rejects unsafe link protocols.
 const markdown = window.markdownit({ html: false, breaks: false, linkify: false, typographer: false });
+// Display-only SQL lexer. Escape every token; preserve exact source for copying.
+function highlightSql(source) {
+  const tokens = /(--[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$)|\$([A-Za-z_][A-Za-z_0-9]*|)\$[\s\S]*?\$\2\$|'(?:''|[^'])*'|"(?:""|[^"])*"|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z_0-9]*\b)/g;
+  const keywords = new Set('SELECT FROM WHERE AS AND OR NOT NULL TRUE FALSE CREATE ALTER TABLE SCHEMA INDEX UNIQUE ON ADD COLUMN DEFAULT PRIMARY KEY FOREIGN REFERENCES CHECK CONSTRAINT IF EXISTS BEGIN COMMIT ROLLBACK INSERT INTO VALUES UPDATE SET DELETE DROP JOIN LEFT RIGHT INNER OUTER ORDER BY GROUP HAVING LIMIT OFFSET RETURNING DISTINCT WITH ASC DESC CASCADE'.split(' '));
+  const types = new Set('UUID TEXT VARCHAR CHAR BOOLEAN BOOL INTEGER INT BIGINT SMALLINT NUMERIC DECIMAL REAL DOUBLE PRECISION DATE TIMESTAMP TIMESTAMPTZ TIME JSON JSONB BYTEA SERIAL BIGSERIAL'.split(' '));
+  let result = '', end = 0;
+  for (const match of source.matchAll(tokens)) {
+    const value = match[0], upper = value.toUpperCase();
+    const kind = value.startsWith('--') || value.startsWith('/*') ? 'comment' : value[0] === "'" || value[0] === '$' ? 'string' : value[0] === '"' ? 'identifier' : /^\d/.test(value) ? 'number' : keywords.has(upper) ? 'keyword' : types.has(upper) ? 'type' : '';
+    result += esc(source.slice(end, match.index)) + (kind ? `<span class="sql-${kind}">${esc(value)}</span>` : esc(value));
+    end = match.index + value.length;
+  }
+  return result + esc(source.slice(end));
+}
 markdown.renderer.rules.fence = (tokens, idx) => {
   const token = tokens[idx];
   const language = token.info.trim().split(/\s+/)[0] || 'text';
-  return `<div class="code-block"><div class="code-block-header"><span>${esc(language)}</span><button type="button" class="msg-copy-btn" data-copy-code aria-label="Copy code">Copy code</button></div><pre tabindex="0" aria-label="${esc(language)} code"><code>${esc(token.content)}</code></pre></div>`;
+  return `<div class="code-block"><div class="code-block-header"><span>${esc(language)}</span><div class="code-actions"><button type="button" class="msg-copy-btn" data-download-code="${esc(language)}" aria-label="Download code as a file">Download file</button><button type="button" class="msg-copy-btn" data-copy-code aria-label="Copy code">Copy code</button></div></div><pre tabindex="0" aria-label="${esc(language)} code"><code>${/^(sql|pgsql|postgres|postgresql)$/i.test(language) ? highlightSql(token.content) : esc(token.content)}</code></pre></div>`;
 };
 // Indented code gets the same copy affordance as fenced code, including while
 // a model is still streaming an unfinished fence.
@@ -1075,11 +1132,42 @@ function presentationRate() {
   return document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches || streamSpeed === 'instant'
     ? Infinity : streamSpeed === 'balanced' ? 120 : 60;
 }
-function updateStreamToolbar() {
-  const entry = [...liveStreams.values()].find((stream) => stream.chatId === STATE.activeChatId);
-  $('stream-toolbar').hidden = !entry;
-  if (entry) $('stream-status').textContent = entry.networkDone ? 'Finishing reply…' : 'Mosh is writing…';
+// Track real operations, separately from the visual stream tail. A finished
+// paragraph is not a finished job; keep the cockpit visible above the composer.
+const chatWork = new Map();
+function beginChatWork(chatId, label) {
+  chatWork.set(chatId,{label,started:Date.now(),running:true,failed:false}); updateStreamToolbar();
 }
+function finishChatWork(chatId, failed=false) {
+  const work=chatWork.get(chatId);
+  if (work) {
+    const chat=STATE.chats.find((c)=>c.id===chatId);
+    const last=chat?.messages.findLast((m)=>m.interaction)?.interaction;
+    work.running=false;work.failed=failed;
+    work.label=failed?'Needs attention — see the error above':last?.kind==='neon-approval'?'Draft ready — awaiting your SQL approval. Nothing executed.':'Step complete — ready for your next instruction';
+  }
+  updateStreamToolbar();
+}
+function updateStreamToolbar() {
+  const chat=STATE.chats.find((c)=>c.id===STATE.activeChatId);
+  const entry = [...liveStreams.values()].find((stream) => stream.chatId === STATE.activeChatId);
+  const work=chatWork.get(STATE.activeChatId);
+  const pending=chat?.messages.findLast((m)=>m.status==='streaming' || ['downloading','running','merging'].includes(m.run?.stage));
+  const running=!!entry || !!work?.running || !!pending;
+  const toolbar=$('stream-toolbar');
+  toolbar.hidden= !entry && !work && !pending;
+  toolbar.dataset.state=running?'running':work?.failed?'error':'done';
+  toolbar.setAttribute('aria-busy',String(running));
+  const label=entry ? entry.networkDone?'Finishing reply — still revealing received content…':entry.visible?'Writing response — job still in progress…':'Thinking — waiting for the first response…' : pending?.text && pending.author?.includes('Neon') ? pending.text : work?.running ? work.label : pending ? 'Agents working — job still in progress…' : work?.label;
+  const elapsed=work?.running ? ` · ${Math.floor((Date.now()-work.started)/1000)}s` : '';
+  $('stream-status').textContent=(running?'':work?.failed?'! ':'✓ ')+(label||'Working…')+elapsed;
+  $('reveal-now-btn').hidden=!entry;
+  const box=$('messages');
+  const away=box.scrollHeight-box.scrollTop-box.clientHeight>80;
+  $('jump-latest-btn').textContent=away&&running?'Live work below ↓':'Jump to latest';
+}
+setInterval(updateStreamToolbar,1000);
+$('messages').addEventListener('scroll',updateStreamToolbar,{passive:true});
 document.addEventListener('visibilitychange', () => { if (document.hidden) liveStreams.forEach((entry) => entry.presenter.flush()); });
 
 // ---- State Sync & Brain Health --------------------------------------------
@@ -1330,7 +1418,7 @@ function renderOrchestrationCard(msg, run) {
       return `
         <div class="orch-agent-box ${esc(ag.status)}">
           <div class="orch-agent-top">
-            <span>${idx + 1}. ${esc(ag.name)}</span>
+            <span>${idx + 1}. ${ag.status === 'done' ? '✓ ' : ''}${esc(ag.name)}</span>
             <span style="margin-left:auto">${locBadge}</span>
           </div>
           <div class="orch-agent-task">${esc(ag.task)}</div>
@@ -1387,7 +1475,7 @@ function renderOrchestrationCard(msg, run) {
     <div class="orch-card" id="orch-${esc(run.id)}">
       <div class="orch-head">
         <div class="orch-head-top">
-          <span class="stage-badge stage-${esc(run.stage)}">${esc(badgeText)}</span>
+          <span class="stage-badge stage-${esc(run.stage)}">${isReady ? '✓ ' : ''}${esc(badgeText)}</span>
           <span class="tag accent">Gateway: POST /agents</span>
           ${(run.skills || []).length ? `<span class="tag ok">${run.skills.length} skill(s)</span>` : ''}
           <span class="tag" style="margin-left:auto;font-family:var(--mono)">${run.progress || 0}%</span>
@@ -1482,7 +1570,7 @@ function renderActiveChat() {
         : '';
       const bodyHtml =
         m.status === 'streaming' && !displayedText
-          ? '<div class="bubble typing"><span></span><span></span><span></span></div>'
+          ? '<div class="bubble work-placeholder"><div class="typing" aria-hidden="true"><span></span><span></span><span></span></div><span>Thinking · preparing a response…</span><div class="work-skeleton" aria-hidden="true"><i></i><i></i><i></i></div></div>'
           : isUser
             ? `<div class="bubble">${esc(m.text)}</div>`
             : `<div class="bubble">${renderMarkdown(displayedText)}</div>`;
@@ -1493,6 +1581,7 @@ function renderActiveChat() {
             <span>${fmtTime(m.ts)}</span>
           </div>
           ${skillBadges ? `<div class="skill-chips">${skillBadges}</div>` : ''}
+          ${!isUser && m.status === 'streaming' ? '<div class="message-work-state"><span class="work-orbit" aria-hidden="true"></span> In progress · ' + (displayedText ? 'working / writing' : 'thinking') + '</div>' : m.interaction?.outcome === 'success' ? '<div class="message-work-state work-success">✓ SQL transaction committed</div>' : m.status === 'error' ? '<div class="message-work-state work-error">! Needs attention</div>' : ''}
           ${bodyHtml}
           ${renderNeonChatInteraction(m, chat)}
           ${copyBtn}
@@ -1547,6 +1636,8 @@ async function sendMessage() {
   const skillIds = STATE.pendingSkills.map((s) => s.id);
 
   STATE.busy = true;
+  beginChatWork(chatId,'Thinking — preparing your request…');
+  let sendFailed=false;
   $('send-btn').disabled = true;
   input.value = '';
   input.style.height = '';
@@ -1574,9 +1665,11 @@ async function sendMessage() {
       await streamDirectBrainChat(chatId, data.assistant_msg_id, text, skillIds);
     }
   } catch (e) {
-    alert('Failed sending message: ' + e.message);
+    sendFailed=true;
+    notify('Failed sending message: ' + e.message);
   } finally {
     STATE.busy = false;
+    finishChatWork(chatId,sendFailed || !!chatWork.get(chatId)?.failed);
     $('send-btn').disabled = false;
     fetchDeskState();
   }
@@ -1602,6 +1695,7 @@ async function streamDirectBrainChat(chatId, assistantMsgId, message, skillIds) 
   liveStreams.set(key, entry);
   updateStreamToolbar();
   let buffer = '', terminal = false, failed = false;
+  beginChatWork(chatId,'Thinking — waiting for the first response…');
   const consume = (frame) => {
     const data = frame.split(/\r?\n/).filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trimStart()).join('\n');
     if (!data) return; // comments/heartbeats
@@ -1643,6 +1737,7 @@ async function streamDirectBrainChat(chatId, assistantMsgId, message, skillIds) 
     await entry.presenter.finish();
     msg.status = failed ? 'error' : 'done';
     liveStreams.delete(key);
+    finishChatWork(chatId,failed);
     if (STATE.activeChatId === chatId) renderActiveChat();
     updateStreamToolbar();
   }
@@ -1651,6 +1746,7 @@ async function streamDirectBrainChat(chatId, assistantMsgId, message, skillIds) 
 window.approveRun = async function(chatId, runId) {
   if (STATE.busy) return;
   STATE.busy = true;
+  let runFailed=false;beginChatWork(chatId,'Executing approved agent workflow…');
   try {
     const resp = await fetch(`/api/desk/runs/${encodeURIComponent(runId)}/execute`, { method: 'POST' });
     if (!resp.ok || !resp.body) throw new Error('HTTP ' + resp.status);
@@ -1680,9 +1776,10 @@ window.approveRun = async function(chatId, runId) {
       }
     }
   } catch (e) {
-    alert('Execution error: ' + e.message);
+    runFailed=true;notify('Execution error: ' + e.message);
   } finally {
     STATE.busy = false;
+    finishChatWork(chatId,runFailed);
     fetchDeskState();
   }
 };
@@ -2013,6 +2110,16 @@ function resizeChatInput() {
 }
 $('chat-input').addEventListener('input', resizeChatInput);
 $('messages').addEventListener('click', (event) => {
+  const download=event.target.closest('[data-download-code]');
+  if (download) {
+    const language=download.dataset.downloadCode.toLowerCase();
+    const extensions={sql:'sql',pgsql:'sql',postgres:'sql',postgresql:'sql',rust:'rs',javascript:'js',js:'js',python:'py',json:'json',html:'html',css:'css',bash:'sh',sh:'sh',yaml:'yaml',toml:'toml'};
+    const code=download.closest('.code-block').querySelector('code').textContent;
+    const url=URL.createObjectURL(new Blob([code],{type:'text/plain;charset=utf-8'}));
+    const link=document.createElement('a');link.href=url;link.download='mosh-code.'+(extensions[language]||'txt');
+    document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    notify('Code downloaded. Nothing was executed.');return;
+  }
   const codeButton = event.target.closest('[data-copy-code]');
   if (codeButton) {
     copyChatContent(codeButton, codeButton.closest('.code-block').querySelector('code').textContent);
@@ -2340,8 +2447,9 @@ const HTML_TEMPLATE: &str = r##"<!doctype html>
     <div class="dialog-head"><h2 id="neon-title">Connect to Neon</h2><button class="icon-btn" id="neon-close" aria-label="Close private connection prompt">__IC_CLOSE__</button></div>
     <p>Paste the connection string privately. Everything else—inspection, planning, changes and SQL approval—happens in your chat.</p>
     <div class="field"><label for="neon-connection">Neon PostgreSQL connection string</label><input type="password" id="neon-connection" autocomplete="off" spellcheck="false" placeholder="postgresql://user:password@ep-example.neon.tech/neondb?sslmode=require" /></div>
+    <details class="neon-saved-options"><summary>Saved connection options</summary><p class="hint">Optional: save privately in this computer’s OS Secret Service keyring (requires secret-tool and an unlocked desktop keyring). Never saved in chat or browser storage. Reusing still requires your connection consent.</p><label class="neon-check"><input type="checkbox" id="neon-save-connection" /> Save this connection securely for this chat</label><label class="neon-check"><input type="checkbox" id="neon-use-saved" /> Use the saved connection instead of pasting</label><button type="button" class="btn ghost sm" id="neon-forget-saved">Forget saved connection</button></details>
     <label class="neon-check"><input type="checkbox" id="neon-access-consent" /> I grant connection and read-only schema inspection access. This does not approve row-data sharing or SQL changes.</label>
-    <p class="hint">Use a least-privilege role. Verified TLS is required. Credentials stay in expiring local process memory—not chat, model prompts or browser storage. Uses the bundled local /agents/neon_db agent; no GitHub download. URLs with channel_binding=require are rejected because this connector cannot enforce it; never weaken that policy without authorization.</p>
+    <p class="hint">Use a least-privilege role. Verified TLS is required. Active credentials stay in expiring local process memory—not chat, model prompts or browser storage. Saving to the OS keyring is optional below. Uses the bundled local /agents/neon_db agent; no GitHub download. URLs with channel_binding=require are rejected because this connector cannot enforce it; never weaken that policy without authorization.</p>
     <p id="neon-error" class="neon-warning" role="alert"></p>
     <div class="dialog-actions"><button class="btn neon-plug" id="neon-plug">Plug in · inspect schema</button></div>
   </dialog>

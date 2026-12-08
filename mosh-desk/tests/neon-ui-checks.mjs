@@ -34,7 +34,7 @@ export async function verifyNeonUi(page, directory) {
     }
     if(action==='execute') {
       assert.equal(body.approval_id,'approval-2');assert.equal(body.hash,'b'.repeat(64));assert.equal(body.confirmation,'APPLY '+ 'b'.repeat(12));assert.equal(body.execution_approved,true);assert.equal(body.production_ack,true);
-      run.phase='committed';append('Completed. Exact SQL executed:\n\n```sql\n'+run.sql+'\n```\nDatabase access disconnected.',{kind:'neon-connect',purpose:'production'});
+      run.phase='committed';append('Completed. Exact SQL executed:\n\n```sql\n'+run.sql+'\n```\nDatabase remains connected.',{kind:'neon-session',run_id:run.id,purpose:'production',outcome:'success'});
       return route.fulfill({json:{run}});
     }
     if(action==='revoke')return route.fulfill({json:{disconnected:true}});
@@ -65,11 +65,43 @@ export async function verifyNeonUi(page, directory) {
   assert.equal(await page.locator('[data-neon-form="execute"]').count(),1,'only latest draft is approvable');
   assert.equal(plans,2);
   const form=page.locator('[data-neon-form="execute"]');
+  assert.equal(await form.locator('button[type="submit"]').isDisabled(),true);
+  await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+  await form.locator('[data-neon-copy-confirm]').click();
+  assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'APPLY '+ 'b'.repeat(12));
+  assert.equal(await form.locator('[name="confirmation"]').inputValue(),'','copy never auto-approves');
+  assert.equal(calls.filter((c)=>c.action==='execute').length,0);
+  const code=page.locator('#messages .code-block').last();
+  assert.ok(await code.locator('.sql-keyword').count()>0,'SQL keywords are highlighted');
+  assert.ok(await code.locator('.sql-type').count()>0,'SQL types are highlighted');
+  assert.ok(await code.locator('.sql-identifier').count()>0,'quoted identifiers are highlighted');
+  const [download]=await Promise.all([page.waitForEvent('download'),code.locator('[data-download-code]').click()]);
+  assert.equal(download.suggestedFilename(),'mosh-code.sql');
+  const stream=await download.createReadStream();let downloaded='';for await(const chunk of stream)downloaded+=chunk;
+  assert.equal(downloaded,run.sql+'\n');
+  await code.locator('[data-copy-code]').click();
+  assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),run.sql+'\n','syntax colors preserve exact SQL clipboard text');
+  const source=`-- SELECT <script>\nSELECT 'it''s <img src=x onerror=alert(1)>', 42, $tag$<b>literal</b>$tag$; /* comment */`;
+  const rendered=await page.evaluate((source)=>{
+    const el=document.createElement('div');el.innerHTML=highlightSql(source);
+    return {text:el.textContent,unsafe:el.querySelectorAll('script,img,b').length,kinds:[...el.children].map((x)=>x.className)};
+  },source);
+  assert.equal(rendered.text,source);assert.equal(rendered.unsafe,0);
+  for(const kind of ['comment','keyword','string','number'])assert.ok(rendered.kinds.includes('sql-'+kind));
+  await form.locator('[name="confirmation"]').fill('wrong approval');
+  assert.equal(await form.evaluate((f)=>f.checkValidity()),false);
+  assert.equal(await form.locator('button[type="submit"]').isDisabled(),true);
   await form.locator('[name="confirmation"]').fill('APPLY '+ 'b'.repeat(12));
   await form.locator('[name="execution"]').check();
   assert.equal(await form.evaluate((f)=>f.checkValidity()),false,'production acknowledgement is required');
   await form.locator('[name="production"]').check();
   assert.equal(await form.evaluate((f)=>f.checkValidity()),true);
+  assert.equal(await form.locator('button[type="submit"]').isEnabled(),true);
+  for(const theme of ['dark','light']) {
+    await page.evaluate((theme)=>document.documentElement.dataset.theme=theme,theme);
+    await audit('#messages');
+    await page.screenshot({path:`${directory}/neon-sql-${theme}.png`});
+  }
   await audit('#messages');await page.screenshot({path:`${directory}/neon-chat-sql-approval.png`});
   assert.equal(await page.evaluate(()=>JSON.stringify(localStorage).includes('temporary-memory-only-capability')||JSON.stringify(localStorage).includes('never-persist-this-secret')),false);
   await page.setViewportSize({width:390,height:844});
@@ -80,6 +112,11 @@ export async function verifyNeonUi(page, directory) {
   assert.equal(calls.filter((c)=>c.action==='execute').length,1);
   assert.equal(await page.locator('[data-neon-form="execute"]').count(),0);
   assert.equal(await page.locator('#neon-dialog').isVisible(),false);
+  assert.equal(await page.locator('[data-neon-action="disconnect"]').count(),1,'connection survives execution');
+  await page.locator('#chat-input').fill('Add another optional field');await page.locator('#send-btn').click();
+  await page.waitForFunction(()=>!STATE.busy);
+  assert.equal(plans,3,'follow-up edit plans without another connection grant');
+  assert.equal(calls.filter((c)=>c.action==='grant').length,1);
   await page.unroute('**/api/desk/neon/*');await page.unroute('**/api/desk/chats/neon-chat-ui-test/send');await page.unroute('**/api/desk/state');
   await page.evaluate(async()=>{NEON.clear();await fetchDeskState();goHome();});
   await page.setViewportSize({width:1568,height:882});

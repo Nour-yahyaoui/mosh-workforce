@@ -77,6 +77,28 @@ def main():
     try:
         with tempfile.TemporaryDirectory() as tmp:
             env = {**os.environ, "MOSH_DESK_PORT": str(port), "MOSH_BRAIN_URL": f"http://127.0.0.1:{brain.server_port}", "MOSH_DESK_DATA_DIR": tmp + "/data", "MOSH_AGENTS_DIR": tmp + "/agents", "MOSH_REGISTRY_DIR": str(ROOT / "registry"), "MOSH_NEON_ALLOW_LOCAL_TEST_DB": "1"}
+            # Test-only OS Secret Service adapter: production still invokes the
+            # real secret-tool; this executable never leaves the temporary test dir.
+            bindir=Path(tmp)/"bin";bindir.mkdir()
+            helper=bindir/"secret-tool"
+            helper.write_text("""#!/usr/bin/env python3
+import json,os,sys
+from pathlib import Path
+p=Path(os.environ['MOSH_TEST_KEYRING_FILE'])
+if p.with_suffix('.fail').exists(): sys.exit(2)
+data=json.loads(p.read_text()) if p.exists() else {}
+action=sys.argv[1];chat=sys.argv[-1]
+if action=='store':
+ data[chat]=sys.stdin.read();p.touch(mode=0o600,exist_ok=True);p.write_text(json.dumps(data))
+elif action=='lookup':
+ if chat not in data:sys.exit(1)
+ print(data[chat])
+elif action=='clear':
+ data.pop(chat,None);p.write_text(json.dumps(data))
+else:sys.exit(2)
+""")
+            helper.chmod(0o700)
+            env.update({"PATH":str(bindir)+os.pathsep+env.get("PATH",""),"MOSH_TEST_KEYRING_FILE":tmp+"/fake-keyring"})
             with open(tmp + "/desk.log", "w") as log:
                 process = subprocess.Popen([str(ROOT / "mosh-desk/target/release/mosh-desk")], env=env, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
             for _ in range(100):
@@ -124,13 +146,12 @@ def main():
             with urllib.request.urlopen(base + "/api/desk/state") as res: state = json.load(res)
             audit = next(c for c in state["state"]["chats"] if c["id"] == chat["id"])["messages"][-1]["text"]
             assert "Exact SQL executed" in audit and run["sql"] in audit
-            assert request(base, "/api/desk/neon/execute", approval)[0] == 404
+            assert request(base, "/api/desk/neon/execute", approval)[0] == 409
             # A real existing-table migration, with row values opt-in only.
             EDIT_SCHEMA = namespace
             admin.execute(sql.SQL("INSERT INTO {}.projects (name) VALUES ('keep-existing-row')").format(sql.Identifier(namespace)))
-            status, connected = request(base,"/api/desk/neon/grant",{**grant,"purpose":"testing"})
-            assert status == 200, connected
-            action={"id":connected["run"]["id"],"capability":connected["capability"]}
+            # Reuse the same capability after COMMIT: no disconnect or reconnect.
+            assert action["id"] == committed["run"]["id"]
             assert "keep-existing-row" not in json.dumps(CALLS), "schema inspection must not read row values"
             assert request(base,"/api/desk/neon/inspect",{**action,"sample_table":namespace+".projects"})[0] == 403
             assert request(base,"/api/desk/neon/inspect",{**action,"sample_table":namespace+".projects","read_rows_approved":True})[0] == 200
@@ -192,6 +213,23 @@ def main():
             disposable_action={"id":disposable["run"]["id"],"capability":disposable["capability"]}
             assert request(base,f"/api/desk/chats/{disposable_chat['id']}",{},method="DELETE")[0] == 200
             assert request(base,"/api/desk/neon/plan",disposable_action)[0] == 404, "deleting a chat revokes its DB capability"
+            # Saved secrets require explicit consent and never round-trip to the browser.
+            status,saved=request(base,"/api/desk/neon/grant",{**grant,"save_connection":True})
+            assert status==200,saved
+            saved_action={"id":saved["run"]["id"],"capability":saved["capability"]}
+            assert secret not in json.dumps(saved)
+            assert request(base,"/api/desk/neon/revoke",saved_action)[0]==200
+            reuse={"chat_id":chat["id"],"purpose":"testing","use_saved":True,"access_granted":True}
+            assert request(base,"/api/desk/neon/grant",{**reuse,"access_granted":False})[0]==403
+            status,reconnected=request(base,"/api/desk/neon/grant",reuse)
+            assert status==200,reconnected
+            assert secret not in json.dumps(reconnected)
+            assert request(base,"/api/desk/neon/forget-saved",{"chat_id":chat["id"]},"https://evil.example")[0]==403
+            assert request(base,"/api/desk/neon/forget-saved",{"chat_id":chat["id"]})[0]==200
+            assert request(base,"/api/desk/neon/grant",reuse)[0]==400
+            Path(tmp+"/fake-keyring.fail").touch()
+            assert request(base,"/api/desk/neon/grant",{**grant,"save_connection":True})[0]==400,"saving must fail closed when the keyring is unavailable"
+            assert request(base,"/api/desk/neon/revoke",{"id":reconnected["run"]["id"],"capability":reconnected["capability"]})[0]==200
             for file in Path(tmp).rglob("*"):
                 if file.is_file():
                     content = file.read_bytes()
