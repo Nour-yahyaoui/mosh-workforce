@@ -81,7 +81,24 @@ jobs:
         # workspace-wide check would fail on day one. New crate sources must be
         # formatted; the legacy files are formatted when task 1.4 splits them.
         run: |
-          rustfmt --edition 2021 --check $(git ls-files 'crates/mosh-*/src/*.rs')
+          python3 - <<'PY'
+          import subprocess, sys
+          files = subprocess.run(["git", "ls-files", "crates/mosh-*/src/*.rs"],
+                                 capture_output=True, text=True).stdout.split()
+          failed = []
+          for f in files:
+              p = subprocess.run(["rustfmt", "--edition", "2021", "--check", f],
+                                 capture_output=True, text=True)
+              print(p.stdout, p.stderr, flush=True)
+              if p.returncode:
+                  failed.append(f)
+                  shaped = subprocess.run(["rustfmt", "--edition", "2021", "--emit", "stdout", f],
+                                          capture_output=True, text=True)
+                  # Emit the exact formatted source so it can be applied without a local toolchain.
+                  body = shaped.stdout[:6000].replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                  print(f"::error file={f},title=rustfmt wants this content::{body}", flush=True)
+          sys.exit(1 if failed else 0)
+          PY
 
       - name: Secret scan (gitleaks)
         run: |
