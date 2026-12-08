@@ -29,7 +29,9 @@ use futures_util::StreamExt;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::models::{ChatMessage, LocalAgentGatewayResponse, SkillRef};
+use crate::models::{
+    ChatMessage, LocalAgentGatewayRequest, LocalAgentGatewayResponse, SkillRef,
+};
 use crate::storage::DeskStorage;
 
 pub struct AppState {
@@ -995,7 +997,6 @@ pub async fn run() -> std::io::Result<()> {
 
 /// The same workspace HTTP surface is mounted by the standalone desk and brain.
 /// Authentication is always supplied by the host; do not expose these routes alone.
-
 pub fn configure_workspace(config:&mut web::ServiceConfig){
     config
         .service(get_build_info)

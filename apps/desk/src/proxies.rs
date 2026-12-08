@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 
 use crate::models::{IntegratedToolRecord, ScenarioTestRecord};
 use crate::orchestrator;
-use crate::{build_info, AppState};
+use crate::AppState;
 
 // ============================================================================
 // Files, Activity, Usage & Server-to-Server Brain Proxies

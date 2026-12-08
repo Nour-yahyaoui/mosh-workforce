@@ -2,8 +2,6 @@
 //! cookies, URLs, localStorage or persisted desk configuration.
 use std::{collections::HashMap,time::{Duration,Instant}};
 use actix_web::{cookie::{Cookie,SameSite},get,post,web,HttpRequest,HttpResponse};
-// `map_into_boxed_body` is provided by the ResponseError trait impl on Error.
-use actix_web::ResponseError as _;
 use serde::{Serialize,Deserialize};
 use serde_json::{json,Value};
 use sha2::{Digest,Sha256};
