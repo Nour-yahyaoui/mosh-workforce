@@ -110,3 +110,16 @@ export async function verifyLatestPrompt(page) {
     });
   }
 }
+export async function verifyPromptPreference(page) {
+  const enabled=await page.evaluate(()=>latestPromptEnabled);
+  await page.setViewportSize({width:1568,height:882});
+  await page.getByRole('button',{name:'Settings',exact:true}).first().click();
+  await page.locator('#latest-prompt-setting').uncheck();
+  await page.reload();
+  await page.waitForFunction(()=>typeof latestPromptEnabled!=='undefined');
+  assert.equal(await page.evaluate(()=>latestPromptEnabled),false,'opt-out must survive a reload');
+  await page.getByRole('button',{name:'Settings',exact:true}).first().click();
+  assert.equal(await page.locator('#latest-prompt-setting').isChecked(),false);
+  await page.locator('#latest-prompt-setting').setChecked(enabled);
+  await page.locator('.sidebar [data-home]').first().click();
+}

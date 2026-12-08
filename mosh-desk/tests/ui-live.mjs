@@ -11,7 +11,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { verifyOrchestrationCards } from './orchestration-checks.mjs';
 import { verifyConversation } from './conversation-checks.mjs';
-import { verifyInstantSend, verifyLatestPrompt } from './instant-send-checks.mjs';
+import { verifyInstantSend, verifyLatestPrompt, verifyPromptPreference } from './instant-send-checks.mjs';
 import { verifyStreamingExperience } from './streaming-checks.mjs';
 import { verifyNeonUi } from './neon-ui-checks.mjs';
 import { verifyWallUi } from './wall-ui-checks.mjs';
@@ -163,6 +163,7 @@ try {
   await verifyNeonUi(desktop, screenshots);
   await verifyWallUi(desktop, screenshots);
 
+  await verifyPromptPreference(desktop);
   mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: 'light', reducedMotion: 'reduce' });
   mobile.on('pageerror', (error) => errors.push(error.message));
   await mobile.goto(base);

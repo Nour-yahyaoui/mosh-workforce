@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { verifyInstantSend, verifyLatestPrompt } from './instant-send-checks.mjs';
+import { verifyInstantSend, verifyLatestPrompt, verifyPromptPreference } from './instant-send-checks.mjs';
 const root=process.cwd();
 const require=createRequire(path.join(root,'.cache/ui-tests/package.json'));
 const {chromium}=require('playwright-core');
@@ -65,6 +65,7 @@ try {
   assert.equal(state.skills[0].name,'online.md');assert(calls>0,'real brain calls the mock model');
   const files=await(await fetch(base+'/api/desk/all-files')).json();assert(files.files.some((key)=>key.startsWith('skill:')));
   await verifyInstantSend(page);await verifyLatestPrompt(page);
+  await verifyPromptPreference(page);
   await page.reload();assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
   await page.locator('#status-label').filter({hasText:'Online'}).waitFor();
   await page.screenshot({path:path.join(screenshots,'rust-online-workspace.png')});

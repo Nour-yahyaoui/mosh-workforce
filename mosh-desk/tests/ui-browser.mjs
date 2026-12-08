@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { createFixture } from './ui-fixture.mjs';
 import { verifyOrchestrationCards } from './orchestration-checks.mjs';
 import { verifyConversation } from './conversation-checks.mjs';
-import { verifyInstantSend, verifyLatestPrompt } from './instant-send-checks.mjs';
+import { verifyInstantSend, verifyLatestPrompt, verifyPromptPreference } from './instant-send-checks.mjs';
 import { verifyStreamingExperience } from './streaming-checks.mjs';
 import { verifyNeonUi } from './neon-ui-checks.mjs';
 import { verifyWallUi } from './wall-ui-checks.mjs';
@@ -204,6 +204,7 @@ try {
   await page.evaluate(() => applyTheme('dark'));
   await page.emulateMedia({ colorScheme: 'light' });
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
+  await verifyPromptPreference(page);
   assert.deepEqual(errors, []);
   console.log('PASS: desktop/mobile themes, accessibility, persistence, system preference, tools, files, skills, chat/history, agent approval, compact/growing composer geometry, safe Markdown, exact clipboard copies, reading scroll preservation, and legacy message contrast (7:1 minimum).');
 } catch (error) {

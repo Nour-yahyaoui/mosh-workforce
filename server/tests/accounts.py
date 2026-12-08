@@ -144,6 +144,7 @@ def main():
                 # Desktop OS keyring persistence is never exposed by the host.
                 status,rejection,_=request(brain+'/api/desk/neon/grant',{'chat_id':chat['id'],'access_granted':True,'purpose':'testing','use_saved':True},headers=h)
                 assert status==400 and 'OS keyring' in rejection['error'],rejection
+                assert request(brain+'/api/desk/wall/start',{'chat_id':chat['id'],'consent':True},headers=h)[0]==403
                 assert request(brain+'/api/desk/config',{'brain_url':'https://evil.example'},headers=h)[0]==403
             for index,token in enumerate(tokens):
                 h={'Authorization':'Bearer '+token,'Origin':brain,'X-Mosh-Neon-Intent':'user-granted'}

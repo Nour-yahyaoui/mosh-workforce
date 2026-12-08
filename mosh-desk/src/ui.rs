@@ -1240,7 +1240,7 @@ async function fetchDeskState() {
 }
 
 function updateSidebarFooter() {
-  $('foot-url').textContent = STATE.brain_url;
+  $('foot-url').textContent = document.documentElement.dataset.workspaceHost==='brain' ? location.origin : STATE.brain_url;
   $('foot-user').textContent = 'user: ' + (STATE.user || 'local');
   const name = STATE.user && STATE.user !== 'local' ? STATE.user : 'there';
   $('greeting-name').textContent = name;
@@ -1341,9 +1341,11 @@ window.selectChat = function(id) {
 
 window.deleteChatById = async function(ev, id) {
   ev.stopPropagation();
-  const deleted = await fetch('/api/desk/chats/' + encodeURIComponent(id), { method: 'DELETE' });
+  if(id.startsWith('pending-chat-') && STATE.busy){notify('This conversation is still being created. Please wait before deleting it.');return;}
+  const deleted = id.startsWith('pending-chat-') ? {ok:true} : await fetch('/api/desk/chats/' + encodeURIComponent(id), { method: 'DELETE' });
   if (!deleted.ok) { const data = await deleted.json(); notify(data.error || 'Could not delete this chat'); return; }
   STATE.chats = STATE.chats.filter((c) => c.id !== id);
+  pendingTurns.delete(id);chatWork.delete(id);latestPrompts.delete(id);
   if (STATE.activeChatId === id) {
     STATE.activeChatId = STATE.chats[0]?.id || null;
   }
@@ -1578,7 +1580,7 @@ document.addEventListener('selectionchange', () => {
 function renderActiveChat() {
   const chat = STATE.chats.find((c) => c.id === STATE.activeChatId);
   $('chat-header-title').textContent = chat ? chat.title || 'New chat' : 'Mosh Desk';
-  $('chat-header-sub').textContent = chat ? `${(chat.messages || []).length} turns · local memory` : '';
+  $('chat-header-sub').textContent = chat ? `${chatDisplayMessages(chat).length} turns · ${document.documentElement.dataset.workspaceHost==='brain'?'hosted':'local'} memory` : '';
   $('mobile-list-btn').title = chat?.title ? 'Chat history · ' + chat.title : 'Chat history';
   updateStreamToolbar();
 
@@ -1678,8 +1680,11 @@ const pendingTurns = new Map();
 function chatDisplayMessages(chat) {
   const pending=pendingTurns.get(chat.id);
   if (!pending) return chat.messages;
-  const acknowledged=chat.messages.some((m)=>m.role==='user' && m.text===pending.text && !pending.before.has(m.id));
-  return [...chat.messages,...(acknowledged?[]:[pending.user]),pending.assistant];
+  const acknowledged=chat.messages.findIndex((m)=>m.role==='user' && m.text===pending.text && !pending.before.has(m.id));
+  // A state refresh may race the /send acknowledgement. Never duplicate the
+  // server's accepted turn or its newly-created response in that interval.
+  const replied=acknowledged>=0 && chat.messages.slice(acknowledged+1).some((m)=>m.role==='assistant');
+  return [...chat.messages,...(acknowledged>=0?[]:[pending.user]),...(replied?[]:[pending.assistant])];
 }
 async function sendMessage() {
   const input=$('chat-input'),text=input.value.trim();
@@ -2122,6 +2127,7 @@ if(document.documentElement.dataset.workspaceHost==='brain'){
   note.textContent='Mosh online · Files, skills, agents and database connections run in your private workspace on the server—not on this computer. A persistent server disk is required to retain them across redeploys.';
   document.querySelector('#view-settings .settings-layout').prepend(note);
   document.querySelector('.neon-saved-options').hidden=true;
+  $('hosted-agents-note').textContent='Agents run in your private workspace on this server, not on your computer. We always ask before downloading anything from GitHub.';
 }
 
 let noticeTimer;
@@ -2335,7 +2341,7 @@ const HTML_TEMPLATE: &str = r##"<!doctype html>
         <div class="messages" id="messages" role="log" aria-label="Conversation" aria-live="off"></div>
 
         <div class="composer-wrap" id="composer-wrap">
-          <div id="latest-message-notice" class="latest-message-notice" hidden><span>New content below</span><button type="button" class="btn sm" id="latest-prompt-jump">Go to latest message</button><button type="button" class="btn ghost sm" id="disable-latest-prompt">Don’t show again</button><button type="button" class="btn ghost sm" id="dismiss-latest-prompt" aria-label="Dismiss new-message prompt">×</button></div>
+          <div id="latest-message-notice" class="latest-message-notice" hidden><span role="status">New content below</span><button type="button" class="btn sm" id="latest-prompt-jump">Go to latest message</button><button type="button" class="btn ghost sm" id="disable-latest-prompt">Don’t show again</button><button type="button" class="btn ghost sm" id="dismiss-latest-prompt" aria-label="Dismiss new-message prompt">×</button></div>
           <div class="stream-toolbar" id="stream-toolbar" hidden><span id="stream-status" role="status">Mosh is writing…</span><div><button type="button" class="btn ghost sm" id="jump-latest-btn">Jump to latest</button><button type="button" class="btn ghost sm" id="reveal-now-btn">Show now</button></div></div>
           <div class="skill-chips" id="pending-skills" style="display:none"></div>
           <div class="composer">
@@ -2361,7 +2367,7 @@ const HTML_TEMPLATE: &str = r##"<!doctype html>
       <header class="page-heading"><h1>Your agents</h1><p>Specialists for whatever comes next. You stay in control.</p></header>
       <div class="card" style="margin-bottom:14px">
         <div class="row" style="justify-content:space-between;margin-bottom:16px"><h3 style="margin:0">Local specialists <span class="tag" id="nav-agents-badge">0/13</span></h3><button class="btn ghost" onclick="openAgentPicker()">__IC_PLUS__ Add agent</button></div>
-        <p style="font-size:12px;color:var(--muted);margin-bottom:12px">
+        <p id="hosted-agents-note" style="font-size:12px;color:var(--muted);margin-bottom:12px">
           Agents run locally and connect through mosh-desk. We always ask before downloading anything from GitHub.
         </p>
         <div class="grid" id="local-agents-grid"></div>
@@ -2556,6 +2562,7 @@ __WALL_SCRIPT__
 <script>
 (async()=>{try{const r=await fetch('/auth/me');if(!r.ok)return;const data=await r.json();if(!data.account)return;
 const bar=document.createElement('div');bar.style.cssText='position:fixed;right:18px;bottom:10px;z-index:1000;padding:7px 12px;border-radius:10px;background:#18181b;color:#fafafa;font:12px system-ui;display:flex;gap:12px;align-items:center';
+if(document.documentElement.dataset.workspaceHost==='brain')document.getElementById('wall-open').hidden=true;
 const user=document.createElement('span');user.textContent='GitHub · '+data.account.login;bar.appendChild(user);
 const originalFetch=window.fetch;window.fetch=async(...args)=>{const response=await originalFetch(...args);if(response.status===401 && String(args[0]).startsWith('/'))location.replace('/');return response;};
 const target=document.querySelector('#view-settings .settings-layout');if(target){bar.style.cssText='padding:18px;border:1px solid var(--border);border-radius:12px;display:flex;justify-content:space-between;align-items:center;gap:12px';target.prepend(bar);}

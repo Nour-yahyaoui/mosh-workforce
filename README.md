@@ -1,5 +1,14 @@
 
 
+## Desk and online workspace
+
+The online mosh-brain now serves the same Rust-embedded workspace as **mosh-desk**:
+chat, skills, permission-gated agents, files, tools, themes and conversational SQL
+review. Messages appear immediately when you press Enter, before server planning
+completes. New-content prompts can be dismissed or disabled in Settings.
+Online files run on the server and require a persistent disk; desktop OS-keyring
+saving is local-only. See [deployment and account setup](AUTH.md).
+
 ## GitHub sign-in and private accounts
 
 Both services default to GitHub-only account authentication. Configure the OAuth
