@@ -211,31 +211,6 @@ async fn run_tool(
     }
 }
 
-/// A refused heavy request: 429 with the reset time, so the client can say "tomorrow",
-/// or "in four hours", instead of showing a generic failure.
-fn quota_exhausted(decision: mosh_quota::Decision, status: serde_json::Value) -> HttpResponse {
-    let resets_at = match &decision {
-        mosh_quota::Decision::Exhausted { resets_at, .. } => resets_at.clone(),
-        _ => String::new(),
-    };
-    let seconds = status
-        .get("seconds_until_reset")
-        .and_then(serde_json::Value::as_i64)
-        .unwrap_or(0);
-    let hours = (seconds + 3599) / 3600;
-    HttpResponse::TooManyRequests()
-        .insert_header(("Cache-Control", "no-store"))
-        .insert_header(("Retry-After", seconds.to_string()))
-        .json(json!({
-            "error": format!(
-                "Your free heavy-work grant for today is used. It resets in about {hours} hour(s), at midnight ({resets_at})."
-            ),
-            "code": "daily_grant_exhausted",
-            "quota": status,
-            "resets_at": resets_at,
-        }))
-}
-
 #[post("/api/chat")]
 async fn chat(req: actix_web::HttpRequest, body: web::Json<ChatRequest>, state: web::Data<AppState>) -> HttpResponse {
     let user_msg = body.message.trim().to_string();
@@ -266,7 +241,7 @@ async fn chat(req: actix_web::HttpRequest, body: web::Json<ChatRequest>, state: 
             Ok(decision) if decision.allowed() => {}
             Ok(decision) => {
                 let status = state.meter.status(&owner, plan).await;
-                return quota_exhausted(decision, status);
+                return quota::refusal(decision, status);
             }
             Err(message) => return sse_error(&message),
         }

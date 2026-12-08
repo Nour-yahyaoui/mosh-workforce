@@ -17,6 +17,7 @@
 //! store cannot answer, heavy work is refused with a plain reason rather than run
 //! unmetered.
 
+use actix_web::HttpResponse;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -232,4 +233,29 @@ mod tests {
         assert_eq!(owner_for(None, "abc"), "visitor:abc");
         assert_eq!(owner_for(Some("  "), "abc"), "visitor:abc");
     }
+}
+
+/// A refused heavy request: 429 with the reset time, so the client can say "tomorrow",
+/// or "in four hours", instead of showing a generic failure.
+pub fn refusal(decision: mosh_quota::Decision, status: serde_json::Value) -> HttpResponse {
+    let resets_at = match &decision {
+        mosh_quota::Decision::Exhausted { resets_at, .. } => resets_at.clone(),
+        _ => String::new(),
+    };
+    let seconds = status
+        .get("seconds_until_reset")
+        .and_then(serde_json::Value::as_i64)
+        .unwrap_or(0);
+    let hours = (seconds + 3599) / 3600;
+    HttpResponse::TooManyRequests()
+        .insert_header(("Cache-Control", "no-store"))
+        .insert_header(("Retry-After", seconds.to_string()))
+        .json(json!({
+            "error": format!(
+                "Your free heavy-work grant for today is used. It resets in about {hours} hour(s), at midnight ({resets_at})."
+            ),
+            "code": "daily_grant_exhausted",
+            "quota": status,
+            "resets_at": resets_at,
+        }))
 }
