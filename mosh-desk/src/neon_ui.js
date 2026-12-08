@@ -12,6 +12,7 @@ async function neonRequest(action, payload) {
 }
 function renderNeonChatInteraction(message, chat) {
   const i = message.interaction;
+  if (liveStreams.has(chat.id+':'+message.id)) return '';
   if (!i?.kind?.startsWith('neon-') || i.kind === 'neon-exit') return '';
   const last = [...chat.messages].reverse().find((m) => m.interaction?.kind?.startsWith('neon-'));
   if (last?.id !== message.id) return '';
@@ -30,7 +31,7 @@ function renderNeonChatInteraction(message, chat) {
 }
 async function runNeonPlan(chatId, requirements) {
   const session = NEON.get(chatId);
-  if (!session?.capability) { notify('Reconnect privately in this chat before continuing database work.'); return; }
+  if (!session?.capability) throw new Error('Reconnect privately in this chat before continuing database work.');
   beginChatWork(chatId,'Inspecting schema / planning / independent SQL review…');
   session.run.phase = 'planning'; session.run.hash = null;
   renderActiveChat();
@@ -38,8 +39,13 @@ async function runNeonPlan(chatId, requirements) {
   try {
     const data = await neonRequest('plan', {id:session.run.id,capability:session.capability,requirements});
     session.run = data.run;
+    clearInterval(refresh);
+    await fetchDeskState();
+    const chat=STATE.chats.find((c)=>c.id===chatId);
+    const reply=chat?.messages.findLast((m)=>m.interaction?.run_id===session.run.id);
+    if (reply) await presentToolReply(chatId,reply.id);
   } catch (error) { session.run.phase = 'blocked'; finishChatWork(chatId,true);throw error; }
-  finally { clearInterval(refresh); finishChatWork(chatId,session.run.phase === 'blocked'); await fetchDeskState(); }
+  finally { clearInterval(refresh); await fetchDeskState(); finishChatWork(chatId,session.run.phase === 'blocked'); }
 }
 async function neonChatWork(work) {
   if (STATE.busy) return;

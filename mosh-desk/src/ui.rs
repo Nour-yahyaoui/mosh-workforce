@@ -1169,6 +1169,20 @@ function updateStreamToolbar() {
 setInterval(updateStreamToolbar,1000);
 $('messages').addEventListener('scroll',updateStreamToolbar,{passive:true});
 document.addEventListener('visibilitychange', () => { if (document.hidden) liveStreams.forEach((entry) => entry.presenter.flush()); });
+// Non-SSE tool replies share the same paced presentation and completion signal.
+async function presentToolReply(chatId, messageId) {
+  const chat=STATE.chats.find((c)=>c.id===chatId);
+  const msg=chat?.messages.find((m)=>m.id===messageId);
+  if (!msg || !msg.text) return;
+  const key=chatId+':'+messageId, status=msg.status;
+  const entry={chatId,visible:'',networkDone:true,presenter:null};
+  entry.presenter=createStreamPresenter((text)=>{entry.visible=text;if(STATE.activeChatId===chatId)renderActiveChat();},presentationRate);
+  liveStreams.set(key,entry);msg.status='streaming';renderActiveChat();
+  entry.presenter.push(msg.text);
+  await entry.presenter.finish();
+  msg.status=status;liveStreams.delete(key);renderActiveChat();
+}
+
 
 // ---- State Sync & Brain Health --------------------------------------------
 
@@ -1746,7 +1760,7 @@ async function streamDirectBrainChat(chatId, assistantMsgId, message, skillIds) 
 window.approveRun = async function(chatId, runId) {
   if (STATE.busy) return;
   STATE.busy = true;
-  let runFailed=false;beginChatWork(chatId,'Executing approved agent workflow…');
+  let runFailed=false, runTerminal=false;beginChatWork(chatId,'Executing approved agent workflow…');
   try {
     const resp = await fetch(`/api/desk/runs/${encodeURIComponent(runId)}/execute`, { method: 'POST' });
     if (!resp.ok || !resp.body) throw new Error('HTTP ' + resp.status);
@@ -1766,6 +1780,7 @@ window.approveRun = async function(chatId, runId) {
         let ev;
         try { ev = JSON.parse(line.slice(6)); } catch { continue; }
         if (ev.run) {
+          if (['ready','error','cancelled'].includes(ev.run.stage)) {runTerminal=true;runFailed=ev.run.stage!=='ready';}
           const chat = STATE.chats.find((c) => c.id === chatId);
           const m = chat?.messages.find((x) => x.run && x.run.id === runId);
           if (m) {
@@ -1775,6 +1790,7 @@ window.approveRun = async function(chatId, runId) {
         }
       }
     }
+    if (!runTerminal) throw new Error('Workflow stream ended before a confirmed result. Check the run before retrying.');
   } catch (e) {
     runFailed=true;notify('Execution error: ' + e.message);
   } finally {
