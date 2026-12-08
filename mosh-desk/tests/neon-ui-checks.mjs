@@ -112,6 +112,8 @@ export async function verifyNeonUi(page, directory) {
   await form.locator('button[type="submit"]').click();
   await page.locator('#messages').filter({hasText:'Exact SQL executed'}).waitFor();await page.waitForFunction(()=>!STATE.busy);
   assert.equal(calls.filter((c)=>c.action==='execute').length,1);
+  assert.match(await page.locator('#stream-status').textContent(),/✓ Step complete/);
+  assert.equal(await page.locator('.work-success').filter({hasText:'SQL transaction committed'}).count(),1);
   assert.equal(await page.locator('[data-neon-form="execute"]').count(),0);
   assert.equal(await page.locator('#neon-dialog').isVisible(),false);
   assert.equal(await page.locator('[data-neon-action="disconnect"]').count(),1,'connection survives execution');

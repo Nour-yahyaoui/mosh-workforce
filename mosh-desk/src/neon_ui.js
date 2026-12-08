@@ -57,7 +57,7 @@ async function neonChatWork(work) {
   STATE.busy = true; $('send-btn').disabled = true; $('neon-error').textContent = ''; renderActiveChat();
   try { await work(); }
   catch (error) { failed=true; $('neon-error').textContent = error.message; notify(error.message); }
-  finally { finishChatWork(chatId,failed || !!chatWork.get(chatId)?.failed); STATE.busy = false; $('send-btn').disabled = false; await fetchDeskState().catch(() => {}); renderActiveChat(); }
+  finally { STATE.busy = false; $('send-btn').disabled = false; await fetchDeskState().catch(() => {}); finishChatWork(chatId,failed || !!chatWork.get(chatId)?.failed); renderActiveChat(); }
 }
 function updateNeonApproval(form) {
   const input = form.elements.confirmation;
