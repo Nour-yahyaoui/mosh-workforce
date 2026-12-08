@@ -82,7 +82,7 @@ jobs:
         # formatted; the legacy files are formatted when task 1.4 splits them.
         run: |
           python3 - <<'PY'
-          import difflib, subprocess, sys
+          import subprocess, sys
           tracked = subprocess.run(["git", "ls-files", "crates/*/src/*.rs"],
                                    capture_output=True, text=True).stdout.split()
           # Only the new library crates: `crates/mosh-server` is the pre-move brain,
@@ -98,19 +98,13 @@ jobs:
               print(p.stdout, p.stderr, flush=True)
               if p.returncode:
                   failed.append(f)
-                  shaped = subprocess.run(
-                      ["rustfmt", "--edition", "2021", *style, "--emit", "stdout", f],
-                      capture_output=True, text=True)
-                  # A whole formatted file does not fit in a check annotation (they are
-                  # clipped at ~4 KB), so report only the hunks that differ.
-                  diff = list(difflib.unified_diff(
-                      open(f).read().splitlines(), shaped.stdout.splitlines(),
-                      f, "rustfmt", lineterm="", n=1))
-                  body = "\n".join(diff[:60])
-                  for line in body.splitlines():
-                      print("    " + line)
+                  # `--check` prints its own compact diff ("Diff in <file> at line N"),
+                  # and it follows submodules — so this names the exact line even when the
+                  # offending file is not the one listed. A whole formatted file would be
+                  # clipped by the annotation limit; a diff fits.
+                  body = (p.stdout or p.stderr or "").strip()
                   encoded = body.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-                  print(f"::error file={f},title=rustfmt wants this change::{encoded}", flush=True)
+                  print(f"::error file={f},title=rustfmt wants this change::{encoded[:4000]}", flush=True)
           sys.exit(1 if failed else 0)
           PY
 
