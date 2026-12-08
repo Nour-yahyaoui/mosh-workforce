@@ -98,9 +98,14 @@ def main():
                 # Test account storage independently of model/tool availability.
                 status,state,_=request(desk+'/api/desk/state',opener=user);assert status==200
                 assert len(state['state']['chats'])==1
+                assert [s['content'] for s in state['skills']]==['private-account-'+account['id']]
             a,b=users
             state=request(desk+'/api/desk/state',opener=a)[1]
             assert [c['id'] for c in state['state']['chats']]==[local[0]]
+            files=request(desk+'/api/desk/all-files',opener=a)[1]['files']
+            own=next(f for f in files if f.startswith('skill:'))
+            assert request(desk+'/api/desk/local-file?'+urllib.parse.urlencode({'key':own}),opener=a)[0]==200
+            assert request(desk+'/api/desk/local-file?'+urllib.parse.urlencode({'key':own}),opener=b)[0]==404
             assert request(desk+'/api/desk/chats/'+local[0]+'/send',{'message':'cross account'},b,{'Origin':desk})[0]==404
             assert request(desk+'/api/desk/config',{'brain_url':'https://evil.example','token':'steal','user':'spoof'},a,{'Origin':desk})[0]==403
             assert request(desk+'/api/desk/chats',{},a,{'Origin':'https://evil.example'})[0]==403
