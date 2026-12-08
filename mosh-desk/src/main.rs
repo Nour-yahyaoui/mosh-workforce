@@ -2,6 +2,7 @@
 //! manager, and local memory orchestrator for `mosh-brain`.
 
 mod build_info;
+mod auth;
 mod models;
 mod neon;
 mod neon_secrets;
@@ -140,7 +141,8 @@ async fn post_agents_gateway(
 
 #[get("/api/desk/state")]
 async fn get_desk_state(app: web::Data<AppState>) -> HttpResponse {
-    let snap = app.storage.snapshot().await;
+    let mut snap = app.storage.snapshot().await;
+    if !auth::disabled(){snap.token.clear();}
     let local_agents = registry::list_local_agents(&app.storage.agents_dir).await;
     let skills = app.storage.list_skills().await;
     HttpResponse::Ok().json(json!({
@@ -160,6 +162,7 @@ struct ConfigPatch {
 #[post("/api/desk/config")]
 async fn update_config(app: web::Data<AppState>, body: web::Json<ConfigPatch>) -> HttpResponse {
     let p = body.into_inner();
+    if !auth::disabled(){return HttpResponse::Forbidden().json(json!({"error":"Account identity and brain URL are managed by GitHub sign-in and server configuration"}));}
     let updated = app.storage.update_config(p.brain_url, p.token, p.user).await;
     app.storage
         .record_activity("settings.save", "brain_url", &updated.brain_url)
@@ -319,7 +322,7 @@ async fn delete_chat_route(app: web::Data<AppState>, id: web::Path<String>) -> H
                     "{}/api/sessions/{}",
                     snap.brain_url.trim_end_matches('/'),
                     remote_sid
-                ))
+                )).header("Authorization", &snap.token)
                 .send()
                 .await;
         }
@@ -776,20 +779,15 @@ async fn execute_run_route(app: web::Data<AppState>, id: web::Path<String>) -> H
                 skill_ids: skill_ids.clone(),
             };
 
-            // Each agent invokes the single local mosh-desk `/agents` URL over HTTP!
-            let gw_result: Result<LocalAgentGatewayResponse, String> = match http_client
-                .post(&gateway_url)
-                .json(&gw_req)
-                .send()
-                .await
-            {
-                Ok(r) if r.status().is_success() => r
-                    .json::<LocalAgentGatewayResponse>()
-                    .await
-                    .map_err(|e| e.to_string()),
-                Ok(r) => Err(format!("POST /agents returned HTTP {}", r.status())),
-                Err(_) => orchestrator::handle_local_agent_gateway(&app.storage, gw_req).await,
-            };
+            // In account mode invoke the same broker with the authenticated
+            // storage context; never make an unauthenticated localhost hop.
+            let gw_result: Result<LocalAgentGatewayResponse, String> = if !auth::disabled(){
+                orchestrator::handle_local_agent_gateway(&app.storage,gw_req).await
+            }else{match http_client.post(&gateway_url).json(&gw_req).send().await{
+                Ok(r) if r.status().is_success()=>r.json::<LocalAgentGatewayResponse>().await.map_err(|e|e.to_string()),
+                Ok(r)=>Err(format!("POST /agents returned HTTP {}",r.status())),
+                Err(_)=>orchestrator::handle_local_agent_gateway(&app.storage,gw_req).await,
+            }};
 
             match gw_result {
                 Ok(gw_resp) => {
@@ -944,6 +942,7 @@ async fn list_all_files(app: web::Data<AppState>) -> HttpResponse {
     {
         if let Ok(resp) = client
             .get(format!("{}/api/files", snap.brain_url.trim_end_matches('/')))
+            .header("Authorization", &snap.token)
             .send()
             .await
         {
@@ -997,7 +996,7 @@ async fn brain_proxy_status(app: web::Data<AppState>) -> HttpResponse {
         .timeout(std::time::Duration::from_secs(6))
         .build()
     {
-        if let Ok(r) = c.get(url).send().await {
+        if let Ok(r) = c.get(url).header("Authorization", &snap.token).send().await {
             if let Ok(v) = r.json::<Value>().await {
                 return HttpResponse::Ok().json(v);
             }
@@ -1020,7 +1019,7 @@ async fn brain_proxy_research(app: web::Data<AppState>, body: web::Json<Value>) 
         .timeout(std::time::Duration::from_secs(30))
         .build()
     {
-        if let Ok(r) = c.post(url).json(&payload).send().await {
+        if let Ok(r) = c.post(url).header("Authorization", &snap.token).json(&payload).send().await {
             if let Ok(v) = r.json::<Value>().await {
                 let rep = v
                     .get("report")
@@ -1053,7 +1052,7 @@ async fn brain_proxy_tools(app: web::Data<AppState>) -> HttpResponse {
         .timeout(std::time::Duration::from_secs(8))
         .build()
     {
-        if let Ok(r) = c.get(url).send().await {
+        if let Ok(r) = c.get(url).header("Authorization", &snap.token).send().await {
             if let Ok(v) = r.json::<Value>().await {
                 return HttpResponse::Ok().json(v);
             }
@@ -1079,7 +1078,7 @@ async fn brain_proxy_invoke_tool(
         .timeout(std::time::Duration::from_secs(12))
         .build()
     {
-        if let Ok(r) = c.post(url).json(&body.into_inner()).send().await {
+        if let Ok(r) = c.post(url).header("Authorization", &snap.token).json(&body.into_inner()).send().await {
             if let Ok(v) = r.json::<Value>().await {
                 let mut st = app.storage.state.lock().await;
                 if !st.usage.tools_integrated.iter().any(|t| t.id == tool_id) {
@@ -1116,7 +1115,7 @@ async fn brain_proxy_file(
         .timeout(std::time::Duration::from_secs(8))
         .build()
     {
-        if let Ok(r) = c.get(url).query(&[("name", &query.name)]).send().await {
+        if let Ok(r) = c.get(url).header("Authorization", &snap.token).query(&[("name", &query.name)]).send().await {
             if let Ok(text) = r.text().await {
                 return HttpResponse::Ok().json(json!({ "name": query.name, "content": text }));
             }
@@ -1209,8 +1208,12 @@ async fn main() -> std::io::Result<()> {
 
     let shared = web::Data::new(AppState { storage, port, neon: neon::NeonState::new(), wall: wall::DeskWall::new() });
 
+    let auth=web::Data::new(auth::Auth::new()?);
     HttpServer::new(move || {
         App::new()
+            .app_data(auth.clone())
+            .configure(auth::routes)
+            .wrap(actix_web::middleware::from_fn(auth_gate))
             .wrap(Cors::permissive())
             .app_data(shared.clone())
             .app_data(web::JsonConfig::default().limit(4 * 1024 * 1024))
@@ -1425,4 +1428,21 @@ mod tests {
 
         let _ = tokio::fs::remove_dir_all(&tmp).await;
     }
+}
+
+async fn auth_gate(mut req:actix_web::dev::ServiceRequest,next:actix_web::middleware::Next<impl actix_web::body::MessageBody>)->Result<actix_web::dev::ServiceResponse<actix_web::body::BoxBody>,actix_web::Error>{
+    let public=matches!(req.path(),"/health"|"/api/desk/build") || req.path().starts_with("/auth/");
+    if !auth::disabled() && !public{
+        let auth=req.app_data::<web::Data<auth::Auth>>().expect("auth configured").clone();
+        if !matches!(*req.method(),actix_web::http::Method::GET|actix_web::http::Method::HEAD|actix_web::http::Method::OPTIONS)&&!auth.write_allowed(req.request()) {return Ok(req.into_response(HttpResponse::Forbidden().json(json!({"error":"Same-origin account request required"}))));}
+        let base=req.app_data::<web::Data<AppState>>().expect("app configured").clone();
+        match auth.scoped(req.request(),&base).await{
+            Ok(state)=>{let mut data=actix_web::dev::Extensions::new();data.insert(state);req.add_data_container(std::rc::Rc::new(data));},
+            Err(error)=>{
+                if req.path()=="/"{return Ok(req.into_response(HttpResponse::Ok().insert_header(("Cache-Control","no-store")).content_type("text/html; charset=utf-8").body(include_str!("../../shared/login.html").replace("__LOGIN_URL__","/auth/login"))));}
+                return Ok(req.into_response(HttpResponse::Unauthorized().insert_header(("Cache-Control","no-store")).json(json!({"error":error,"login_url":"/auth/login"}))));
+            }
+        }
+    }
+    next.call(req).await.map(|res|res.map_into_boxed_body())
 }

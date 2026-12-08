@@ -729,7 +729,14 @@ pub fn index() -> String {
 const ICONS = {icons};
 {script}
 </script>
-</body>
+<script>
+(async()=>{try{const r=await fetch('/auth/me');if(!r.ok)return;const data=await r.json();if(!data.account)return;
+const bar=document.createElement('div');bar.style.cssText='position:fixed;right:18px;bottom:10px;z-index:1000;padding:7px 12px;border-radius:10px;background:#18181b;color:#fafafa;font:12px system-ui;display:flex;gap:12px;align-items:center';
+const user=document.createElement('span');user.textContent='GitHub · '+data.account.login;bar.appendChild(user);
+const button=document.createElement('button');button.textContent='Sign out';button.style.cssText='background:#fafafa;color:#18181b;border:0;border-radius:6px;padding:5px 9px;cursor:pointer';button.onclick=async()=>{button.disabled=true;try{await fetch('/auth/logout',{method:'POST'});}finally{location.href='/';}};bar.appendChild(button);document.body.appendChild(bar);
+for(const id of ['set-user','set-token','set-brain-url']){const el=document.getElementById(id);if(el){el.disabled=true;el.closest('.field').hidden=true;}}
+}catch{}})();
+</script></body>
 </html>"##,
         style = STYLE,
         script = SCRIPT,

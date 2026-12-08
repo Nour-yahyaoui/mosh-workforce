@@ -22,6 +22,7 @@ pub struct DeskStorage {
     pub state: Mutex<DeskPersistedState>,
     pub skills: Mutex<Vec<SkillFile>>,
     pub runs: Mutex<HashMap<String, OrchestrationRun>>,
+    identity: Mutex<Option<(String,String)>>,
 }
 
 impl DeskStorage {
@@ -60,6 +61,7 @@ impl DeskStorage {
             state: Mutex::new(loaded_state),
             skills: Mutex::new(loaded_skills),
             runs: Mutex::new(initial_runs),
+            identity:Mutex::new(None),
         })
     }
 
@@ -76,9 +78,13 @@ impl DeskStorage {
     }
 
     pub async fn snapshot(&self) -> DeskPersistedState {
-        self.state.lock().await.clone()
+        let mut state=self.state.lock().await.clone();
+        if let Some((user,token))=&*self.identity.lock().await{state.user=user.clone();state.token=token.clone();}
+        state
     }
 
+    pub async fn set_identity(&self,user:&str,token:&str){*self.identity.lock().await=Some((user.to_owned(),token.to_owned()));}
+    pub async fn set_account_brain(&self,brain:&str){let mut state=self.state.lock().await;state.brain_url=brain.to_owned();state.token.clear();}
     pub async fn next_id(&self) -> u64 {
         let mut st = self.state.lock().await;
         let id = st.next_id;

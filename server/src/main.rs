@@ -22,6 +22,7 @@ mod agent;
 mod brain;
 mod groq_pool;
 mod db;
+mod auth;
 mod tools;
 mod ui;
 mod sse;
@@ -38,7 +39,7 @@ use serde_json::{json, Value};
 use actix_cors::Cors;
 
 pub struct AppState {
-    pub pool: brain::KeyPool,
+    pub pool: std::sync::Arc<brain::KeyPool>,
     pub model: String,
     pub groq_url: String,
     pub db: db::Db,
@@ -370,6 +371,8 @@ async fn chat(body: web::Json<ChatRequest>, state: web::Data<AppState>) -> HttpR
         _ => state.db.create_session("New chat").await,
     };
 
+    if !state.db.allowed(&session_id){return HttpResponse::NotFound().json(json!({"error":"Session not found"}));}
+
     // Build context from THIS session's history only. Always inject the Mosh
     // system prompt first so the model stays in character.
     let prior = state.db.get_messages(&session_id).await;
@@ -504,6 +507,7 @@ async fn session_messages(
     state: web::Data<AppState>,
 ) -> HttpResponse {
     let id = path.into_inner();
+    if !state.db.allowed(&id){return HttpResponse::NotFound().finish();}
     let messages = state.db.get_messages(&id).await;
     HttpResponse::Ok().json(json!({ "session_id": id, "messages": messages }))
 }
@@ -512,6 +516,7 @@ async fn session_messages(
 #[delete("/api/sessions/{id}")]
 async fn delete_session(path: web::Path<String>, state: web::Data<AppState>) -> HttpResponse {
     let id = path.into_inner();
+    if !state.db.allowed(&id){return HttpResponse::NotFound().finish();}
     state.db.delete_session(&id).await;
     HttpResponse::Ok().json(json!({ "deleted": id }))
 }
@@ -908,7 +913,7 @@ async fn main() -> std::io::Result<()> {
     let agent = agent::SupportAgent::new(agent::WhatsAppConfig::from_env());
     let research = agent::ResearchAgent::new();
     let state = web::Data::new(AppState {
-        pool: brain::KeyPool::new(keys, models),
+        pool: std::sync::Arc::new(brain::KeyPool::new(keys, models)),
         model,
         groq_url,
         db,
@@ -949,10 +954,14 @@ async fn main() -> std::io::Result<()> {
         2 + agent::WORKFORCE.len()
     );
 
+    let auth = web::Data::new(auth::Auth::new(state.db.pool()).await?);
     let wall = web::Data::new(wall::WallState::new(std::env::var("WALL_OWNER_KEY").ok()));
     HttpServer::new(move || {
         App::new()
             .app_data(state.clone())
+            .app_data(auth.clone())
+            .configure(auth::routes)
+            .wrap(actix_web::middleware::from_fn(auth_gate))
             .app_data(wall.clone())
             .configure(wall::routes)
             .wrap(Logger::default())
@@ -981,4 +990,22 @@ async fn main() -> std::io::Result<()> {
     .bind(format!("{}:{}", bind, port))?
     .run()
     .await
+}
+
+async fn auth_gate(mut req:actix_web::dev::ServiceRequest,next:actix_web::middleware::Next<impl actix_web::body::MessageBody>)->Result<actix_web::dev::ServiceResponse<actix_web::body::BoxBody>,actix_web::Error>{
+    let public=matches!(req.path(),"/"|"/api/health"|"/health") || req.path().starts_with("/auth/");
+    if !auth::disabled() && req.path()=="/" {
+        let auth=req.app_data::<web::Data<auth::Auth>>().expect("auth configured");
+        if auth.identify(req.request()).await.is_none(){return Ok(req.into_response(HttpResponse::Ok().insert_header(("Cache-Control","no-store")).content_type("text/html; charset=utf-8").body(include_str!("../../shared/login.html").replace("__LOGIN_URL__","/auth/github"))));}
+    }
+    if !auth::disabled() && (!public || req.path()=="/") {
+        let auth=req.app_data::<web::Data<auth::Auth>>().expect("auth configured").clone();
+        let Some(account)=auth.identify(req.request()).await else{return Ok(req.into_response(HttpResponse::Unauthorized().insert_header(("Cache-Control","no-store")).json(json!({"error":"Continue with GitHub","login_url":"/auth/github"}))));};
+        if !matches!(*req.method(),actix_web::http::Method::GET|actix_web::http::Method::HEAD|actix_web::http::Method::OPTIONS) && !auth::browser_write_allowed(req.request()){return Ok(req.into_response(HttpResponse::Forbidden().finish()));}
+        if req.path().starts_with("/webhook/") || req.path().starts_with("/api/wall/") || req.path()=="/start-wall" {return Ok(req.into_response(HttpResponse::Forbidden().json(json!({"error":"Legacy shared integrations are disabled in account mode"}))));}
+        let base=req.app_data::<web::Data<AppState>>().expect("app state").clone();
+        let scoped=auth::scoped(&auth,&base,&account).await.map_err(actix_web::error::ErrorInternalServerError)?;
+        let mut data=actix_web::dev::Extensions::new();data.insert(scoped);req.add_data_container(std::rc::Rc::new(data));
+    }
+    next.call(req).await.map(|res|res.map_into_boxed_body())
 }

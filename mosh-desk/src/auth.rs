@@ -1,0 +1,114 @@
+//! Browser-for-frontend authentication. Brain bearer tokens never enter browser JSON,
+//! cookies, URLs, localStorage or persisted desk configuration.
+use std::{collections::HashMap,time::{Duration,Instant}};
+use actix_web::{cookie::{Cookie,SameSite},get,post,web,HttpRequest,HttpResponse};
+use serde::{Serialize,Deserialize};
+use serde_json::{json,Value};
+use sha2::{Digest,Sha256};
+use tokio::sync::Mutex;
+use uuid::Uuid;
+use crate::{AppState,storage::DeskStorage};
+fn random()->String{format!("{}{}",Uuid::new_v4().simple(),Uuid::new_v4().simple())}
+fn hash(v:&str)->String{format!("{:x}",Sha256::digest(v.as_bytes()))}
+pub fn disabled()->bool{std::env::var("MOSH_AUTH_DISABLED").as_deref()==Ok("1")}
+#[derive(Clone,Serialize,Deserialize)]
+pub struct Account{pub id:String,pub login:String}
+struct Login{expires:Instant,verifier:String,state:String}
+#[derive(Clone)]
+struct Session{expires:Instant,token:String,account:Account}
+pub struct Auth{
+    logins:Mutex<HashMap<String,Login>>,
+    sessions:Mutex<HashMap<String,Session>>,
+    accounts:Mutex<HashMap<String,web::Data<AppState>>>,
+    brain:String,
+    origin:String,
+    client:reqwest::Client,
+}
+impl Auth{
+    pub fn new()->std::io::Result<Self>{
+        let brain=std::env::var("MOSH_BRAIN_URL").unwrap_or_else(|_|"https://mosh-workforce.onrender.com".into()).trim_end_matches('/').to_owned();
+        let origin=std::env::var("MOSH_DESK_PUBLIC_URL").unwrap_or_else(|_|"http://localhost:3000".into()).trim_end_matches('/').to_owned();
+        if !disabled(){for raw in [&brain,&origin]{let url=reqwest::Url::parse(raw).map_err(std::io::Error::other)?;if (url.scheme()!="https" && !(url.scheme()=="http"&&matches!(url.host_str(),Some("localhost"|"127.0.0.1")))) || !url.username().is_empty() || url.password().is_some() || url.query().is_some() || url.fragment().is_some(){return Err(std::io::Error::other("Auth URLs require HTTPS, or HTTP loopback only, and no credentials/query/fragment"));}}}
+        let client=reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(15)).build().map_err(std::io::Error::other)?;
+        Ok(Self{logins:Mutex::new(HashMap::new()),sessions:Mutex::new(HashMap::new()),accounts:Mutex::new(HashMap::new()),brain,origin,client})
+    }
+    fn cookie(&self,name:&str,value:String,seconds:i64)->Cookie<'static>{Cookie::build(name.to_owned(),value).path("/").http_only(true).secure(self.origin.starts_with("https://")).same_site(SameSite::Lax).max_age(actix_web::cookie::time::Duration::seconds(seconds)).finish()}
+    pub fn write_allowed(&self,req:&HttpRequest)->bool{
+        req.headers().get("Origin").and_then(|v|v.to_str().ok())==Some(self.origin.as_str()) || (req.headers().get("Origin").is_none()&&req.headers().get("Sec-Fetch-Site").and_then(|v|v.to_str().ok())==Some("same-origin"))
+    }
+    async fn session(&self,req:&HttpRequest)->Option<Session>{
+        let cookie=req.cookie("mosh_desk_account")?;
+        let mut sessions=self.sessions.lock().await;sessions.retain(|_,s|s.expires>Instant::now());
+        sessions.get(&hash(cookie.value())).cloned()
+    }
+    pub async fn scoped(&self,req:&HttpRequest,base:&AppState)->Result<web::Data<AppState>,String>{
+        let session=self.session(req).await.ok_or("Continue with GitHub")?;
+        // Check server revocation/expiry before serving *any* account data.
+        let response=self.client.get(format!("{}/auth/me",self.brain)).bearer_auth(&session.token).send().await.map_err(|_|"Account server unavailable; retry shortly")?;
+        if !response.status().is_success(){self.sessions.lock().await.retain(|_,s|s.token!=session.token);return Err("Session expired. Continue with GitHub again".into());}
+        let mut accounts=self.accounts.lock().await;
+        if let Some(state)=accounts.get(&session.account.id){
+            state.storage.set_identity(&session.account.login,&format!("Bearer {}",session.token)).await;
+            return Ok(state.clone());
+        }
+        let root=base.storage.data_dir.join("accounts").join(&session.account.id);
+        let storage=DeskStorage::init(root.clone(),root.join("agents"),base.storage.registry_dir.clone()).await.map_err(|_|"Could not open your private workspace")?;
+        storage.set_identity(&session.account.login,&format!("Bearer {}",session.token)).await;
+        storage.set_account_brain(&self.brain).await;
+        let state=web::Data::new(AppState{storage,port:base.port,neon:crate::neon::NeonState::new(),wall:crate::wall::DeskWall::new()});
+        accounts.insert(session.account.id.clone(),state.clone());Ok(state)
+    }
+}
+fn failure(text:&str)->HttpResponse{HttpResponse::BadRequest().insert_header(("Cache-Control","no-store")).json(json!({"error":text}))}
+#[get("/auth/login")]
+async fn login(auth:web::Data<Auth>)->HttpResponse{
+    let browser=random();let state=random();let verifier=random();
+    let mut logins=auth.logins.lock().await;logins.retain(|_,l|l.expires>Instant::now());
+    if logins.len()>=2048{return failure("Too many pending sign-ins");}
+    let mut url=match reqwest::Url::parse(&format!("{}/auth/github",auth.brain)){Ok(u)=>u,Err(_)=>return failure("Invalid account server configuration")};
+    url.query_pairs_mut().append_pair("return_to",&format!("{}/auth/callback",auth.origin)).append_pair("challenge",&hash(&verifier)).append_pair("desk_state",&state);
+    logins.insert(hash(&browser),Login{expires:Instant::now()+Duration::from_secs(600),verifier,state});
+    HttpResponse::Found().cookie(auth.cookie("mosh_desk_login",browser,600)).insert_header(("Location",url.to_string())).insert_header(("Cache-Control","no-store")).insert_header(("Referrer-Policy","no-referrer")).finish()
+}
+#[derive(Deserialize)]
+struct Callback{code:Option<String>,state:Option<String>}
+#[get("/auth/callback")]
+async fn callback(req:HttpRequest,auth:web::Data<Auth>,q:web::Query<Callback>)->HttpResponse{
+    let Some(cookie)=req.cookie("mosh_desk_login")else{return failure("Login browser mismatch. Continue with GitHub again.");};
+    let Some(login)=auth.logins.lock().await.remove(&hash(cookie.value()))else{return failure("Login expired or already used");};
+    if login.expires<=Instant::now() || q.state.as_deref()!=Some(&login.state){return failure("Login state mismatch");}
+    let Some(code)=q.code.as_ref().filter(|s|s.len()==64)else{return failure("Login was cancelled");};
+    let result=async{
+        let value:Value=auth.client.post(format!("{}/auth/exchange",auth.brain)).json(&json!({"code":code,"verifier":login.verifier})).send().await.map_err(|_|"Account server unavailable")?.error_for_status().map_err(|_|"Login expired; retry with GitHub")?.json().await.map_err(|_|"Invalid login response")?;
+        let token=value["token"].as_str().filter(|s|s.len()==64).ok_or("Invalid account session")?.to_owned();
+        let account:Account=serde_json::from_value(value["account"].clone()).map_err(|_|"Invalid account identity")?;
+        // Server UUID, never arbitrary filesystem paths.
+        if Uuid::parse_str(&account.id).is_err(){return Err("Invalid account ID");}
+        Ok((token,account))
+    }.await;
+    let (token,account)=match result{Ok(v)=>v,Err(e)=>return failure(e)};
+    let browser=random();auth.sessions.lock().await.insert(hash(&browser),Session{expires:Instant::now()+Duration::from_secs(604800),token,account});
+    HttpResponse::Found().cookie(auth.cookie("mosh_desk_account",browser,604800)).cookie(auth.cookie("mosh_desk_login",String::new(),0)).insert_header(("Location","/")).insert_header(("Cache-Control","no-store")).insert_header(("Referrer-Policy","no-referrer")).finish()
+}
+#[get("/auth/me")]
+async fn me(req:HttpRequest,auth:web::Data<Auth>)->HttpResponse{
+    if disabled(){return HttpResponse::Ok().json(json!({"development_mode":true}));}
+    match auth.session(&req).await{Some(s)=>HttpResponse::Ok().insert_header(("Cache-Control","no-store")).json(json!({"account":s.account})),None=>HttpResponse::Unauthorized().finish()}
+}
+#[post("/auth/logout")]
+async fn logout(req:HttpRequest,auth:web::Data<Auth>)->HttpResponse{
+    if !auth.write_allowed(&req){return HttpResponse::Forbidden().finish();}
+    if let Some(cookie)=req.cookie("mosh_desk_account"){
+        let session=auth.sessions.lock().await.remove(&hash(cookie.value()));
+        if let Some(s)=session{
+            let _=auth.client.post(format!("{}/auth/logout",auth.brain)).bearer_auth(&s.token).send().await;
+            // Drop account memory/capabilities when this account signs out.
+            if let Some(state)=auth.accounts.lock().await.remove(&s.account.id){
+                state.neon.revoke_all().await;
+                state.storage.set_identity("","").await;
+            }
+        }
+    }
+    HttpResponse::Ok().cookie(auth.cookie("mosh_desk_account",String::new(),0)).insert_header(("Cache-Control","no-store")).json(json!({"signed_out":true}))
+}
+pub fn routes(c:&mut web::ServiceConfig){c.service(login).service(callback).service(me).service(logout);}
