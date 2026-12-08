@@ -71,9 +71,7 @@ impl Policy {
     /// feature instead of expressing an intent.
     pub fn from_env(get: impl Fn(&str) -> Option<String>) -> Policy {
         let read = |name: &str| {
-            get(name)
-                .and_then(|value| value.trim().parse::<u32>().ok())
-                .filter(|value| *value > 0)
+            get(name).and_then(|value| value.trim().parse::<u32>().ok()).filter(|value| *value > 0)
         };
         let defaults = Policy::default();
         Policy {
@@ -111,11 +109,7 @@ impl Decision {
 pub fn decide(policy: Policy, plan: Plan, used_today: u32, resets_at: &str) -> Decision {
     let allowance = policy.allowance(plan);
     if used_today >= allowance {
-        return Decision::Exhausted {
-            plan,
-            allowance,
-            resets_at: resets_at.to_owned(),
-        };
+        return Decision::Exhausted { plan, allowance, resets_at: resets_at.to_owned() };
     }
     Decision::Allowed { plan, remaining: allowance - used_today - 1, allowance }
 }
@@ -149,7 +143,11 @@ mod tests {
         );
         assert_eq!(
             decide(policy, Plan::Free, 3, "2026-12-09"),
-            Decision::Exhausted { plan: Plan::Free, allowance: 3, resets_at: "2026-12-09".into() }
+            Decision::Exhausted {
+                plan: Plan::Free,
+                allowance: 3,
+                resets_at: "2026-12-09".into()
+            }
         );
         // Over-counting must not wrap around.
         assert!(!decide(policy, Plan::Free, 9, "2026-12-09").allowed());
