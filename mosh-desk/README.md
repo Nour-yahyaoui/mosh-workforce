@@ -1,5 +1,14 @@
 # mosh-desk
 
+## GitHub sign-in and private accounts
+
+Both services default to GitHub-only account authentication. Configure the OAuth
+App and trusted desk callback before starting; account mode requires PostgreSQL.
+Chats, memory, files and local agents are isolated per account. Existing shared
+data is not automatically imported. See [AUTH.md](../AUTH.md) for setup, logout, migration
+and explicitly unsafe offline-development mode. No password registration is used.
+
+
 A Rust-served, command-first AI workspace. One layout, two monochrome themes.
 
 ## Run

@@ -964,7 +964,7 @@ async fn main() -> std::io::Result<()> {
             .wrap(actix_web::middleware::from_fn(auth_gate))
             .app_data(wall.clone())
             .configure(wall::routes)
-            .wrap(Logger::new("%a %m %U %s %D"))
+            .wrap(Logger::new("%a %U %s %D"))
             .wrap(Cors::permissive())
             .service(index)
             .service(health)

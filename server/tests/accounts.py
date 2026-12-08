@@ -104,6 +104,16 @@ def main():
             assert request(desk+'/auth/login',opener=a)[0]==200
             assert request(desk+'/auth/me',opener=a)[1]['account']['id']==accounts[0]['id'],'returning login must not create another account'
             assert request(desk+'/api/desk/state',opener=a)[1]['state']['chats'][0]['id']==local[0]
+            direct=browser()
+            assert request(brain+'/auth/github',opener=direct)[0]==200
+            assert request(brain+'/auth/me',opener=direct)[1]['account']['id']==accounts[0]['id']
+            assert request(brain+'/auth/logout',{},direct,{'Origin':'https://evil.example'})[0]==403
+            assert request(brain+'/auth/logout',{},direct,{'Origin':brain})[0]==200
+            assert request(brain+'/api/sessions',opener=direct)[0]==401
+            # Expired/revoked account sessions are not accepted by either API.
+            admin.execute("UPDATE mosh_auth_sessions SET expires_at=now()-interval '1 second' WHERE account_id=%s",(accounts[1]['id'],))
+            assert request(brain+'/api/sessions',headers={'Authorization':'Bearer '+tokens[1]})[0]==401
+            assert request(desk+'/api/desk/state',opener=b)[0]==401
             for p in Path(tmp+'/desk').rglob('*.json'):
                 text=p.read_text();assert 'Bearer ' not in text and 'offline-test-secret' not in text
             for p in Path(tmp).glob('*.log'):

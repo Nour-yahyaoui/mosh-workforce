@@ -1,5 +1,14 @@
 # Mosh — Leader Brain
 
+## GitHub sign-in and private accounts
+
+Both services default to GitHub-only account authentication. Configure the OAuth
+App and trusted desk callback before starting; account mode requires PostgreSQL.
+Chats, memory, files and local agents are isolated per account. Existing shared
+data is not automatically imported. See [AUTH.md](../AUTH.md) for setup, logout, migration
+and explicitly unsafe offline-development mode. No password registration is used.
+
+
 A raw **Actix-web** server that is both the **brain** and the **server** for
 Mosh. No separate frontend: the glassmorphism UI is embedded as a string in
 `src/ui.rs`. The server streams Groq chat replies **word by word** over SSE, and
