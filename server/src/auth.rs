@@ -157,3 +157,14 @@ pub async fn scoped(auth:&Auth,base:&crate::AppState,account:&Account)->std::io:
     let state=web::Data::new(crate::AppState{pool:Arc::clone(&base.pool),model:base.model.clone(),groq_url:base.groq_url.clone(),db:base.db.scoped(&account.id),files_dir,agent:crate::agent::SupportAgent::new(None),research:crate::agent::ResearchAgent::new()});
     accounts.insert(account.id.clone(),state.clone());Ok(state)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn authentication_urls_reject_credential_and_redirect_tricks(){
+        for raw in ["http://public.example/callback","https://u:p@brain.example/callback","https://brain.example/callback?next=evil","https://brain.example/callback#evil","file:///secret"]{assert!(validate_url(raw).is_err(),"{raw}");}
+        for raw in ["https://brain.example/auth/github/callback","http://localhost:3000/auth/callback","http://127.0.0.1:8080"]{assert!(validate_url(raw).is_ok(),"{raw}");}
+        assert_ne!(random(),random());assert_eq!(hash("hello").len(),64);
+    }
+}

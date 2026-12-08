@@ -79,6 +79,8 @@ def main():
             assert request(brain+'/auth/exchange',{'code':code,'verifier':'0'*64})[0]==400
             assert request(brain+'/api/sessions',headers={'Authorization':'Bearer '+code})[0]==401
             assert request(location,opener=stepped)[0]==400,'consumed handoff cannot be used by original browser'
+            abandoned=admin.execute('SELECT id FROM mosh_accounts WHERE github_id=%s',(WHO,)).fetchone()
+            if abandoned:ids.append(abandoned[0])
             users=[browser(),browser()];accounts=[];remote=[];local=[]
             for user in users:
                 WHO+=1
