@@ -78,6 +78,14 @@ imports and CI cover them from the start; each phase fills one in.
 
 ## Development
 
+### The interface
+
+The workspace UI is real source, not a string inside Rust: `apps/desk/src/ui/index.html`,
+`ui/app.js` and `ui/style.css` (the brain's own page uses `crates/mosh-server/src/ui/`).
+Each is embedded at compile time with `include_str!`, so there is still no Node, no CDN and
+no build step — but editing the interface means editing an HTML, CSS or JS file, and the
+build fingerprint changes when any of them does.
+
 ```bash
 cargo test --workspace          # unit tests for both binaries and every library
 cargo clippy --workspace --all-targets -- -D warnings

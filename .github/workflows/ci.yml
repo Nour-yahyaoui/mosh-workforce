@@ -200,6 +200,34 @@ jobs:
           sys.exit(1 if hard else 0)
           PY
 
+      - name: Validate the container build holds together
+        # No image is built here (that job needs a registry); this catches the cheap
+        # breakages: a COPY of a path that no longer exists, a workspace member with
+        # no dependency-cache stub, or a missing cargo-chef stage.
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys, tomllib
+          df = pathlib.Path("Dockerfile").read_text()
+          errors = []
+          for m in re.finditer(r"^COPY (?!--from)(\S+) (\S+)$", df, re.M):
+              src = m.group(1).rstrip("/")
+              if src in (".", "./"): continue
+              if not pathlib.Path(src).exists():
+                  errors.append(f"COPY source missing: {src}")
+          stages = dict(re.findall(r"^FROM (\S+) AS (\S+)", df, re.M))
+          for need in ("chef", "planner", "builder", "runtime"):
+              if need not in stages:
+                  errors.append(f"missing stage: {need}")
+          members = tomllib.loads(pathlib.Path("Cargo.toml").read_text())["workspace"]["members"]
+          for member in members:
+              if f"COPY {member}/Cargo.toml" not in df:
+                  errors.append(f"workspace member not copied for caching: {member}")
+          for error in errors:
+              print("::error title=Dockerfile::" + error)
+          print("dockerfile validation:", "FAIL" if errors else "ok")
+          sys.exit(1 if errors else 0)
+          PY
+
       - name: Verify layout paths resolve (embedded assets and test roots)
         run: ./scripts/check-paths.sh
 
