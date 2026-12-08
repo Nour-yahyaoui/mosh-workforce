@@ -10,8 +10,10 @@ and explicitly unsafe offline-development mode. No password registration is used
 
 
 A raw **Actix-web** server that is both the **brain** and the **server** for
-Mosh. No separate frontend: the glassmorphism UI is embedded as a string in
-`src/ui.rs`. The server streams Groq chat replies **word by word** over SSE, and
+Mosh. No separate frontend build: the workspace UI and its HTTP routes are
+shared with the sibling `mosh-desk` Rust library. Signed-in users get the same
+chat, skills, agents, files, tools and SQL-review workflow online. Hosted files
+need a persistent disk; see [online workspace deployment](../AUTH.md#online-workspace-brain-and-desk-parity). The server streams Groq chat replies **word by word** over SSE, and
 returns files that the UI displays **highlighted, streamed and animated word by
 word**.
 
@@ -380,5 +382,5 @@ server/
     ├── agent.rs        # Agents: Support (WhatsApp) + Research + 10-agent workforce
     ├── tools.rs        # Tool ecosystem: central registry + 30 tools
     ├── db.rs           # NeonDB (sqlx) with in-memory fallback
-    └── ui.rs           # embedded glassmorphism HTML/CSS/JS
+    └── auth.rs         # GitHub login, scoped brain + shared workspace state
 ```

@@ -52,6 +52,7 @@ async function runNeonPlan(chatId, requirements) {
 async function neonChatWork(work) {
   if (STATE.busy) return;
   const chatId=neonConnectionTarget?.chatId || STATE.activeChatId;
+  resetLatestPrompt(chatId);
   beginChatWork(chatId,'Database operation in progress — waiting for confirmation…');
   let failed=false;
   STATE.busy = true; $('send-btn').disabled = true; $('neon-error').textContent = ''; renderActiveChat();

@@ -136,3 +136,49 @@ origin checks, logout and no bearer persistence. The mock provider is activated
 only by `MOSH_AUTH_TEST_PROVIDER=1` with `MOSH_AUTH_TEST_GITHUB_URL` restricted to
 loopback; never set these in a real deployment. Ordinary OAuth always uses
 `github.com` and `api.github.com`. No live GitHub credentials are used in tests.
+
+## Online workspace (brain and desk parity)
+
+The brain's signed-in `/` now serves the same embedded workspace and mounts the
+same Rust chat/agent/skill/file/tool/SQL routes as mosh-desk. It does **not** start
+a second web service. Browser requests stay same-origin; the server forwards
+brain API calls internally with the authenticated session. Keep the existing
+GitHub callback URL; no extra OAuth app or client-side credentials are needed.
+Legacy account-unsafe Wall/WhatsApp integrations remain disabled.
+
+- Hosted chats, skills, memory, agents and artifacts live under
+  `MOSH_WORKSPACE_DATA_DIR/accounts/<account-id>/`. The default is
+  `$FILES_DIR/.workspace`; existing standalone desk data is not moved or shared.
+- Configure `MOSH_WORKSPACE_DATA_DIR` on a **persistent writable disk**, plus a
+  persistent `FILES_DIR` for brain output. Neon/Postgres account and session
+  persistence does not persist these filesystem workspaces. An ephemeral/free
+  host loses workspace files on redeploy. Back up the disk and keep permissions
+  private to the service user.
+- Set `MOSH_REGISTRY_DIR` to the repository's `registry` folder for native/source
+  deployments if the checkout moves after compilation. The Docker image copies
+  it to `/app/registry` and sets the variable. Native builds require the whole
+  repository: `server` now depends on the sibling `mosh-desk` Rust library.
+  For Render, leave **Root Directory** at the repository root, build with
+  `cargo build --manifest-path server/Cargo.toml --release`, and start
+  `./server/target/release/mosh-brain` (`server/render.yaml` matches this).
+- Run a single replica (or sticky routing with shared durable disk). Streams,
+  database approval grants, cancellation, account caches and live database
+  connections are process-local. This does not add multi-replica synchronization.
+- Online agent downloads still require explicit permission and install only into
+  that account's hosted `/agents` directory, never the laptop's agents folder.
+- SQL approvals and private connection entry use the same guards as desk.
+  Desktop OS keyring saving is deliberately unavailable online (UI **and** API);
+  connect without saving. Connections/grants are in memory and are revoked at
+  logout or lost on restart. Previously authorized in-flight work may finish.
+
+Enter sends immediately: the input clears, a pending user turn and thinking state
+appear before chat creation/planning returns. Server acknowledgement replaces the
+pending turn; unconfirmed delivery stays visible and restores the draft for manual
+recovery (no automatic retry that could duplicate a request). Pending content is
+not persisted in browser storage. Shift+Enter still inserts a newline.
+
+The new-content prompt only appears when content arrives below your reading
+position. Dismiss it for the current turn with **×**, disable it with **Don't show
+again**, or toggle it back in **Settings → Reading & notifications**. The choice is
+saved on that browser; manual **Jump to latest** and real work/error status remain
+available regardless of the prompt setting.

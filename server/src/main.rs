@@ -5,7 +5,7 @@
 //!   and persisted to NeonDB.
 //! - `GET /api/file`   : returns a file. Text files are streamed to the UI,
 //!   highlighted and animated word by word; binary files are downloaded.
-//! - `GET /`           : the glassmorphism UI (embedded in ui.rs).
+//! - `GET /`           : the shared Rust-embedded workspace (mosh-desk).
 //!
 //! Agents:
 //! - `GET  /webhook/whatsapp`        — WhatsApp webhook verification handshake
@@ -24,7 +24,6 @@ mod groq_pool;
 mod db;
 mod auth;
 mod tools;
-mod ui;
 mod sse;
 mod wall;
 
@@ -46,6 +45,11 @@ pub struct AppState {
     pub files_dir: PathBuf,
     pub agent: agent::SupportAgent,
     pub research: agent::ResearchAgent,
+    pub workspace:web::Data<mosh_desk::AppState>,
+    pub workspace_root:PathBuf,
+    pub workspace_registry:PathBuf,
+    pub workspace_brain:String,
+    pub workspace_port:u16,
 }
 
 #[derive(Deserialize)]
@@ -66,7 +70,8 @@ struct FileQuery {
 async fn index() -> HttpResponse {
     HttpResponse::Ok()
         .content_type("text/html; charset=utf-8")
-        .body(ui::index())
+        .insert_header(("Cache-Control","no-store"))
+        .body(mosh_desk::workspace_html(true))
 }
 
 #[get("/api/health")]
@@ -912,6 +917,10 @@ async fn main() -> std::io::Result<()> {
     let key_count = keys.len();
     let agent = agent::SupportAgent::new(agent::WhatsAppConfig::from_env());
     let research = agent::ResearchAgent::new();
+    let workspace_root=std::env::var("MOSH_WORKSPACE_DATA_DIR").map(PathBuf::from).unwrap_or_else(|_|files_dir.join(".workspace"));
+    let workspace_registry=std::env::var("MOSH_REGISTRY_DIR").map(PathBuf::from).unwrap_or_else(|_|PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../registry"));
+    let workspace_brain=format!("http://127.0.0.1:{port}");
+    let workspace=mosh_desk::new_workspace(workspace_root.join("development"),workspace_registry.clone(),&workspace_brain,port).await?;
     let state = web::Data::new(AppState {
         pool: std::sync::Arc::new(brain::KeyPool::new(keys, models)),
         model,
@@ -919,7 +928,7 @@ async fn main() -> std::io::Result<()> {
         db,
         files_dir,
         agent,
-        research,
+        research,workspace,workspace_root,workspace_registry,workspace_brain,workspace_port:port,
     });
 
     log::info!(
@@ -959,6 +968,9 @@ async fn main() -> std::io::Result<()> {
     HttpServer::new(move || {
         App::new()
             .app_data(state.clone())
+            .app_data(state.workspace.clone())
+            .app_data(web::JsonConfig::default().limit(4*1024*1024))
+            .configure(mosh_desk::configure_workspace)
             .app_data(auth.clone())
             .configure(auth::routes)
             .wrap(actix_web::middleware::from_fn(auth_gate))
@@ -1002,10 +1014,12 @@ async fn auth_gate(mut req:actix_web::dev::ServiceRequest,next:actix_web::middle
         let auth=req.app_data::<web::Data<auth::Auth>>().expect("auth configured").clone();
         let Some(account)=auth.identify(req.request()).await else{return Ok(req.into_response(HttpResponse::Unauthorized().insert_header(("Cache-Control","no-store")).json(json!({"error":"Continue with GitHub","login_url":"/auth/github"}))));};
         if !matches!(*req.method(),actix_web::http::Method::GET|actix_web::http::Method::HEAD|actix_web::http::Method::OPTIONS) && !auth::browser_write_allowed(req.request()){return Ok(req.into_response(HttpResponse::Forbidden().finish()));}
-        if req.path().starts_with("/webhook/") || req.path().starts_with("/api/wall/") || req.path()=="/start-wall" {return Ok(req.into_response(HttpResponse::Forbidden().json(json!({"error":"Legacy shared integrations are disabled in account mode"}))));}
+        if req.path().starts_with("/webhook/") || req.path().starts_with("/api/wall/") || req.path().starts_with("/api/desk/wall/") || req.path()=="/start-wall" {return Ok(req.into_response(HttpResponse::Forbidden().json(json!({"error":"Legacy shared integrations are disabled in account mode"}))));}
         let base=req.app_data::<web::Data<AppState>>().expect("app state").clone();
         let scoped=auth::scoped(&auth,&base,&account).await.map_err(actix_web::error::ErrorInternalServerError)?;
-        let mut data=actix_web::dev::Extensions::new();data.insert(scoped);req.add_data_container(std::rc::Rc::new(data));
+        let token=auth::bearer_token(req.request()).unwrap_or_default();
+        scoped.workspace.storage.set_identity(&account.login,&format!("Bearer {token}")).await;
+        let mut data=actix_web::dev::Extensions::new();data.insert(scoped.workspace.clone());data.insert(scoped);req.add_data_container(std::rc::Rc::new(data));
     }
     let mut response=next.call(req).await?.map_into_boxed_body();
     if !auth::disabled(){

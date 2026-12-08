@@ -1,4 +1,4 @@
-# Keep the Docker build context small — server/ and shared/ build the image.
+# Keep the Docker build context small — server/, mosh-desk/, shared/ and registry/ build the image.
 .git
 **/.git
 .github
@@ -22,3 +22,6 @@ dist
 mosh-desk/.mosh-desk/
 .cache/
 agents/
+**/.workspace/
+server/files/accounts/
+files/accounts/

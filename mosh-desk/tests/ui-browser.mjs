@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { createFixture } from './ui-fixture.mjs';
 import { verifyOrchestrationCards } from './orchestration-checks.mjs';
 import { verifyConversation } from './conversation-checks.mjs';
+import { verifyInstantSend, verifyLatestPrompt, verifyPromptPreference } from './instant-send-checks.mjs';
 import { verifyStreamingExperience } from './streaming-checks.mjs';
 import { verifyNeonUi } from './neon-ui-checks.mjs';
 import { verifyWallUi } from './wall-ui-checks.mjs';
@@ -29,7 +30,7 @@ const browser = await chromium.launch({ executablePath: await Chromium.executabl
 const errors = [];
 fs.mkdirSync('.cache/ui-screenshots', { recursive: true });
 try {
-  const page = await browser.newPage({ viewport: { width: 1568, height: 882 }, colorScheme: 'dark' });
+  const page = await browser.newPage({ viewport: { width: 1568, height: 882 }, colorScheme: 'dark', reducedMotion: 'reduce' });
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(base);
   await page.locator('#greeting-name').filter({ hasText: 'Nour' }).waitFor();
@@ -132,6 +133,8 @@ try {
 
   await verifyOrchestrationCards(page);
   await verifyConversation(page, '.cache/ui-screenshots');
+  await verifyInstantSend(page);
+  await verifyLatestPrompt(page);
   await verifyStreamingExperience(page, '.cache/ui-screenshots');
   await verifyNeonUi(page, '.cache/ui-screenshots');
   await verifyWallUi(page, '.cache/ui-screenshots');
@@ -201,6 +204,7 @@ try {
   await page.evaluate(() => applyTheme('dark'));
   await page.emulateMedia({ colorScheme: 'light' });
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
+  await verifyPromptPreference(page);
   assert.deepEqual(errors, []);
   console.log('PASS: desktop/mobile themes, accessibility, persistence, system preference, tools, files, skills, chat/history, agent approval, compact/growing composer geometry, safe Markdown, exact clipboard copies, reading scroll preservation, and legacy message contrast (7:1 minimum).');
 } catch (error) {
