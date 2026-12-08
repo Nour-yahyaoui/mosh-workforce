@@ -76,6 +76,13 @@ pub struct ChatRequest {
 }
 
 #[derive(Deserialize)]
+struct ResearchRequest {
+    topic: String,
+    #[serde(default)]
+    focus: Option<String>,
+    #[serde(default)]
+    depth: Option<String>,
+}
 
 /// `POST /api/agents/research` — run a research query through the research
 /// agent and return a structured report. `focus` and `depth` are optional;
@@ -202,31 +209,6 @@ async fn run_tool(
             "error": e,
         })),
     }
-}
-
-/// A refused heavy request: 429 with the reset time, so the client can say "tomorrow",
-/// or "in 4 hours", instead of showing a generic failure.
-fn quota_exhausted(decision: mosh_quota::Decision, status: serde_json::Value) -> HttpResponse {
-    let resets_at = match &decision {
-        mosh_quota::Decision::Exhausted { resets_at, .. } => resets_at.clone(),
-        _ => String::new(),
-    };
-    let seconds = status
-        .get("seconds_until_reset")
-        .and_then(serde_json::Value::as_i64)
-        .unwrap_or(0);
-    let hours = (seconds + 3599) / 3600;
-    HttpResponse::TooManyRequests()
-        .insert_header(("Cache-Control", "no-store"))
-        .insert_header(("Retry-After", seconds.to_string()))
-        .json(json!({
-            "error": format!(
-                "Your free heavy-work grant for today is used up. It resets in about {hours} hour(s), at midnight ({resets_at})."
-            ),
-            "code": "daily_grant_exhausted",
-            "quota": status,
-            "resets_at": resets_at,
-        }))
 }
 
 #[post("/api/chat")]
@@ -925,11 +907,11 @@ async fn main() -> std::io::Result<()> {
             .service(channels::whatsapp_webhook)
             .service(agents_status_handler)
             .service(channels::support_test)
-            .service(channels::research_query)
-            .service(channels::list_tools)
-            .service(channels::run_tool)
-            .service(channels::list_agents)
-            .service(channels::run_agent)
+            .service(research_query)
+            .service(list_tools)
+            .service(run_tool)
+            .service(list_agents)
+            .service(run_agent)
     })
     .bind(format!("{}:{}", bind, port))?
     .run()
