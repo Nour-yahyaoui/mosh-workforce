@@ -778,12 +778,12 @@ dialog::backdrop { background: #0008; backdrop-filter: blur(4px); }.dialog-head 
 /* Color is scoped to SQL and its approval controls, not the whole workspace. */
 :root { --sql-keyword:#c4b5fd; --sql-type:#67e8f9; --sql-string:#86efac; --sql-identifier:#fde68a; --sql-number:#fdba74; --sql-comment:#a1a1aa; --review-bg:#101e34; --review-border:#60a5fa; --review-text:#bfdbfe; --review-action:#1d4ed8; }
 :root[data-theme="light"] { --sql-keyword:#6d28d9; --sql-type:#0e677d; --sql-string:#166534; --sql-identifier:#854d0e; --sql-number:#9a3412; --sql-comment:#61616b; --review-bg:#eff6ff; --review-border:#2563eb; --review-text:#1e40af; --review-action:#1d4ed8; }
-.sql-keyword { color:var(--sql-keyword); font-weight:600; }
-.sql-type { color:var(--sql-type); }
-.sql-string { color:var(--sql-string); }
-.sql-identifier { color:var(--sql-identifier); }
-.sql-number { color:var(--sql-number); }
-.sql-comment { color:var(--sql-comment); font-style:italic; }
+.sql-keyword, .syntax-keyword { color:var(--sql-keyword); font-weight:600; }
+.sql-type, .syntax-type { color:var(--sql-type); }
+.sql-string, .syntax-string { color:var(--sql-string); }
+.sql-identifier, .syntax-identifier { color:var(--sql-identifier); }
+.sql-number, .syntax-number { color:var(--sql-number); }
+.sql-comment, .syntax-comment { color:var(--sql-comment); font-style:italic; }
 .code-block-header [data-copy-code] { color:var(--review-text); background:var(--review-bg); border:1px solid var(--review-border); border-radius:6px; padding:5px 10px; }
 .neon-chat-approval { padding:18px; border-left:3px solid var(--review-border); border-radius:10px; background:var(--review-bg); width:100%; box-sizing:border-box; }
 .neon-approval-heading { color:var(--review-text); font-weight:650; font-size:14px; }
@@ -896,10 +896,49 @@ function highlightSql(source) {
   }
   return result + esc(source.slice(end));
 }
+// Lightweight display lexer, not a compiler. Escape every token; unfinished
+// strings/comments are valid while the model is streaming a code block.
+function highlightCode(source, language) {
+  if (/^(sql|pgsql|postgres|postgresql)$/i.test(language)) return highlightSql(source);
+  const rust = /^(rs|rust)$/i.test(language);
+  if (!rust && !/^(ts|typescript|tsx)$/i.test(language)) return esc(source);
+  const keywords = new Set((rust
+    ? 'as async await break const continue crate dyn else enum extern false fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait true type unsafe use where while'
+    : 'abstract as async await break case catch class const continue declare default delete do else enum export extends false finally for from function get if implements import in infer instanceof interface is keyof let namespace never new null of private protected public readonly return satisfies set static super switch this throw true try type typeof undefined var void while yield').split(' '));
+  const types = new Set((rust
+    ? 'bool char str String Vec Option Result Some None Ok Err Box usize isize u8 u16 u32 u64 u128 i8 i16 i32 i64 i128 f32 f64'
+    : 'any unknown string number boolean bigint symbol object Array Promise Record Partial Required Readonly Pick Omit').split(' '));
+  const tokens = rust
+    ? /\/\/[^\r\n]*|\/\*|(?:br|cr|r)(#{0,255})"[\s\S]*?(?:"\1|$)|(?:b|c)?"(?:\\[\s\S]|[^"\\])*(?:"|$)|b?'(?:\\(?:u\{[\da-fA-F_]+\}|x[\da-fA-F]{2}|[\s\S])|[^'\\\r\n])'|'[A-Za-z_]\w*|\b\d[\w.]*|\b[A-Za-z_]\w*/g
+    : /\/\/[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$)|"(?:\\[\s\S]|[^"\\])*(?:"|$)|'(?:\\[\s\S]|[^'\\])*(?:'|$)|`(?:\\[\s\S]|[^`\\])*(?:`|$)|\b\d[\w.]*|\b[A-Za-z_$][\w$]*/g;
+  let result = '', end = 0, match;
+  while ((match = tokens.exec(source))) {
+    let value = match[0];
+    if (rust && value === '/*') {
+      // Rust block comments nest; do not interpret their contents as code.
+      let depth = 1, at = tokens.lastIndex;
+      while (depth && at < source.length) {
+        const pair = source.slice(at, at + 2);
+        if (pair === '/*') { depth++; at += 2; }
+        else if (pair === '*/') { depth--; at += 2; }
+        else at++;
+      }
+      value = source.slice(match.index, at); tokens.lastIndex = at;
+    }
+    const kind = value.startsWith('//') || value.startsWith('/*') ? 'comment'
+      : /^(?:(?:br|cr|r)#{0,255}"|[bc]?["']|`)/.test(value) && !(rust && /^'[A-Za-z_]\w*$/.test(value)) ? 'string'
+      : /^\d/.test(value) ? 'number' : keywords.has(value) ? 'keyword'
+      : types.has(value) || /^[A-Z]/.test(value) ? 'type'
+      : /^'/.test(value) || /^\s*[!(]/.test(source.slice(tokens.lastIndex)) ? 'identifier' : '';
+    result += esc(source.slice(end, match.index)) + (kind ? `<span class="syntax-${kind}">${esc(value)}</span>` : esc(value));
+    end = tokens.lastIndex;
+  }
+  return result + esc(source.slice(end));
+}
 markdown.renderer.rules.fence = (tokens, idx) => {
   const token = tokens[idx];
   const language = token.info.trim().split(/\s+/)[0] || 'text';
-  return `<div class="code-block"><div class="code-block-header"><span>${esc(language)}</span><div class="code-actions"><button type="button" class="msg-copy-btn" data-download-code="${esc(language)}" aria-label="Download code as a file">Download file</button><button type="button" class="msg-copy-btn" data-copy-code aria-label="Copy code">Copy code</button></div></div><pre tabindex="0" aria-label="${esc(language)} code"><code>${/^(sql|pgsql|postgres|postgresql)$/i.test(language) ? highlightSql(token.content) : esc(token.content)}</code></pre></div>`;
+  return `<div class="code-block"><div class="code-block-header"><span>${esc(language)}</span><div class="code-actions"><button type="button" class="msg-copy-btn" data-download-code="${esc(language)}" aria-label="Download code as a file">Download file</button><button type="button" class="msg-copy-btn" data-copy-code aria-label="Copy code">Copy code</button></div></div><pre tabindex="0" aria-label="${esc(language)} code"><code>${highlightCode(token.content, language)}</code></pre></div>`;
 };
 // Indented code gets the same copy affordance as fenced code, including while
 // a model is still streaming an unfinished fence.
@@ -2200,7 +2239,7 @@ $('messages').addEventListener('click', (event) => {
   const download=event.target.closest('[data-download-code]');
   if (download) {
     const language=download.dataset.downloadCode.toLowerCase();
-    const extensions={sql:'sql',pgsql:'sql',postgres:'sql',postgresql:'sql',rust:'rs',javascript:'js',js:'js',python:'py',json:'json',html:'html',css:'css',bash:'sh',sh:'sh',yaml:'yaml',toml:'toml'};
+    const extensions={sql:'sql',pgsql:'sql',postgres:'sql',postgresql:'sql',rust:'rs',rs:'rs',typescript:'ts',ts:'ts',tsx:'tsx',javascript:'js',js:'js',python:'py',json:'json',html:'html',css:'css',bash:'sh',sh:'sh',yaml:'yaml',toml:'toml'};
     const code=download.closest('.code-block').querySelector('code').textContent;
     const url=URL.createObjectURL(new Blob([code],{type:'text/plain;charset=utf-8'}));
     const link=document.createElement('a');link.href=url;link.download='mosh-code.'+(extensions[language]||'txt');

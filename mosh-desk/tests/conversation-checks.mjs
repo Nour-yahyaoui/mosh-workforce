@@ -1,7 +1,9 @@
 // Shared regressions: run against both the design fixture and the compiled Rust app.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { verifySyntaxHighlighting } from './syntax-checks.mjs';
 export async function verifyConversation(page, directory) {
+  await verifySyntaxHighlighting(page);
   fs.mkdirSync(directory, { recursive: true });
   const code = `const label = "Nour's workspace";\nconsole.log("<main> & safe");\n`;
   const response = [

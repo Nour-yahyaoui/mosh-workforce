@@ -11,6 +11,14 @@ and explicitly unsafe offline-development mode. No password registration is used
 
 A Rust-served, command-first AI workspace. One layout, two monochrome themes.
 
+## Code output
+
+Fenced TypeScript (`ts`, `typescript`, `tsx`) and Rust (`rs`, `rust`) code uses
+local, display-only syntax highlighting in both themes, including streamed partial
+blocks. Copy/download retains the displayed source; TS/TSX/Rust downloads use
+`.ts`/`.tsx`/`.rs`. This is a lightweight lexer, not compilation or execution.
+SQL highlighting remains available; unsupported languages render as escaped text.
+
 ## Run
 
 ```bash
