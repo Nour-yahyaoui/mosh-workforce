@@ -191,9 +191,9 @@ jobs:
           # written file here is a review failure, not a fix.
           GRANDFATHERED = {
               "apps/desk/src/lib.rs", "apps/desk/src/neon.rs", "apps/desk/src/orchestrator.rs",
-              "apps/desk/src/storage.rs", "apps/desk/src/ui.rs",
+              "apps/desk/src/storage.rs",
               "crates/mosh-server/src/agent.rs", "crates/mosh-server/src/main.rs",
-              "crates/mosh-server/src/tools.rs", "crates/mosh-server/src/ui.rs",
+              "crates/mosh-server/src/tools.rs",
           }
           hard = [b for b in bad if b[0] not in GRANDFATHERED]
           print(f"size check: {len(bad)} over limit, {len(hard)} beyond the grandfather list")

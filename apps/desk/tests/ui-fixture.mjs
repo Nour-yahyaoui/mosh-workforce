@@ -7,7 +7,15 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 export function renderEmbeddedUi() {
   const source = fs.readFileSync(path.join(root, 'apps/desk/src/ui.rs'), 'utf8');
+  // Large UI assets live in `src/ui/` and are embedded with include_str!; the rest are
+  // inline Rust string literals.
+  const embedded = {
+    HTML_TEMPLATE: 'apps/desk/src/ui/index.html',
+    SCRIPT: 'apps/desk/src/ui/app.js',
+    STYLE: 'apps/desk/src/ui/style.css',
+  };
   const raw = (name) => {
+    if (embedded[name]) return fs.readFileSync(path.join(root, embedded[name]), 'utf8');
     const match = source.match(new RegExp(`const ${name}: &str = r(#+)"([\\s\\S]*?)"\\1;`));
     if (!match) throw new Error(`Missing Rust string ${name}`);
     return match[2];

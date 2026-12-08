@@ -2,6 +2,9 @@ use std::{env, fs, process::Command};
 
 fn main() {
     println!("cargo:rerun-if-changed=src/ui.rs");
+    println!("cargo:rerun-if-changed=src/ui/index.html");
+    println!("cargo:rerun-if-changed=src/ui/app.js");
+    println!("cargo:rerun-if-changed=src/ui/style.css");
     println!("cargo:rerun-if-changed=src/neon_ui.js");
     println!("cargo:rerun-if-changed=src/wall_ui.js");
     println!("cargo:rerun-if-changed=src/vendor/markdown-it-15.0.3.min.js");
@@ -13,6 +16,9 @@ fn main() {
     // Deterministic UI identity, not a security checksum. A changed embedded
     // template produces a different identity even in a source archive without Git.
     let mut source = fs::read("src/ui.rs").expect("read embedded mosh-desk UI");
+    source.extend(fs::read("src/ui/index.html").expect("read embedded workspace markup"));
+    source.extend(fs::read("src/ui/app.js").expect("read embedded workspace script"));
+    source.extend(fs::read("src/ui/style.css").expect("read embedded workspace styles"));
     source.extend(fs::read("src/vendor/markdown-it-15.0.3.min.js").expect("read embedded Markdown parser"));
     source.extend(fs::read("src/neon_ui.js").expect("read embedded Neon interface"));
     source.extend(fs::read("src/wall_ui.js").expect("read embedded wall interface"));
