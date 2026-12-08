@@ -455,7 +455,7 @@ async fn inspect_rows(req: HttpRequest, app: web::Data<AppState>, body: web::Jso
             current.view.phase="connected".into();
         }
         let (sql,rows)=sample.map_err(|e|failure(StatusCode::BAD_REQUEST,&e))?;
-        let text=format!("With your permission, `pgsql.inspect` read up to five rows from `{schema}.{table}` (each displayed row is capped at 2,000 characters). {}\\n\\nRead-only SQL actually run:\\n\\n```sql\\n{sql}\\n```\\n\\nSample rows shared with this chat/AI:\\n\\n```text\\n{}\\n```\\n\\nWhat would you like to change? No data or schema writes were made.",if rows.is_empty(){"The table is empty."}else{"These are a bounded sample, not the full contents."},rows.join("\n")).replace("\\n","\n");
+        let text=format!("With your permission, `pgsql.inspect` read up to five rows from `{schema}.{table}` (each displayed row is capped at 2,000 characters). {}\n\nRead-only SQL actually run:\n\n```sql\n{sql}\n```\n\nSample rows shared with this chat/AI:\n\n```text\n{}\n```\n\nWhat would you like to change? No data or schema writes were made.",if rows.is_empty(){"The table is empty."}else{"These are a bounded sample, not the full contents."},rows.join("\n"));
         chat_message(&app,&run.view.chat_id,&text,Some(json!({"kind":"neon-session","run_id":run.view.id,"purpose":run.view.purpose}))).await;
         app.storage.append_memory_turn(&run.view.chat_id,"assistant","Mosh · Neon",&redact_db_urls(&text),&[]).await;
         Ok(json!({"inspected":true}))

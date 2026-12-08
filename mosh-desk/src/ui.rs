@@ -2341,7 +2341,7 @@ const HTML_TEMPLATE: &str = r##"<!doctype html>
     <p>Paste the connection string privately. Everything else—inspection, planning, changes and SQL approval—happens in your chat.</p>
     <div class="field"><label for="neon-connection">Neon PostgreSQL connection string</label><input type="password" id="neon-connection" autocomplete="off" spellcheck="false" placeholder="postgresql://user:password@ep-example.neon.tech/neondb?sslmode=require" /></div>
     <label class="neon-check"><input type="checkbox" id="neon-access-consent" /> I grant connection and read-only schema inspection access. This does not approve row-data sharing or SQL changes.</label>
-    <p class="hint">Use a least-privilege role. Verified TLS is required. Credentials stay in expiring local process memory—not chat, model prompts or browser storage. URLs with channel_binding=require are rejected because this connector cannot enforce it; never weaken that policy without authorization.</p>
+    <p class="hint">Use a least-privilege role. Verified TLS is required. Credentials stay in expiring local process memory—not chat, model prompts or browser storage. Uses the bundled local /agents/neon_db agent; no GitHub download. URLs with channel_binding=require are rejected because this connector cannot enforce it; never weaken that policy without authorization.</p>
     <p id="neon-error" class="neon-warning" role="alert"></p>
     <div class="dialog-actions"><button class="btn neon-plug" id="neon-plug">Plug in · inspect schema</button></div>
   </dialog>
