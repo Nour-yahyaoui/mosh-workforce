@@ -18,7 +18,18 @@ fn intent(req: &HttpRequest) -> bool {
 }
 fn output(body: Value) -> HttpResponse { HttpResponse::Ok().insert_header(("Cache-Control", "no-store")).json(body) }
 fn fail(text: &str) -> HttpResponse { HttpResponse::BadRequest().insert_header(("Cache-Control", "no-store")).json(json!({"error":text})) }
-fn client() -> reqwest::Client { reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(10)).build().expect("wall HTTP client") }
+fn client() -> reqwest::Client {
+    // A failed build here means the TLS backend could not initialise; fall back to the
+    // default client so a transient problem does not abort the process.
+    reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(10))
+        .build()
+        .unwrap_or_else(|error| {
+            log::error!("could not build the Wall HTTP client ({error}); using the default client");
+            reqwest::Client::new()
+        })
+}
 async fn remote(method: reqwest::Method, url: &str, key: &str, body: Option<Value>) -> Result<Value, String> {
     let request = client().request(method, url).bearer_auth(key);
     let response = match body { Some(body) => request.json(&body), None => request }.send().await.map_err(|_| "Wall server unreachable. No normal provider fallback was attempted.".to_string())?;

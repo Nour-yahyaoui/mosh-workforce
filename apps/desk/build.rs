@@ -1,5 +1,13 @@
 use std::{env, fs, process::Command};
 
+/// Read a file whose absence must stop the build, with a message naming the file.
+fn must_read(path: &str) -> Vec<u8> {
+    match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(error) => panic!("build script cannot read {path}: {error}"),
+    }
+}
+
 fn main() {
     println!("cargo:rerun-if-changed=src/ui.rs");
     println!("cargo:rerun-if-changed=src/ui/index.html");
@@ -15,13 +23,13 @@ fn main() {
 
     // Deterministic UI identity, not a security checksum. A changed embedded
     // template produces a different identity even in a source archive without Git.
-    let mut source = fs::read("src/ui.rs").expect("read embedded mosh-desk UI");
-    source.extend(fs::read("src/ui/index.html").expect("read embedded workspace markup"));
-    source.extend(fs::read("src/ui/app.js").expect("read embedded workspace script"));
-    source.extend(fs::read("src/ui/style.css").expect("read embedded workspace styles"));
-    source.extend(fs::read("src/vendor/markdown-it-15.0.3.min.js").expect("read embedded Markdown parser"));
-    source.extend(fs::read("src/neon_ui.js").expect("read embedded Neon interface"));
-    source.extend(fs::read("src/wall_ui.js").expect("read embedded wall interface"));
+    let mut source = must_read("src/ui.rs");
+    source.extend(must_read("src/ui/index.html"));
+    source.extend(must_read("src/ui/app.js"));
+    source.extend(must_read("src/ui/style.css"));
+    source.extend(must_read("src/vendor/markdown-it-15.0.3.min.js"));
+    source.extend(must_read("src/neon_ui.js"));
+    source.extend(must_read("src/wall_ui.js"));
     let fingerprint = source.iter().fold(0xcbf29ce484222325_u64, |hash, byte| {
         (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3)
     });

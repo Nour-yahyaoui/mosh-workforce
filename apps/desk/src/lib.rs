@@ -1283,9 +1283,9 @@ pub async fn new_workspace(data_dir:PathBuf,registry_dir:PathBuf,brain:&str,port
 async fn auth_gate(mut req:actix_web::dev::ServiceRequest,next:actix_web::middleware::Next<impl actix_web::body::MessageBody + 'static>)->Result<actix_web::dev::ServiceResponse<actix_web::body::BoxBody>,actix_web::Error>{
     let public=matches!(req.path(),"/health"|"/api/desk/build") || req.path().starts_with("/auth/");
     if !auth::disabled() && !public{
-        let auth=req.app_data::<web::Data<auth::Auth>>().expect("auth configured").clone();
+        let Some(auth)=req.app_data::<web::Data<auth::Auth>>().cloned() else{return Ok(req.into_response(HttpResponse::InternalServerError().json(json!({"error":"Server configuration error"}))))};
         if !matches!(*req.method(),actix_web::http::Method::GET|actix_web::http::Method::HEAD|actix_web::http::Method::OPTIONS)&&!auth.write_allowed(req.request()) {return Ok(req.into_response(HttpResponse::Forbidden().json(json!({"error":"Same-origin account request required"}))));}
-        let base=req.app_data::<web::Data<AppState>>().expect("app configured").clone();
+        let Some(base)=req.app_data::<web::Data<AppState>>().cloned() else{return Ok(req.into_response(HttpResponse::InternalServerError().json(json!({"error":"Server configuration error"}))))};
         match auth.scoped(req.request(),&base).await{
             Ok(state)=>{let mut data=actix_web::dev::Extensions::new();data.insert(state);req.add_data_container(std::rc::Rc::new(data));},
             Err(error)=>{

@@ -25,6 +25,18 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
+/// Take a lock, recovering from a poisoned mutex.
+///
+/// A panic while a lock was held poisons it for every later caller. None of the state
+/// behind these locks is transactional, so the honest choice is to keep serving and
+/// log it rather than turn one panic into a permanently broken agent.
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|poisoned| {
+        log::error!("agent state mutex was poisoned by an earlier panic; recovering");
+        poisoned.into_inner()
+    })
+}
+
 use serde_json::{json, Value};
 
 use crate::brain::{self, ChatMsg};
@@ -136,7 +148,7 @@ impl SupportAgent {
                         }
                         // Dedupe redelivered webhooks.
                         {
-                            let mut seen = self.seen.lock().unwrap();
+                            let mut seen = lock(&self.seen);
                             if !seen.insert(id.to_string()) {
                                 continue;
                             }
@@ -196,7 +208,7 @@ impl SupportAgent {
     pub async fn generate_reply(&self, state: &AppState, wa_id: &str, text: &str) -> String {
         // Snapshot recent history, then record the user turn.
         let recent: Vec<ChatMsg> = {
-            let mut conv = self.conversations.lock().unwrap();
+            let mut conv = lock(&self.conversations);
             let hist = conv.entry(wa_id.to_string()).or_default();
             let recent =
                 hist.iter().skip(hist.len().saturating_sub(10)).cloned().collect::<Vec<_>>();
@@ -225,7 +237,7 @@ impl SupportAgent {
             Ok(reply) => {
                 let reply = sanitize_reply(&reply);
                 {
-                    let mut conv = self.conversations.lock().unwrap();
+                    let mut conv = lock(&self.conversations);
                     if let Some(hist) = conv.get_mut(wa_id) {
                         hist.push(ChatMsg {
                             role: "assistant".into(),
@@ -339,7 +351,7 @@ impl ResearchAgent {
 
         // Snapshot recent research history for context.
         let recent: Vec<ResearchQuery> = {
-            let hist = self.history.lock().unwrap();
+            let hist = lock(&self.history);
             hist.iter().skip(hist.len().saturating_sub(5)).cloned().collect()
         };
 
@@ -393,7 +405,7 @@ impl ResearchAgent {
                 let report = report.trim().to_string();
                 // Record the query for future context.
                 {
-                    let mut hist = self.history.lock().unwrap();
+                    let mut hist = lock(&self.history);
                     hist.push(ResearchQuery {
                         topic: topic.to_string(),
                         focus: focus.to_string(),
@@ -418,7 +430,7 @@ impl ResearchAgent {
 
     /// Number of research queries handled (for status).
     pub fn queries(&self) -> usize {
-        self.history.lock().unwrap().len()
+        lock(&self.history).len()
     }
 }
 

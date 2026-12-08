@@ -23,6 +23,7 @@ mod brain;
 mod groq_pool;
 mod db;
 mod auth;
+mod error;
 mod tools;
 mod sse;
 mod wall;
@@ -198,7 +199,7 @@ fn agents_status(state: &AppState) -> Value {
             "graph_version": wa.map(|w| w.graph_version.clone()),
             "webhook_url": wa.map(|w| w.webhook_url.clone()),
             "webhook_path": "/webhook/whatsapp",
-            "conversations": state.agent.conversations.lock().unwrap().len(),
+            "conversations": state.agent.conversations.lock().map(|c| c.len()).unwrap_or(0),
         },
         "research": {
             "name": "Research",
@@ -1007,15 +1008,15 @@ async fn main() -> std::io::Result<()> {
 async fn auth_gate(mut req:actix_web::dev::ServiceRequest,next:actix_web::middleware::Next<impl actix_web::body::MessageBody + 'static>)->Result<actix_web::dev::ServiceResponse<actix_web::body::BoxBody>,actix_web::Error>{
     let public=matches!(req.path(),"/"|"/api/health"|"/health") || req.path().starts_with("/auth/");
     if !auth::disabled() && req.path()=="/" {
-        let auth=req.app_data::<web::Data<auth::Auth>>().expect("auth configured");
+        let Some(auth)=req.app_data::<web::Data<auth::Auth>>() else{return Ok(req.into_response(HttpResponse::InternalServerError().json(json!({"error":"Server configuration error"}))))};
         if auth.identify(req.request()).await.is_none(){return Ok(req.into_response(HttpResponse::Ok().insert_header(("Cache-Control","no-store")).content_type("text/html; charset=utf-8").body(include_str!("../../../shared/login.html").replace("__LOGIN_URL__","/auth/github"))));}
     }
     if !auth::disabled() && (!public || req.path()=="/") {
-        let auth=req.app_data::<web::Data<auth::Auth>>().expect("auth configured").clone();
+        let Some(auth)=req.app_data::<web::Data<auth::Auth>>().cloned() else{return Ok(req.into_response(HttpResponse::InternalServerError().json(json!({"error":"Server configuration error"}))))};
         let Some(account)=auth.identify(req.request()).await else{return Ok(req.into_response(HttpResponse::Unauthorized().insert_header(("Cache-Control","no-store")).json(json!({"error":"Continue with GitHub","login_url":"/auth/github"}))));};
         if !matches!(*req.method(),actix_web::http::Method::GET|actix_web::http::Method::HEAD|actix_web::http::Method::OPTIONS) && !auth::browser_write_allowed(req.request()){return Ok(req.into_response(HttpResponse::Forbidden().finish()));}
         if req.path().starts_with("/webhook/") || req.path().starts_with("/api/wall/") || req.path().starts_with("/api/desk/wall/") || req.path()=="/start-wall" {return Ok(req.into_response(HttpResponse::Forbidden().json(json!({"error":"Legacy shared integrations are disabled in account mode"}))));}
-        let base=req.app_data::<web::Data<AppState>>().expect("app state").clone();
+        let Some(base)=req.app_data::<web::Data<AppState>>().cloned() else{return Ok(req.into_response(HttpResponse::InternalServerError().json(json!({"error":"Server configuration error"}))))};
         let scoped=auth::scoped(&auth,&base,&account).await.map_err(actix_web::error::ErrorInternalServerError)?;
         let token=auth::bearer_token(req.request()).unwrap_or_default();
         scoped.workspace.storage.set_identity(&account.login,&format!("Bearer {token}")).await;

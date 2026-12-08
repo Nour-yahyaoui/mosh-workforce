@@ -98,7 +98,10 @@ async fn start(auth:web::Data<Auth>,q:web::Query<Start>)->HttpResponse {
     let mut flows=auth.flows.lock().await;flows.retain(|_,f|f.expires>Instant::now());
     if flows.len()>=2048{return error("Too many pending sign-ins; try again shortly");}
     flows.insert(state.clone(),Flow{expires:Instant::now()+Duration::from_secs(600),browser:hash(&browser),desk});drop(flows);
-    let mut url=reqwest::Url::parse(&format!("{}/login/oauth/authorize",auth.github)).expect("static URL");
+    let Ok(mut url)=reqwest::Url::parse(&format!("{}/login/oauth/authorize",auth.github)) else{
+        log::error!("GITHUB url is not a valid base URL; cannot start sign-in");
+        return error("Sign-in is misconfigured on this server. Contact the operator.");
+    };
     url.query_pairs_mut().append_pair("client_id",&std::env::var("GITHUB_CLIENT_ID").unwrap_or_default()).append_pair("redirect_uri",&std::env::var("GITHUB_REDIRECT_URI").unwrap_or_default()).append_pair("state",&state);
     HttpResponse::Found().cookie(cookie("mosh_oauth",browser,600)).insert_header(("Location",url.to_string())).insert_header(("Cache-Control","no-store")).insert_header(("Referrer-Policy","no-referrer")).finish()
 }
@@ -126,7 +129,10 @@ async fn callback(req:HttpRequest,auth:web::Data<Auth>,q:web::Query<Callback>)->
         let code=random();let mut handoffs=auth.handoffs.lock().await;handoffs.retain(|_,h|h.expires>Instant::now());
         if handoffs.len()>=2048{return error("Too many pending logins");}
         handoffs.insert(hash(&code),Handoff{expires:Instant::now()+Duration::from_secs(60),challenge,account});
-        let mut url=reqwest::Url::parse(&return_to).expect("validated callback");url.query_pairs_mut().append_pair("code",&code).append_pair("state",&state);
+        let Ok(mut url)=reqwest::Url::parse(&return_to) else{
+            log::error!("desk return_to was validated but does not parse as a URL");
+            return error("The desk callback is misconfigured. Contact the operator.");
+        };url.query_pairs_mut().append_pair("code",&code).append_pair("state",&state);
         HttpResponse::Found().cookie(cookie("mosh_oauth",String::new(),0)).insert_header(("Location",url.to_string())).insert_header(("Cache-Control","no-store")).insert_header(("Referrer-Policy","no-referrer")).finish()
     }else{
         match auth.issue(&account).await {Ok(token)=>HttpResponse::Found().cookie(cookie("mosh_account",token,604800)).cookie(cookie("mosh_oauth",String::new(),0)).insert_header(("Location","/")).insert_header(("Cache-Control","no-store")).finish(),Err(e)=>error(&e)}

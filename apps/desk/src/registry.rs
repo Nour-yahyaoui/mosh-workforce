@@ -25,7 +25,8 @@ fn m(phase: &str, label: &str) -> AgentMechanic {
 /// still install cleanly when running offline or on an unmerged branch).
 pub fn builtin_catalog() -> Vec<AgentManifest> {
     vec![
-        serde_json::from_str(include_str!("../../../registry/agents/neon_db/manifest.json")).expect("embedded Neon manifest"),
+        serde_json::from_str(include_str!("../../../registry/agents/neon_db/manifest.json"))
+            .expect("compile-time check: the embedded Neon manifest is valid JSON (covered by a test)"),
         AgentManifest {
             id: "coder".into(),
             brain_id: "coder".into(),
@@ -375,4 +376,18 @@ pub async fn uninstall_agent(agents_dir: &Path, id: &str) -> Result<(), String> 
             .map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    /// The Neon agent manifest is embedded with `include_str!` and parsed at start-up.
+    /// If it is ever edited into invalid JSON the binary would panic in production, so
+    /// the invariant is asserted here instead.
+    #[test]
+    fn embedded_neon_manifest_is_valid_json() {
+        let raw = include_str!("../../../registry/agents/neon_db/manifest.json");
+        let parsed: serde_json::Value =
+            serde_json::from_str(raw).expect("embedded Neon manifest must be valid JSON");
+        assert!(parsed.get("id").is_some(), "manifest lost its id field");
+    }
 }
