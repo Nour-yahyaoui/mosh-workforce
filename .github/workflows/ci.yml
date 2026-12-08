@@ -125,7 +125,8 @@ jobs:
         run: |
           python3 - <<'PY'
           import subprocess, sys
-          subprocess.run(["cargo", "install", "cargo-deny", "--locked", "--version", "0.16.4"], check=True)
+          # 0.16 cannot parse CVSS 4.0 advisories; 0.22+ reads them.
+          subprocess.run(["cargo", "install", "cargo-deny", "--locked", "--version", "0.22.3"], check=True)
           p = subprocess.run(["cargo", "deny", "check", "licenses", "bans", "sources", "advisories"],
                              capture_output=True, text=True)
           print(p.stdout, flush=True)
