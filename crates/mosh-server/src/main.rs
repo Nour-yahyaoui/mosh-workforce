@@ -398,7 +398,7 @@ async fn chat(body: web::Json<ChatRequest>, state: web::Data<AppState>) -> HttpR
     let resp = match provider::open(&account, &settings, &messages, true).await {
         Ok(r) => r,
         Err(e) => {
-            log::error!("chat: open_stream failed: {}", e);
+            log::error!("chat: provider stream failed: {}", e);
             return sse_error(&e);
         }
     };

@@ -52,19 +52,6 @@ pub struct ChatMsg {
     pub content: String,
 }
 
-/// Streaming and non-streaming callers share exactly the same routing policy.
-pub async fn open_stream(
-    state: &AppState,
-    messages: &[ChatMsg],
-) -> Result<reqwest::Response, String> {
-    let (role, account) = state
-        .providers
-        .route_for(crate::provider::Role::Thinking)
-        .ok_or("No thinking provider is configured (set GROQ_API_KEY_1)")?;
-    let settings = crate::provider::Settings::for_role(role);
-    crate::provider::open(account, &settings, messages, true).await
-}
-
 /// One completion attempt across a provider's pool.
 ///
 /// `pinned` forces every attempt onto the first model. Premium providers pin instead of
@@ -128,21 +115,27 @@ pub async fn request_completion(
             // Arena reports an exhausted or expired balance as 402 and a revoked key as
             // 401. Neither improves on retry, so the key is retired rather than cooled.
             402 => {
+                // Arena reports an exhausted or expired balance as 402.
                 pool.disable_key(route);
                 last_error.push_str("; this account has no credit left or its balance expired, so it was retired");
             }
             401 => pool.disable_key(route),
             403 if code == "invalid_api_key" => pool.disable_key(route),
             403 | 404 => pool.cooldown(route, Duration::from_secs(300)),
-            // 422 is our request's fault, not the account's: retrying another model on a
-            // premium tier would just repeat the same rejected request.
-            422 if pinned => {
-                return Err(format!("{last_error}. The provider rejected the request shape: {code}"));
-            }
             400 if matches!(code, "model_not_found" | "model_decommissioned" | "model_not_available") => {
                 pool.cooldown(route, Duration::from_secs(300));
             }
             500..=599 | 408 => pool.cooldown(route, Duration::from_secs(5)),
+            // Any remaining "this key is finished" code retires it rather than cooling it.
+            _ if crate::provider::is_key_exhausted(code) => {
+                pool.disable_key(route);
+                last_error.push_str("; this key was retired");
+            }
+            // A rejected request shape is our fault, not the account's: on a pinned tier
+            // retrying would just repeat the same rejected request and bill for it.
+            _ if pinned && crate::provider::is_request_problem(code) => {
+                return Err(format!("{last_error}. The provider rejected the request shape: {code}"));
+            }
             _ => return Err(format!("{last_error}. Request rejected; check message size, model access and request parameters.")),
         }
         log::warn!("{}; trying the next available model before another key", last_error);
