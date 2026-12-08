@@ -10,8 +10,25 @@ pub struct Plan {
     pub summary: String,
     #[serde(default)]
     pub assumptions: Vec<String>,
+    #[serde(default)]
     pub tables: Vec<Table>,
+    #[serde(default)]
+    pub target_schema: Option<String>,
+    #[serde(default)]
+    pub changes: Vec<Change>,
+    #[serde(default)]
+    pub reply: Option<String>,
 }
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Change {
+    AddColumn { schema: String, table: String, column: Column },
+    CreateIndex { schema: String, table: String, columns: Vec<String> },
+}
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub struct Catalog { pub schemas: Vec<String>, pub columns: Vec<ExistingColumn>, pub constraints: Vec<String>, pub indexes: Vec<String> }
+#[derive(Clone, Serialize, Deserialize)]
+pub struct ExistingColumn { pub schema: String, pub table: String, pub column: String, pub kind: String, pub nullable: bool, pub default_value: String }
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Table {
@@ -55,7 +72,7 @@ pub enum DefaultValue { Uuid, Now, True, False }
 #[serde(deny_unknown_fields)]
 pub struct Reference { pub table: String, pub column: String }
 
-fn identifier(value: &str) -> Result<String, String> {
+pub fn identifier(value: &str) -> Result<String, String> {
     if value.is_empty() || value.len() > 48 || !value.as_bytes()[0].is_ascii_lowercase()
         || !value.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_') {
         return Err("Use lowercase SQL identifiers of 1–48 letters, digits or underscores, beginning with a letter".into());
@@ -63,17 +80,26 @@ fn identifier(value: &str) -> Result<String, String> {
     Ok(format!("\"{value}\""))
 }
 
+#[cfg(test)]
 pub fn compile(plan: &Plan, namespace: &str) -> Result<Vec<String>, String> {
-    let schema = identifier(namespace)?;
+    compile_with_catalog(plan, namespace, &Catalog::default())
+}
+
+pub fn compile_with_catalog(plan: &Plan, namespace: &str, catalog: &Catalog) -> Result<Vec<String>, String> {
+    let target = plan.target_schema.as_deref().unwrap_or(namespace);
+    if target != namespace && !catalog.schemas.iter().any(|s| s == target) { return Err("Target schema was not inspected".into()); }
+    if target.starts_with("pg_") || target == "information_schema" { return Err("System schemas are never writable".into()); }
+    let schema = identifier(target)?;
     if !namespace.starts_with("mosh_") { return Err("A fresh mosh_ namespace is required".into()); }
     if plan.summary.trim().is_empty() || plan.summary.len() > 4000 || plan.assumptions.len() > 16
-        || plan.assumptions.iter().any(|s| s.len() > 2000) || plan.tables.is_empty() || plan.tables.len() > 12 {
+        || plan.assumptions.iter().any(|s| s.len() > 2000) || (plan.tables.is_empty() && plan.changes.is_empty()) || plan.tables.len() > 12 || plan.changes.len() > 12 || plan.reply.as_ref().is_some_and(|s| s.len() > 6000) {
         return Err("Plan must contain a summary and 1–12 tables, with bounded assumptions".into());
     }
     let mut names = HashSet::new();
-    let mut statements = vec![format!("CREATE SCHEMA {schema};")];
+    let mut statements = if target == namespace && !plan.tables.is_empty() { vec![format!("CREATE SCHEMA {schema};")] } else { vec![] };
     for table in &plan.tables {
         let name = identifier(&table.name)?;
+        if catalog.columns.iter().any(|c| c.schema == target && c.table == table.name) { return Err("A proposed new table already exists; use additive changes".into()); }
         if !names.insert(&table.name) || table.columns.is_empty() || table.columns.len() > 24 || table.indexes.len() > 6 {
             return Err("Duplicate table or table exceeds the column/index limits".into());
         }
@@ -134,6 +160,28 @@ pub fn compile(plan: &Plan, namespace: &str) -> Result<Vec<String>, String> {
             statements.push(format!("CREATE INDEX ON {schema}.{table_name} ({});", columns.join(", ")));
         }
     }
+    for change in &plan.changes {
+        let (schema_name, table) = match change {
+            Change::AddColumn { schema, table, .. } | Change::CreateIndex { schema, table, .. } => (schema,table),
+        };
+        if schema_name.starts_with("pg_") || schema_name == "information_schema" { return Err("System schemas are never writable".into()); }
+        if !catalog.columns.iter().any(|c| &c.schema == schema_name && &c.table == table) { return Err("Edit target must be an inspected ordinary table".into()); }
+        let relation = format!("{}.{}", identifier(schema_name)?, identifier(table)?);
+        match change {
+            Change::AddColumn { column, .. } => {
+                if !column.nullable || column.default.is_some() || column.primary_key || column.unique || column.reference.is_some() {
+                    return Err("Existing tables accept only nullable columns without defaults/constraints; destructive changes and backfills are not supported".into());
+                }
+                if catalog.columns.iter().any(|c| &c.schema == schema_name && &c.table == table && c.column == column.name) { return Err("Column already exists".into()); }
+                statements.push(format!("ALTER TABLE {relation} ADD COLUMN {} {};", identifier(&column.name)?, column.kind.sql()));
+            }
+            Change::CreateIndex { columns, .. } => {
+                if columns.is_empty() || columns.len() > 4 || columns.iter().any(|name| !catalog.columns.iter().any(|c| &c.schema == schema_name && &c.table == table && &c.column == name)) { return Err("Index requires 1–4 inspected columns".into()); }
+                let columns = columns.iter().map(|c| identifier(c)).collect::<Result<Vec<_>,_>>()?;
+                statements.push(format!("CREATE INDEX ON {relation} ({});", columns.join(", ")));
+            }
+        }
+    }
     Ok(statements)
 }
 
@@ -148,7 +196,7 @@ pub fn script(statements: &[String]) -> String {
 
 pub const FORMAT: &str = r#"Return ONLY a JSON object with this shape (no SQL, no Markdown):
 {"summary":"what this schema supports","assumptions":["explicit assumptions and limitations"],"tables":[{"name":"projects","columns":[{"name":"id","kind":"uuid","primary_key":true,"default":"uuid"},{"name":"name","kind":"text"},{"name":"created_at","kind":"timestamp","default":"now"}],"indexes":[["name"]]}]}
-Allowed kinds: uuid,text,integer,bigint,boolean,numeric,timestamp,jsonb. Allowed defaults: uuid,now,true,false (strings), or null. Columns may have nullable,primary_key,unique booleans and reference:{"table":"other_table","column":"id"}. Every table needs exactly one primary key. Lowercase identifiers 1–48 ASCII characters. Max 12 tables, 24 columns per table, 6 indexes per table. References must target a compatible unique column within this plan. No SQL text, arbitrary expressions, extensions, roles, seed data, functions or policies. Foreign key indexes are added by the compiler. Work exclusively inside the fresh schema provided by the host. Do not claim end-to-end production readiness: application roles, RLS policies where appropriate, backups/PITR, migrations and load testing need separate review."#;
+Allowed kinds: uuid,text,integer,bigint,boolean,numeric,timestamp,jsonb. Allowed defaults: uuid,now,true,false (strings), or null. Columns may have nullable,primary_key,unique booleans and reference:{"table":"other_table","column":"id"}. Every table needs exactly one primary key. Lowercase identifiers 1–48 ASCII characters. Max 12 tables, 24 columns per table, 6 indexes per table. References must target a compatible unique column within this plan. No SQL text, arbitrary expressions, extensions, roles, seed data, functions or policies. Foreign key indexes are added by the compiler. For new tables choose target_schema from the inspected schemas (e.g. public) or omit it to use a fresh isolated namespace. To edit existing tables instead, tables may be [] and changes may contain up to 12 entries: {"operation":"add_column","schema":"public","table":"projects","column":{"name":"description","kind":"text","nullable":true}} or {"operation":"create_index","schema":"public","table":"projects","columns":["name"]}. Existing-table column additions MUST be nullable, without defaults, keys, uniqueness or references. Only inspected ordinary tables/columns are valid targets. No drops, renames, type changes, data writes or arbitrary SQL. Optional reply is a conversational explanation. If requirements are unclear or the user asks a question, return ONLY {"reply":"your helpful conversational answer or clarifying question"} with NO schema fields; ask follow-ups instead of guessing. Do not claim end-to-end production readiness: application roles, RLS policies where appropriate, backups/PITR, migrations and load testing need separate review."#;
 
 #[cfg(test)]
 mod tests {
@@ -179,4 +227,22 @@ mod tests {
         let mut plan = sample(); plan.tables[0].indexes.push(vec!["missing".into()]);
         assert!(compile(&plan, "mosh_test").is_err());
     }
+    #[test]
+    fn existing_table_edits_are_additive_and_catalog_scoped() {
+        let catalog=Catalog { schemas:vec!["public".into()],columns:vec![ExistingColumn {schema:"public".into(),table:"projects".into(),column:"id".into(),kind:"uuid".into(),nullable:false,default_value:String::new()}],..Catalog::default() };
+        let raw=r#"{"summary":"Add optional notes", "tables":[],"changes":[{"operation":"add_column","schema":"public","table":"projects","column":{"name":"notes","kind":"text","nullable":true}}]}"#;
+        let plan:Plan=serde_json::from_str(raw).unwrap();
+        let sql=script(&compile_with_catalog(&plan,"mosh_test",&catalog).unwrap());
+        assert!(sql.contains("ALTER TABLE \"public\".\"projects\" ADD COLUMN \"notes\" text;"));
+        assert!(!sql.contains("CREATE SCHEMA"));
+        for invalid in [raw.replace("\"nullable\":true","\"nullable\":false"),raw.replace("\"notes\"","\"id\""),raw.replace("\"public\"","\"pg_catalog\""),raw.replace("\"projects\"","\"unknown\"")] {
+            let plan:Plan=serde_json::from_str(&invalid).unwrap(); assert!(compile_with_catalog(&plan,"mosh_test",&catalog).is_err());
+        }
+        assert!(serde_json::from_str::<Plan>(r#"{"summary":"drop", "changes":[{"operation":"drop_table","schema":"public","table":"projects"}]}"#).is_err());
+        assert!(serde_json::from_str::<Plan>(r#"{"summary":"raw", "sql":"DELETE FROM projects"}"#).is_err());
+        let mut plan=sample();plan.target_schema=Some("public".into());plan.tables[0].name="tasks".into();
+        let sql=script(&compile_with_catalog(&plan,"mosh_test",&catalog).unwrap());
+        assert!(sql.contains("CREATE TABLE \"public\".\"tasks\""));assert!(!sql.contains("CREATE SCHEMA"));
+    }
+
 }

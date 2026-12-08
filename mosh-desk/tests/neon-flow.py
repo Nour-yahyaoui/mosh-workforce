@@ -24,6 +24,7 @@ PLAN = {"summary": "Project tracker with project/task relationships.", "assumpti
 ]}
 CALLS = []
 MODE = "revise"
+EDIT_SCHEMA = ""
 class Brain(BaseHTTPRequestHandler):
     def log_message(self, *_): pass
     def do_POST(self):
@@ -34,7 +35,10 @@ class Brain(BaseHTTPRequestHandler):
         elif self.path == "/api/agents/neon_db":
             CALLS.append(body)
             if body["input"].startswith("PLAN"):
-                result = {"reply": json.dumps({**PLAN, "sql": "DROP SCHEMA public CASCADE;"} if MODE == "malicious" else PLAN)}
+                proposal = {**PLAN, "sql": "DROP SCHEMA public CASCADE;"} if MODE == "malicious" else PLAN
+                if MODE == "question": proposal = {"reply":"Should the optional notes be visible to all team members?"}
+                if MODE == "edit": proposal = {"summary":"Add optional notes to the existing project table", "tables":[], "changes":[{"operation":"add_column","schema":EDIT_SCHEMA,"table":"projects","column":{"name":"notes","kind":"text","nullable":True}},{"operation":"create_index","schema":EDIT_SCHEMA,"table":"projects","columns":["name"]}]}
+                result = {"reply": json.dumps(proposal)}
             else:
                 approve = MODE != "reject" and (MODE != "revise" or len([c for c in CALLS if c["input"].startswith("MOSH_REVIEW")]) % 2 == 0)
                 result = {"reply": json.dumps({"approved": approve, "good": ["Primary keys and isolated namespace"], "risks": ["Review application access policies"], "changes": [] if approve else ["Verify index coverage"]})}
@@ -42,10 +46,10 @@ class Brain(BaseHTTPRequestHandler):
         self.send_response(status); self.send_header("Content-Type", "application/json"); self.end_headers()
         self.wfile.write(json.dumps(result).encode())
 
-def request(base, path, body, origin=None):
+def request(base, path, body, origin=None, method=None):
     headers = {"Content-Type": "application/json", "X-Mosh-Neon-Intent": "user-granted"}
     if origin: headers["Origin"] = origin
-    req = urllib.request.Request(base + path, data=json.dumps(body).encode(), headers=headers)
+    req = urllib.request.Request(base + path, data=json.dumps(body).encode(), headers=headers, method=method)
     try:
         with urllib.request.urlopen(req, timeout=180) as res: return res.status, json.loads(res.read())
     except urllib.error.HTTPError as error:
@@ -55,7 +59,7 @@ def request(base, path, body, origin=None):
         return error.code, body
 
 def main():
-    global MODE
+    global MODE, EDIT_SCHEMA
     admin = psycopg.connect(os.environ["NEON_TEST_ADMIN_URL"], autocommit=True)
     role = "neon_test_" + uuid.uuid4().hex[:12]
     secret = "private_neon_password_" + uuid.uuid4().hex
@@ -105,7 +109,7 @@ def main():
             assert "current-chat-memory-marker" in json.dumps(CALLS)
             assert secret not in json.dumps(CALLS) and dburl not in json.dumps(CALLS)
             assert not admin.execute("SELECT EXISTS(SELECT 1 FROM pg_namespace WHERE nspname=%s)", (namespace,)).fetchone()[0]
-            approval = {**action, "hash": run["hash"], "confirmation": "CREATE " + namespace, "production_ack": True, "execution_approved": True}
+            approval = {**action, "hash": run["hash"], "approval_id":run["approval_id"], "confirmation": "APPLY " + run["hash"][:12], "production_ack": True, "execution_approved": True}
             for invalid in [{"hash": "stale"}, {"production_ack": False}, {"confirmation": "wrong"}, {"execution_approved": False}]:
                 assert request(base, "/api/desk/neon/execute", {**approval, **invalid})[0] == 409
             with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
@@ -121,6 +125,43 @@ def main():
             audit = next(c for c in state["state"]["chats"] if c["id"] == chat["id"])["messages"][-1]["text"]
             assert "Exact SQL executed" in audit and run["sql"] in audit
             assert request(base, "/api/desk/neon/execute", approval)[0] == 404
+            # A real existing-table migration, with row values opt-in only.
+            EDIT_SCHEMA = namespace
+            admin.execute(sql.SQL("INSERT INTO {}.projects (name) VALUES ('keep-existing-row')").format(sql.Identifier(namespace)))
+            status, connected = request(base,"/api/desk/neon/grant",{**grant,"purpose":"testing"})
+            assert status == 200, connected
+            action={"id":connected["run"]["id"],"capability":connected["capability"]}
+            assert "keep-existing-row" not in json.dumps(CALLS), "schema inspection must not read row values"
+            assert request(base,"/api/desk/neon/inspect",{**action,"sample_table":namespace+".projects"})[0] == 403
+            assert request(base,"/api/desk/neon/inspect",{**action,"sample_table":namespace+".projects","read_rows_approved":True})[0] == 200
+            MODE="question"
+            status, conversation=request(base,"/api/desk/neon/plan",{**action,"requirements":"Can we discuss access first?"})
+            assert status == 200 and conversation["run"]["phase"] == "connected" and conversation["run"]["sql"] is None, conversation
+            assert "visible to all" in conversation["run"]["summary"]
+            MODE="edit"
+            status, migration=request(base,"/api/desk/neon/plan",{**action,"requirements":"Add optional notes to the existing projects table"})
+            assert status == 200 and migration["run"]["phase"] == "ready", migration
+            assert "keep-existing-row" in json.dumps(CALLS), "only consented row samples reach model context"
+            draft=migration["run"]
+            old_approval={**action,"hash":draft["hash"],"approval_id":draft["approval_id"],"confirmation":"APPLY "+draft["hash"][:12],"execution_approved":True}
+            # A normal chat revision invalidates the previous exact approval.
+            status, turn=request(base,f"/api/desk/chats/{chat['id']}/send",{"message":"Please revise the notes proposal"})
+            assert status == 200 and turn["mode"] == "neon" and turn["neon_plan"] == action["id"], turn
+            assert request(base,"/api/desk/neon/execute",old_approval)[0] == 409
+            status, migration=request(base,"/api/desk/neon/plan",{**action,"requirements":"Confirm optional notes and index on name"})
+            draft=migration["run"]
+            assert request(base,"/api/desk/neon/execute",old_approval)[0] == 409, "identical SQL must still require a fresh approval revision"
+            status, migrated=request(base,"/api/desk/neon/execute",{**action,"hash":draft["hash"],"approval_id":draft["approval_id"],"confirmation":"APPLY "+draft["hash"][:12],"execution_approved":True})
+            assert status == 200 and migrated["run"]["phase"] == "committed", migrated
+            assert admin.execute("SELECT is_nullable FROM information_schema.columns WHERE table_schema=%s AND table_name='projects' AND column_name='notes'",(namespace,)).fetchone() == ("YES",)
+            assert admin.execute(sql.SQL("SELECT name,notes FROM {}.projects").format(sql.Identifier(namespace))).fetchall() == [("keep-existing-row",None)]
+            # Natural-language entry stays in the transcript and never stores a DSN.
+            status, conversation_chat=request(base,"/api/desk/chats",{})
+            status, turn=request(base,f"/api/desk/chats/{conversation_chat['id']}/send",{"message":"I want to edit my Neon database"})
+            assert status == 200 and turn["mode"] == "neon" and turn["chat"]["messages"][-1]["interaction"]["kind"] == "neon-purpose", turn
+            status, turn=request(base,f"/api/desk/chats/{conversation_chat['id']}/send",{"message":"development"})
+            assert status == 200 and turn["chat"]["messages"][-1]["interaction"]["kind"] == "neon-connect", turn
+            assert request(base,f"/api/desk/chats/{conversation_chat['id']}/send",{"message":dburl})[0] == 400
             for mode in ["malicious", "reject", "revoke", "rollback"]:
                 MODE = mode
                 status, connected = request(base, "/api/desk/neon/grant", {**grant, "purpose": "testing"})
@@ -142,9 +183,15 @@ def main():
                     # adopted via IF NOT EXISTS or have its tables modified.
                     admin.execute(sql.SQL("CREATE SCHEMA {} AUTHORIZATION {}").format(sql.Identifier(ns), sql.Identifier(role)))
                     run = planned["run"]
-                    status, result = request(base, "/api/desk/neon/execute", {**action, "hash": run["hash"], "confirmation": "CREATE " + ns, "execution_approved": True})
-                    assert status == 200 and result["run"]["phase"] == "verification_required", result
+                    status, result = request(base, "/api/desk/neon/execute", {**action, "hash": run["hash"], "approval_id":run["approval_id"], "confirmation": "APPLY " + run["hash"][:12], "execution_approved": True})
+                    assert status == 409 and "Schema changed" in result["error"], result
+                    assert request(base, "/api/desk/neon/revoke", action)[0] == 200
                     assert not admin.execute("SELECT 1 FROM information_schema.tables WHERE table_schema=%s", (ns,)).fetchall()
+            status, disposable_chat=request(base,"/api/desk/chats",{})
+            status, disposable=request(base,"/api/desk/neon/grant",{**grant,"chat_id":disposable_chat["id"],"purpose":"testing"})
+            disposable_action={"id":disposable["run"]["id"],"capability":disposable["capability"]}
+            assert request(base,f"/api/desk/chats/{disposable_chat['id']}",{},method="DELETE")[0] == 200
+            assert request(base,"/api/desk/neon/plan",disposable_action)[0] == 404, "deleting a chat revokes its DB capability"
             for file in Path(tmp).rglob("*"):
                 if file.is_file():
                     content = file.read_bytes()

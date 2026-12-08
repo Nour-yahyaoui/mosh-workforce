@@ -1,130 +1,111 @@
-// Embedded by Rust after the workspace script. Secrets/capabilities stay in this
-// tab's memory; no localStorage, chat message, model prompt or artifact gets a DSN.
-let NEON = { purpose: null, run: null, capability: null, busy: false };
+// Only the DSN lives in a modal. All database work and approvals live in chat.
+// Capabilities stay in this tab's memory, never persisted message interactions.
+const NEON = new Map();
+let neonConnectionTarget = null;
+let neonConnectionEpoch = 0;
 const neonDialog = $('neon-dialog');
-function openNeonAgent() { renderNeonAgent(); neonDialog.showModal(); }
-window.openNeonAgent = openNeonAgent;
-document.querySelectorAll('[data-neon-open]').forEach((button) => button.addEventListener('click', openNeonAgent));
-$('neon-close').addEventListener('click', () => neonDialog.close());
-document.querySelectorAll('[data-neon-purpose]').forEach((button) => button.addEventListener('click', () => {
-  NEON.purpose = button.dataset.neonPurpose;
-  renderNeonAgent();
-  $('neon-connection').focus();
-}));
-$('neon-back').addEventListener('click', () => { NEON.purpose = null; renderNeonAgent(); });
-function renderNeonAgent() {
-  const run = NEON.run;
-  const contextTitle = run?.context_title || STATE.chats.find((chat) => chat.id === STATE.activeChatId)?.title || 'New conversation';
-  $('neon-context-label').textContent = 'Context: ' + contextTitle + (run && run.chat_id !== STATE.activeChatId ? ' · This session uses its original chat. Disconnect to choose another.' : ' · Only this chat’s memory and skills are used.');
-  const phase = run?.phase || (NEON.purpose ? 'connection' : 'purpose');
-  const finished = ['committed', 'verification_required'].includes(phase);
-  $('neon-purpose-stage').hidden = phase !== 'purpose';
-  $('neon-connection-stage').hidden = phase !== 'connection';
-  $('neon-work-stage').hidden = !run;
-  $('neon-disconnect').hidden = !run || finished;
-  $('neon-purpose-label').textContent = run?.purpose || NEON.purpose || 'Not selected';
-  $('neon-notice').textContent = run?.error || '';
-  $('neon-notice').hidden = !run?.error;
-  $('neon-progress').hidden = !NEON.busy;
-  const phases = ['purpose', 'connection', 'connected', 'ready', 'committed'];
-  const step = phase === 'planning' || phase === 'blocked' ? 2 : phase === 'executing' || phase === 'verification_required' ? 3 : phases.indexOf(phase);
-  document.querySelectorAll('[data-neon-step]').forEach((item, index) => {
-    item.classList.toggle('current', index === step);
-    item.classList.toggle('complete', index < step);
-    if (index === step) item.setAttribute('aria-current', 'step'); else item.removeAttribute('aria-current');
-  });
-  if (run) {
-    $('neon-target').textContent = `${run.database} · ${run.host}`;
-    $('neon-namespace').textContent = run.namespace;
-    $('neon-summary').textContent = run.summary || 'Connected with verified access. No schema changes have been made.';
-    $('neon-assumptions').replaceChildren(...(run.assumptions || []).map((text) => { const item = document.createElement('li'); item.textContent = text; return item; }));
-    $('neon-reviews').innerHTML = (run.reviews || []).map((review, index) => `<section class="neon-review"><h3>Mosh review · Round ${index + 1} <span class="tag">${review.approved && !review.changes.length ? 'Approved design' : 'Revision needed'}</span></h3><div class="neon-review-grid">${[['Good', review.good], ['Risks & trade-offs', review.risks], ['Required changes', review.changes]].map(([title, items]) => `<div><h4>${title}</h4><ul>${items.length ? items.map((text) => `<li>${esc(text)}</li>`).join('') : '<li>None reported</li>'}</ul></div>`).join('')}</div></section>`).join('');
-    const sql = run.sql || '';
-    if ($('neon-sql').dataset.hash !== run.hash || $('neon-sql').dataset.phase !== phase) {
-      $('neon-sql').innerHTML = sql ? renderMarkdown('```sql\n' + sql + '\n```') : '';
-      $('neon-sql').dataset.hash = run.hash || '';
-      $('neon-sql').dataset.phase = phase;
-    }
-    $('neon-sql-section').hidden = !sql;
-    $('neon-sql-label').textContent = phase === 'committed' ? 'Exact SQL executed' : phase === 'verification_required' ? 'SQL attempted — verify the database' : 'Exact SQL proposed · nothing executed yet';
-    $('neon-approval').hidden = phase !== 'ready';
-    $('neon-confirmation-text').textContent = `CREATE ${run.namespace}`;
-    $('neon-production-row').hidden = run.purpose !== 'production';
-    $('neon-plan').hidden = !['connected', 'ready', 'blocked'].includes(phase);
-    $('neon-plan').textContent = phase === 'connected' ? 'Draft schema & ask Mosh to review' : 'Revise plan & review again';
-    $('neon-result').hidden = !finished;
-    $('neon-result').textContent = phase === 'committed'
-      ? 'Schema created successfully. Your chat now contains the summary and exact executed SQL. Database access is disconnected.'
-      : 'Execution outcome needs verification. Do not retry until you inspect the database. This approval cannot be reused.';
-    $('neon-new').hidden = !finished;
-  }
-  neonDialog.querySelectorAll('button:not(#neon-close)').forEach((button) => { button.disabled = NEON.busy; });
-  $('neon-connection').disabled = NEON.busy;
-  $('neon-execute').disabled = NEON.busy || phase !== 'ready' || $('neon-confirmation').value !== `CREATE ${run?.namespace}` || !$('neon-execution-approval').checked || (run?.purpose === 'production' && !$('neon-production-ack').checked);
-}
 async function neonRequest(action, payload) {
-  const response = await fetch('/api/desk/neon/' + action, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Mosh-Neon-Intent': 'user-granted' }, body: JSON.stringify(payload) });
+  const response = await fetch('/api/desk/neon/' + action, { method:'POST', headers:{'Content-Type':'application/json','X-Mosh-Neon-Intent':'user-granted'}, body:JSON.stringify(payload) });
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'Neon request failed');
+  if (!response.ok) { const error = new Error(data.error || 'Neon request failed'); error.status = response.status; throw error; }
   return data;
 }
-async function neonWork(label, work) {
-  NEON.busy = true;
-  $('neon-progress').textContent = label;
-  $('neon-local-error').textContent = '';
-  renderNeonAgent();
-  try { await work(); }
-  catch (error) { $('neon-local-error').textContent = error.message || 'Could not complete this step. Nothing will be retried automatically.'; }
-  finally { NEON.busy = false; renderNeonAgent(); }
-}
-$('neon-plug').addEventListener('click', () => neonWork('Connecting securely · inspecting schema metadata only…', async () => {
-  if (!NEON.purpose) throw new Error('Choose testing, development or production first.');
-  if (!$('neon-access-consent').checked) throw new Error('Confirm database access before plugging in.');
-  const connection = $('neon-connection').value.trim();
-  $('neon-connection').value = '';
-  if (!connection) throw new Error('Enter your Neon connection string.');
-  if (!STATE.activeChatId) await createNewChat();
-  const data = await neonRequest('grant', { chat_id: STATE.activeChatId, purpose: NEON.purpose, connection_string: connection, access_granted: true });
-  NEON.run = data.run;
-  NEON.capability = data.capability;
-}));
-$('neon-plan').addEventListener('click', () => neonWork('Planner drafts → Mosh critiques → revisions · up to 3 rounds. No SQL is being executed.', async () => {
-  $('neon-confirmation').value = '';
-  $('neon-execution-approval').checked = false;
-  $('neon-production-ack').checked = false;
-  const data = await neonRequest('plan', { id: NEON.run.id, capability: NEON.capability, requirements: $('neon-requirements').value });
-  NEON.run = data.run;
-}));
-$('neon-execute').addEventListener('click', () => neonWork('Executing your approved SQL in a bounded transaction…', async () => {
-  // Never leave a reusable approval button after an ambiguous transport failure.
-  try {
-    const data = await neonRequest('execute', { id: NEON.run.id, capability: NEON.capability, hash: NEON.run.hash,
-      confirmation: $('neon-confirmation').value, execution_approved: $('neon-execution-approval').checked, production_ack: $('neon-production-ack').checked });
-    NEON.run = data.run;
-    NEON.capability = null;
-    await fetchDeskState().catch(() => notify('Database result saved. Reload chat history to see the audit summary.'));
-  } catch (error) {
-    NEON.run.phase = 'verification_required';
-    NEON.run.error = 'Execution could not be confirmed. Verify the database before starting another run; no automatic retry will occur.';
-    throw error;
+function renderNeonChatInteraction(message, chat) {
+  const i = message.interaction;
+  if (!i?.kind?.startsWith('neon-') || i.kind === 'neon-exit') return '';
+  const last = [...chat.messages].reverse().find((m) => m.interaction?.kind?.startsWith('neon-'));
+  if (last?.id !== message.id) return '';
+  const session = NEON.get(chat.id);
+  const live = !!session?.capability && (!i.run_id || i.run_id === session.run.id);
+  const disabled = STATE.busy ? 'disabled' : '';
+  const attrs = `data-neon-chat="${esc(chat.id)}"`;
+  if (i.kind === 'neon-purpose') return `<div class="neon-chat-actions">${['testing','development','production'].map((purpose) => `<button type="button" class="btn ghost sm" data-neon-action="purpose" data-purpose="${purpose}" ${attrs} ${disabled}>${purpose[0].toUpperCase()+purpose.slice(1)}</button>`).join('')}</div>`;
+  if (!live || i.kind === 'neon-connect') return `<div class="neon-chat-actions"><button type="button" class="btn sm" data-neon-action="connect" data-purpose="${esc(i.purpose || 'development')}" ${attrs} ${disabled}>Connect to Neon privately</button></div>`;
+  let approval = '';
+  if (i.kind === 'neon-approval' && session.run.phase === 'ready' && session.run.hash === i.hash && session.run.approval_id === i.approval_id) {
+    const confirm = `APPLY ${i.hash.slice(0,12)}`;
+    approval = `<form class="neon-chat-approval" data-neon-form="execute" ${attrs} data-hash="${esc(i.hash)}" data-approval="${esc(i.approval_id)}"><label>Type <code>${esc(confirm)}</code> to approve this exact draft<input name="confirmation" autocomplete="off" spellcheck="false" required aria-label="Confirm exact SQL" /></label><label class="neon-check"><input type="checkbox" name="execution" required /> I approve executing the SQL shown in this message.</label>${i.purpose === 'production' ? '<label class="neon-check"><input type="checkbox" name="production" required /> I reviewed the production risks and will verify access policies, backups and workload behavior separately.</label>' : ''}<button type="submit" class="btn sm" ${disabled}>Approve &amp; execute this SQL</button></form>`;
   }
-}));
-$('neon-disconnect').addEventListener('click', () => neonWork('Revoking database access…', async () => {
-  await neonRequest('revoke', { id: NEON.run.id, capability: NEON.capability });
-  NEON = { purpose: null, run: null, capability: null, busy: true };
-  $('neon-access-consent').checked = false;
-  notify('Neon access revoked. No SQL was executed by disconnecting.');
-}));
-$('neon-new').addEventListener('click', () => {
-  NEON = { purpose: null, run: null, capability: null, busy: false };
-  $('neon-access-consent').checked = false;
-  $('neon-requirements').value = '';
-  renderNeonAgent();
+  return `${approval}<div class="neon-chat-actions"><button type="button" class="btn ghost sm" data-neon-action="disconnect" ${attrs} ${disabled}>Disconnect database</button></div><details class="neon-row-preview"><summary>Read sample rows (optional)</summary><p class="hint">Share up to five rows from one inspected table with this chat and AI. Review privacy first; arbitrary secrets in rows cannot be detected automatically. This cancels any previous SQL approval.</p><form data-neon-form="inspect" ${attrs}><label>Table to inspect<input name="table" placeholder="public.projects" required aria-label="Table to inspect" /></label><label class="neon-check"><input type="checkbox" name="rows" required /> I permit reading and sharing this bounded row sample.</label><button type="submit" class="btn ghost sm" ${disabled}>Read &amp; share sample</button></form></details>`;
+}
+async function runNeonPlan(chatId, requirements) {
+  const session = NEON.get(chatId);
+  if (!session?.capability) { notify('Reconnect privately in this chat before continuing database work.'); return; }
+  session.run.phase = 'planning'; session.run.hash = null;
+  renderActiveChat();
+  const refresh = setInterval(() => fetchDeskState().catch(() => {}), 2500);
+  try {
+    const data = await neonRequest('plan', {id:session.run.id,capability:session.capability,requirements});
+    session.run = data.run;
+  } catch (error) { session.run.phase = 'blocked'; throw error; }
+  finally { clearInterval(refresh); await fetchDeskState(); }
+}
+async function neonChatWork(work) {
+  if (STATE.busy) return;
+  STATE.busy = true; $('send-btn').disabled = true; $('neon-error').textContent = ''; renderActiveChat();
+  try { await work(); }
+  catch (error) { $('neon-error').textContent = error.message; notify(error.message); }
+  finally { STATE.busy = false; $('send-btn').disabled = false; await fetchDeskState().catch(() => {}); renderActiveChat(); }
+}
+$('messages').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-neon-action]');
+  if (!button || STATE.busy || button.dataset.neonChat !== STATE.activeChatId) return;
+  const chatId = button.dataset.neonChat;
+  if (button.dataset.neonAction === 'purpose') { $('chat-input').value = button.dataset.purpose; sendMessage().catch((e) => notify(e.message)); }
+  if (button.dataset.neonAction === 'connect') {
+    neonConnectionTarget = {chatId,purpose:button.dataset.purpose};
+    $('neon-connection').value = ''; $('neon-access-consent').checked = false; $('neon-error').textContent = '';
+    neonDialog.showModal(); $('neon-connection').focus();
+  }
+  if (button.dataset.neonAction === 'disconnect') neonChatWork(async () => {
+    const session = NEON.get(chatId);
+    await neonRequest('revoke',{id:session.run.id,capability:session.capability}); NEON.delete(chatId);
+  });
 });
-['neon-confirmation', 'neon-execution-approval', 'neon-production-ack'].forEach((id) => $(id).addEventListener('input', renderNeonAgent));
-$('neon-sql').addEventListener('click', (event) => {
-  const button = event.target.closest('[data-copy-code]');
-  if (button) copyChatContent(button, button.closest('.code-block').querySelector('code').textContent);
+$('messages').addEventListener('submit', (event) => {
+  const form = event.target.closest('[data-neon-form]');
+  if (!form) return;
+  event.preventDefault();
+  const chatId = form.dataset.neonChat;
+  if (chatId !== STATE.activeChatId || STATE.busy) return;
+  const session = NEON.get(chatId);
+  if (!session?.capability) return;
+  const fields = new FormData(form);
+  if (form.dataset.neonForm === 'inspect') neonChatWork(async () => {
+    session.run.hash = null;
+    await neonRequest('inspect',{id:session.run.id,capability:session.capability,sample_table:String(fields.get('table')),read_rows_approved:fields.get('rows') === 'on'});
+    session.run.phase = 'connected';
+  });
+  if (form.dataset.neonForm === 'execute') neonChatWork(async () => {
+    if (session.run.phase !== 'ready' || session.run.hash !== form.dataset.hash) throw new Error('This approval is stale. Ask Mosh for a current draft.');
+    try {
+      const data = await neonRequest('execute',{id:session.run.id,capability:session.capability,hash:form.dataset.hash,approval_id:form.dataset.approval,confirmation:String(fields.get('confirmation')),execution_approved:fields.get('execution') === 'on',production_ack:fields.get('production') === 'on'});
+      session.run = data.run; session.capability = null;
+    } catch (error) {
+      session.run.phase = error.status ? 'blocked' : 'verification_required';
+      throw error;
+    }
+  });
 });
-// Escape/close does not pretend to revoke a live connection or cancel a commit.
-neonDialog.addEventListener('close', () => { $('neon-connection').value = ''; if (NEON.capability) notify('Neon session remains available in this tab. Reopen the agent to disconnect; access expires within 30 minutes.'); });
+$('neon-plug').addEventListener('click', () => neonChatWork(async () => {
+  const target = neonConnectionTarget;
+  if (!target || !$('neon-access-consent').checked) throw new Error('Approve connection and schema inspection first.');
+  const connection = $('neon-connection').value.trim(); $('neon-connection').value = '';
+  if (!connection) throw new Error('Enter the connection string in this private input.');
+  const epoch = neonConnectionEpoch;
+  $('neon-plug').disabled = true;
+  try {
+    const data = await neonRequest('grant',{chat_id:target.chatId,purpose:target.purpose,connection_string:connection,access_granted:true});
+    NEON.set(target.chatId,{run:data.run,capability:data.capability});
+    if (epoch === neonConnectionEpoch && neonDialog.open) {
+      neonDialog.close(); await fetchDeskState();
+      await runNeonPlan(target.chatId,'Use my project request and needs in this conversation. Inspect the existing schema first. Ask a conversational follow-up if anything is unclear.');
+    } else notify('Connected to the original chat. Continue there when ready.');
+  } finally { $('neon-plug').disabled = false; }
+}));
+function clearNeonConnection() { neonConnectionEpoch++; $('neon-connection').value = ''; neonConnectionTarget = null; }
+$('neon-close').addEventListener('click', () => neonDialog.close());
+neonDialog.addEventListener('cancel',clearNeonConnection);
+neonDialog.addEventListener('close',clearNeonConnection);
+
+window.startNeonConversation = function() { switchTab('chat'); $('chat-input').value='I want to create or edit a Neon database'; sendMessage().catch((e)=>notify(e.message)); };

@@ -770,7 +770,15 @@ dialog::backdrop { background: #0008; backdrop-filter: blur(4px); }.dialog-head 
 @media (min-width:761px) and (max-height:700px) {
   .sidebar { padding-top: 16px; padding-bottom: 16px; }.brand { height: 42px; }.rail-chat-controls { margin-top: 8px; gap: 4px; }.rail-chat-controls .icon-btn { height: 36px; width: 36px; }.sidebar > .rail-separator { margin: 14px 0; }.nav { gap: 6px; }.nav-item { height: 44px; }.rail-account .rail-separator { margin: 14px 0; }.avatar { width: 40px; height: 40px; }
 }
-.is-home .neon-chat-launch { display: none; }
+.neon-chat-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.neon-chat-approval, .neon-row-preview form { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin: 14px 0; }
+.neon-chat-approval label, .neon-row-preview label { display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.6; max-width: 100%; }
+.neon-chat-approval input:not([type="checkbox"]), .neon-row-preview input:not([type="checkbox"]) { width: min(360px, 100%); max-width: 100%; }
+.neon-check, .neon-chat-approval .neon-check, .neon-row-preview .neon-check { display: flex; flex-direction: row; align-items: flex-start; gap: 10px; font-size: 13px; line-height: 1.7; }
+.neon-check input[type="checkbox"] { width: 18px; height: 18px; flex: 0 0 18px; margin-top: 3px; }
+.neon-row-preview { margin: 12px 0; font-size: 12px; color: var(--muted); }
+.neon-row-preview summary { cursor: pointer; }.neon-row-preview p { margin: 12px 0; }
+
 #wall-dialog .wall-consent { display: flex; align-items: flex-start; gap: 12px; line-height: 1.7; margin: 18px 0; }
 #wall-dialog .wall-consent input { width: 18px; height: 18px; flex: 0 0 18px; margin-top: 3px; }
 #wall-dialog section { margin-top: 20px; }
@@ -778,14 +786,9 @@ dialog::backdrop { background: #0008; backdrop-filter: blur(4px); }.dialog-head 
 .neon-dialog { width: min(960px, calc(100vw - 32px)); max-width: 960px; max-height: 90dvh; overflow-y: auto; padding: 28px; }
 .neon-dialog [hidden] { display: none !important; }.neon-dialog h3 { font-size: 19px; line-height: 1.5; margin: 20px 0 12px; }.neon-dialog p { line-height: 1.65; }.neon-dialog code { overflow-wrap: anywhere; }
 .neon-eyebrow { color: var(--muted); font-size: 10px; letter-spacing: 1.5px; }.neon-intro { color: var(--muted); margin: 14px 0 22px; }
-.neon-steps { display: flex; list-style: none; padding: 0; margin: 0 0 28px; gap: 6px; counter-reset: neon-step; }.neon-steps li { flex: 1; padding: 10px 4px; border-bottom: 2px solid var(--border); color: var(--muted); font-size: 11px; }.neon-steps li::before { counter-increment: neon-step; content: counter(neon-step) ' · '; }.neon-steps li.current { color: var(--text); border-color: var(--text); font-weight: 650; }.neon-steps li.complete { border-color: #16834a; }
-.neon-purpose-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin: 24px 0; }.neon-purpose { display: flex; flex-direction: column; text-align: left; gap: 12px; padding: 22px; border: 1px solid var(--border); border-radius: 16px; color: var(--text); background: var(--surface); cursor: pointer; font: inherit; }.neon-purpose b { font-size: 16px; }.neon-purpose span { font-size: 12px; color: var(--muted); line-height: 1.7; }.neon-purpose:hover { border-color: var(--text); background: var(--surface-2); }
 .neon-plug { background: #14753f; color: #fff; border-color: #14753f; }.neon-plug:hover { background: #105c32; border-color: #105c32; }.neon-plug svg { width: 18px; height: 18px; }
-.neon-consent { background: var(--surface-2); border: 1px solid var(--border); padding: 20px; border-radius: 14px; margin: 20px 0; }.neon-consent label { display: flex; align-items: flex-start; gap: 12px; font-size: 13px; line-height: 1.7; margin-bottom: 12px; }.neon-consent input[type="checkbox"] { width: 18px; height: 18px; flex: 0 0 18px; margin-top: 3px; accent-color: #14753f; }
-.neon-target { display: flex; align-items: center; gap: 14px; padding: 16px; border: 1px solid var(--border); border-radius: 12px; overflow-wrap: anywhere; }.neon-live-dot { width: 9px; height: 9px; border-radius: 50%; background: #16834a; flex-shrink: 0; }
-.neon-review { padding: 4px 0 20px; margin: 20px 0; border-bottom: 1px solid var(--border); }.neon-review-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 18px; }.neon-review h3 { font-size: 16px; }.neon-review h4 { color: var(--muted); font-size: 12px; }.neon-review ul { padding-left: 16px; font-size: 12px; line-height: 1.8; }
 .neon-warning { border-left: 3px solid #a86800; padding-left: 12px; line-height: 1.7; font-size: 13px; }.neon-warning:empty { display: none; }.neon-progress { color: var(--muted); padding: 16px; border: 1px dashed var(--border-light); border-radius: 12px; font-size: 13px; }
-@media(max-width:760px) { .neon-dialog { padding: 18px; }.neon-purpose-grid, .neon-review-grid { grid-template-columns: 1fr; }.neon-purpose { padding: 16px; }.neon-steps { gap: 3px; }.neon-steps li { font-size: 10px; }.neon-dialog .dialog-actions { flex-wrap: wrap; }.neon-dialog .btn { max-width: 100%; white-space: normal; } }
+@media(max-width:760px) { .neon-dialog { padding: 18px; }.neon-dialog .dialog-actions { flex-wrap: wrap; }.neon-dialog .btn { max-width: 100%; white-space: normal; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
 
 "##;
@@ -1203,7 +1206,8 @@ window.selectChat = function(id) {
 
 window.deleteChatById = async function(ev, id) {
   ev.stopPropagation();
-  await fetch('/api/desk/chats/' + encodeURIComponent(id), { method: 'DELETE' });
+  const deleted = await fetch('/api/desk/chats/' + encodeURIComponent(id), { method: 'DELETE' });
+  if (!deleted.ok) { const data = await deleted.json(); notify(data.error || 'Could not delete this chat'); return; }
   STATE.chats = STATE.chats.filter((c) => c.id !== id);
   if (STATE.activeChatId === id) {
     STATE.activeChatId = STATE.chats[0]?.id || null;
@@ -1490,6 +1494,7 @@ function renderActiveChat() {
           </div>
           ${skillBadges ? `<div class="skill-chips">${skillBadges}</div>` : ''}
           ${bodyHtml}
+          ${renderNeonChatInteraction(m, chat)}
           ${copyBtn}
         </div>`;
     })
@@ -1532,6 +1537,7 @@ async function sendMessage() {
   const input = $('chat-input');
   const text = input.value.trim();
   if (!text || STATE.busy) return;
+  if (/postgres(?:ql)?:\/\//i.test(text)) { input.value = ''; notify('Never paste a database URL in chat. Ask to connect to Neon, then use the private connection input.'); return; }
   if (text === '/start-wall') { input.value = ''; resizeChatInput(); await openWall(); return; }
 
   if (!STATE.activeChatId) {
@@ -1550,10 +1556,11 @@ async function sendMessage() {
   try {
     const resp = await fetch(`/api/desk/chats/${encodeURIComponent(chatId)}/send`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Mosh-Neon-Intent': 'user-granted' },
       body: JSON.stringify({ message: text, skill_ids: skillIds }),
     });
     const data = await resp.json();
+    if (!resp.ok) throw new Error(data.error || 'Could not send message');
     if (data.chat) {
       const idx = STATE.chats.findIndex((c) => c.id === chatId);
       if (idx >= 0) STATE.chats[idx] = data.chat;
@@ -1562,6 +1569,7 @@ async function sendMessage() {
       renderActiveChat();
     }
 
+    if (data.mode === 'neon' && data.neon_plan) await runNeonPlan(chatId, text);
     if (data.mode === 'chat' && data.assistant_msg_id) {
       await streamDirectBrainChat(chatId, data.assistant_msg_id, text, skillIds);
     }
@@ -1709,7 +1717,7 @@ function renderLocalAgentsGrid() {
         <div class="row" style="margin-top:8px">
           ${
             a.manifest.id === 'neon_db'
-              ? `<button class="btn neon-plug" data-neon-open onclick="openNeonAgent()">Open Neon setup</button>`
+              ? `<button class="btn ghost" onclick="startNeonConversation()">Discuss database in chat</button>`
               : a.installed
               ? `<button class="btn sm danger" onclick="uninstallLocalAgent('${esc(a.manifest.id)}')">Remove from /agents</button>`
               : `<button class="btn sm" onclick="installLocalAgent('${esc(a.manifest.id)}')">Download from GitHub</button>`
@@ -2144,7 +2152,6 @@ const HTML_TEMPLATE: &str = r##"<!doctype html>
           <div class="composer">
             <input type="file" id="skill-file-input" multiple accept=".md,.txt,.json,.js,.html,.css,.rs,.py,.toml,.yaml,.yml,.csv" hidden />
             <button type="button" class="composer-attach" id="skill-btn" aria-label="Attach skill files" title="Attach skill files">__IC_SPARKLE__</button>
-            <button type="button" class="composer-attach neon-chat-launch" data-neon-open aria-label="Design database from this chat" title="Neon database agent · use this chat">__IC_DATABASE__</button>
             <button type="button" class="composer-attach" id="wall-open" aria-label="Open Arena Wall" title="Arena Wall · manual provider bridge"><svg class="wall-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 3v6m6 0v6m-6 0v6"/></svg></button>
             <textarea id="chat-input" rows="1" aria-label="Ask mosh anything" aria-describedby="composer-help" placeholder="Ask mosh anything..."></textarea>
             <span class="composer-toolbar-label">Skills &amp; context</span>
@@ -2153,7 +2160,6 @@ const HTML_TEMPLATE: &str = r##"<!doctype html>
           <div class="composer-hint" id="composer-help"><span>Attach skills with the sparkle or drop files here</span><span>Enter to send · Shift + Enter for a new line</span></div>
         </div>
         <div class="quick-actions" id="quick-actions">
-          <button class="quick-action" data-neon-open>__IC_DATABASE__<span>Design a database</span></button>
           <button class="quick-action" id="create-agent-action">__IC_ZAP__<span>Create agent</span></button>
           <button class="quick-action" data-tab="tools">__IC_CUBE__<span>Run a tool</span></button>
           <button class="quick-action" data-tab="files">__IC_FOLDER__<span>Open project</span></button>
@@ -2163,7 +2169,7 @@ const HTML_TEMPLATE: &str = r##"<!doctype html>
 
     <!-- AGENTS VIEW -->
     <section class="view" id="view-agents" style="overflow-y:auto">
-      <header class="page-heading"><button class="btn neon-plug" data-neon-open>Open Neon database agent</button><h1>Your agents</h1><p>Specialists for whatever comes next. You stay in control.</p></header>
+      <header class="page-heading"><h1>Your agents</h1><p>Specialists for whatever comes next. You stay in control.</p></header>
       <div class="card" style="margin-bottom:14px">
         <div class="row" style="justify-content:space-between;margin-bottom:16px"><h3 style="margin:0">Local specialists <span class="tag" id="nav-agents-badge">0/13</span></h3><button class="btn ghost" onclick="openAgentPicker()">__IC_PLUS__ Add agent</button></div>
         <p style="font-size:12px;color:var(--muted);margin-bottom:12px">
@@ -2330,14 +2336,14 @@ const HTML_TEMPLATE: &str = r##"<!doctype html>
     <section id="wall-send-stage" hidden><div class="field"><label for="wall-prompt">Problem for Arena</label><textarea id="wall-prompt" rows="5" maxlength="24000" placeholder="Describe the hard problem you want to send…"></textarea></div><button class="btn ghost" id="wall-preview">Preview this chat’s memory &amp; skills</button><div class="field"><label for="wall-context">Exact context preview (nothing is shared by default)</label><textarea id="wall-context" rows="5" readonly></textarea></div><label class="wall-consent"><input type="checkbox" id="wall-share" /> Include the context shown above with this prompt.</label><p class="hint">Review for secrets before sending. Database URLs are redacted, but arbitrary secrets are not automatically detectable. Only the selected chat is used. Pairing does not send any prompt.</p><div class="dialog-actions"><button class="btn" id="wall-send">Send to wall · wait for Arena</button></div></section>
     <p class="neon-warning" id="wall-error" role="alert"></p><div class="dialog-actions"><button class="btn ghost" id="wall-revoke" hidden>Revoke wall &amp; cancel pending request</button></div>
   </dialog>
-  <dialog id="neon-dialog" aria-labelledby="neon-title" class="neon-dialog">
-    <div class="dialog-head"><div><span class="neon-eyebrow">LOCAL AGENT · POSTGRESQL</span><h2 id="neon-title">Neon Database Architect</h2></div><button class="icon-btn" id="neon-close" aria-label="Close Neon agent">__IC_CLOSE__</button></div>
-    <p class="neon-intro">From your idea to a reviewed schema. You stay in control of every database change.</p><p class="hint" id="neon-context-label"></p>
-    <ol class="neon-steps" aria-label="Database setup progress"><li data-neon-step>Purpose</li><li data-neon-step>Plug in</li><li data-neon-step>Plan &amp; critique</li><li data-neon-step>Approve SQL</li><li data-neon-step>Summary</li></ol>
-    <div id="neon-purpose-stage"><h3>Is this database for testing, development, or do you want a production-ready database for your project?</h3><p class="hint">Choose first. We will not connect, ask the planner, or change anything until you grant permission.</p><div class="neon-purpose-grid"><button class="neon-purpose" data-neon-purpose="testing"><b>Testing</b><span>Small, isolated schema for experiments and validation.</span></button><button class="neon-purpose" data-neon-purpose="development"><b>Development</b><span>Clear relationships and constraints for building your project.</span></button><button class="neon-purpose" data-neon-purpose="production"><b>Production project</b><span>Review integrity, indexes and risks. Security, recovery and load testing still need your sign-off.</span></button></div></div>
-    <div id="neon-connection-stage" hidden><span class="tag" id="neon-purpose-label">Not selected</span><h3>Plug in your Neon database</h3><div class="field"><label for="neon-connection">Neon connection string</label><input type="password" id="neon-connection" autocomplete="off" spellcheck="false" placeholder="postgresql://user:password@ep-example.neon.tech/neondb?sslmode=require" /><span class="hint">Use a dedicated least-privilege role and a Neon branch appropriate for your purpose. TLS certificate verification is enforced. URLs that require channel binding are rejected because this connector cannot enforce it; never remove that requirement unless your security policy permits TLS-only authentication.</span></div><div class="neon-consent"><label><input type="checkbox" id="neon-access-consent" /> I grant this local agent access to connect and read schema metadata, and enable its local /agents package. This does not authorize SQL execution.</label><p class="hint">Your connection string stays in the local desk process, never in model prompts, saved chats or browser storage. A session expires within 30 minutes. No existing row data is read. No GitHub download occurs.</p></div><div class="dialog-actions"><button class="btn ghost" id="neon-back">Back</button><button class="btn neon-plug" id="neon-plug">__IC_DATABASE__ Plug in · grant access</button></div></div>
-    <div id="neon-work-stage" hidden><div class="neon-target"><span class="neon-live-dot"></span><div><b id="neon-target"></b><p class="hint">New isolated schema: <code id="neon-namespace"></code></p></div></div><p id="neon-summary"></p><div class="field"><label for="neon-requirements">Project needs or changes to the draft (optional)</label><textarea id="neon-requirements" rows="3" placeholder="For example: a multi-tenant project tracker with teams, members and tasks."></textarea><span class="hint">Mosh receives this chat’s recent messages, saved memory and skills, plus schema names/types—not your password or row data. Existing tables are never altered. Model plans compile to a restricted, additive SQL subset.</span></div><ul class="hint" id="neon-assumptions"></ul><div class="dialog-actions"><button class="btn" id="neon-plan">Draft schema &amp; ask Mosh to review</button></div><div id="neon-reviews"></div><section id="neon-sql-section" hidden><h3 id="neon-sql-label">Exact SQL proposed</h3><div id="neon-sql"></div></section><section id="neon-approval" class="neon-consent" hidden><h3>Your permission is the final step</h3><p>Nothing above authorizes execution. Read the SQL, then type <code id="neon-confirmation-text"></code>.</p><div class="field"><label for="neon-confirmation">Execution confirmation</label><input id="neon-confirmation" autocomplete="off" spellcheck="false" /></div><label><input type="checkbox" id="neon-execution-approval" /> I approve this exact SQL and the creation of this new schema.</label><label id="neon-production-row" hidden><input type="checkbox" id="neon-production-ack" /> I reviewed the production risks and will verify application access policies, backups/PITR and workload behavior separately.</label><div class="dialog-actions"><button class="btn" id="neon-execute" disabled>Approve &amp; create schema</button></div></section><p id="neon-result" class="neon-consent" role="status" hidden></p><button class="btn ghost" id="neon-new" hidden>Set up another database</button></div>
-    <p class="neon-warning" id="neon-notice" role="status" hidden></p><p class="neon-warning" id="neon-local-error" role="alert"></p><p id="neon-progress" class="neon-progress" role="status" hidden></p><div class="dialog-actions"><button class="btn ghost" id="neon-disconnect" hidden>Disconnect &amp; revoke access</button></div>
+  <dialog id="neon-dialog" aria-labelledby="neon-title">
+    <div class="dialog-head"><h2 id="neon-title">Connect to Neon</h2><button class="icon-btn" id="neon-close" aria-label="Close private connection prompt">__IC_CLOSE__</button></div>
+    <p>Paste the connection string privately. Everything else—inspection, planning, changes and SQL approval—happens in your chat.</p>
+    <div class="field"><label for="neon-connection">Neon PostgreSQL connection string</label><input type="password" id="neon-connection" autocomplete="off" spellcheck="false" placeholder="postgresql://user:password@ep-example.neon.tech/neondb?sslmode=require" /></div>
+    <label class="neon-check"><input type="checkbox" id="neon-access-consent" /> I grant connection and read-only schema inspection access. This does not approve row-data sharing or SQL changes.</label>
+    <p class="hint">Use a least-privilege role. Verified TLS is required. Credentials stay in expiring local process memory—not chat, model prompts or browser storage. Uses the bundled local /agents/neon_db agent; no GitHub download. URLs with channel_binding=require are rejected because this connector cannot enforce it; never weaken that policy without authorization.</p>
+    <p id="neon-error" class="neon-warning" role="alert"></p>
+    <div class="dialog-actions"><button class="btn neon-plug" id="neon-plug">Plug in · inspect schema</button></div>
   </dialog>
   <dialog id="agent-picker" aria-labelledby="agent-picker-title">
     <div class="dialog-head"><h2 id="agent-picker-title">Add a specialist</h2><button class="icon-btn" id="close-agent-picker" aria-label="Close agent picker">__IC_CLOSE__</button></div>

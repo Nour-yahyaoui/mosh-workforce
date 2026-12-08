@@ -1,88 +1,86 @@
-// Browser-only contract tests, shared with the compiled Rust UI. Neon API calls
-// are explicit fixtures here; neon-flow.py separately exercises real Postgres.
+// Chat-first Neon UI contract; neon-flow.py separately uses real Postgres.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 const require = createRequire(new URL('../../.cache/ui-tests/package.json', import.meta.url));
 export async function verifyNeonUi(page, directory) {
-  const calls = [];
-  if (!await page.evaluate(() => !!window.axe)) await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
-  const auditDialog = async () => {
-    const violations = await page.evaluate(async () => (await axe.run(document.querySelector('#neon-dialog'), { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] } })).violations);
-    assert.deepEqual(violations.map((item) => ({ id: item.id, targets: item.nodes.map((node) => node.target) })), []);
-  };
-  const connection = 'postgresql://fixture:never-persist-this-secret@ep-test.neon.tech/neondb?sslmode=require';
-  const sql = 'BEGIN;\nCREATE SCHEMA "mosh_preview";\nCREATE TABLE "mosh_preview"."projects" ("id" uuid PRIMARY KEY);\nCOMMIT;';
-  let run = { id: 'ui-test', chat_id: 'ui-chat', purpose: 'production', namespace: 'mosh_preview', phase: 'connected', host: 'ep-test.neon.tech', database: 'neondb', summary: '', assumptions: [], reviews: [], sql: null, hash: null, error: null };
-  await page.route('**/api/desk/neon/*', async (route) => {
-    const body = route.request().postDataJSON();
-    const action = route.request().url().split('/').at(-1);
-    calls.push({ action, body });
-    if (action === 'grant') {
-      assert.equal(body.access_granted, true); assert.equal(body.purpose, 'production'); assert.equal(body.connection_string, connection);
-      await route.fulfill({ json: { run, capability: 'temporary-memory-only-capability' } });
-    } else if (action === 'plan') {
-      run = { ...run, phase: 'ready', summary: 'Project tracker schema based on this chat.', assumptions: ['Separate access policies and recovery verification are needed.'], reviews: [
-        { approved: false, good: ['Project identifiers'], risks: ['Missing integrity'], changes: ['Add primary keys'] },
-        { approved: true, good: ['Primary keys and isolated namespace'], risks: ['Review application access policies'], changes: [] },
-      ], sql, hash: 'reviewed-sql-hash' };
-      await route.fulfill({ json: { run } });
-    } else if (action === 'execute') {
-      assert.equal(body.hash, 'reviewed-sql-hash'); assert.equal(body.confirmation, 'CREATE mosh_preview');
-      assert.equal(body.production_ack, true); assert.equal(body.execution_approved, true);
-      run = { ...run, phase: 'committed' };
-      await route.fulfill({ json: { run } });
-    } else if (action === 'revoke') await route.fulfill({ json: { disconnected: true } });
+  const calls=[];
+  let counter=9800, plans=0, run=null;
+  const chat={id:'neon-chat-ui-test',title:'Project database',messages:[],session_id:'test'};
+  const append=(text,interaction=null,role='assistant') => chat.messages.push({id:++counter,text,interaction,role,author:role==='user'?'YOU':'Mosh · Neon',status:'done',ts:Date.now(),skills:[]});
+  const connection='postgresql://fixture:never-persist-this-secret@ep-test.neon.tech/neondb?sslmode=require';
+  await page.route('**/api/desk/state',async(route)=>{
+    const response=await route.fetch(); const data=await response.json(); data.state.chats=[chat,...data.state.chats.filter((c)=>c.id!==chat.id)];
+    await route.fulfill({json:data});
   });
-  await page.setViewportSize({ width: 1568, height: 882 });
-  await page.evaluate(() => { goHome(); openNeonAgent(); });
-  assert.equal(await page.locator('.wave, [aria-label="waving hand"]').count(), 0);
-  assert.equal(await page.locator('#neon-purpose-stage').isVisible(), true);
-  assert.equal(await page.locator('#neon-connection').isVisible(), false);
-  assert.equal(calls.length, 0);
-  await auditDialog();
-  await page.screenshot({ path: `${directory}/neon-purpose-desktop.png` });
-  await page.locator('[data-neon-purpose="production"]').click();
+  await page.route('**/api/desk/chats/neon-chat-ui-test/send',async(route)=>{
+    const body=route.request().postDataJSON();append(body.message,null,'user');
+    if(chat.messages.length===1)append('Is this database for testing, development, or a production project?',{kind:'neon-purpose'});
+    else if(!run)append('Paste the connection string privately. I will inspect the current schema first.',{kind:'neon-connect',purpose:'production'});
+    else { run.phase='connected';run.hash=null; }
+    await route.fulfill({json:{mode:'neon',chat,neon_plan:run?.id||null}});
+  });
+  await page.route('**/api/desk/neon/*',async(route)=>{
+    const body=route.request().postDataJSON(),action=route.request().url().split('/').at(-1);calls.push({action,body});
+    if(action==='grant') {
+      assert.equal(body.connection_string,connection);assert.equal(body.access_granted,true);
+      run={id:'ui-test',chat_id:chat.id,purpose:'production',namespace:'mosh_preview',phase:'connected',host:'ep-test.neon.tech',database:'neondb',hash:null,sql:null};
+      append('Connected. pgsql.inspect found an empty database; no rows or schema were changed.',{kind:'neon-session',run_id:run.id,purpose:'production'});
+      return route.fulfill({json:{run,capability:'temporary-memory-only-capability'}});
+    }
+    if(action==='plan') {
+      plans++;run={...run,phase:'ready',approval_id:'approval-'+plans,hash:(plans===1?'a':'b').repeat(64),sql:`BEGIN;\nCREATE TABLE "public"."projects" ("id" uuid PRIMARY KEY${plans>1?', "description" text':''});\nCOMMIT;`};
+      append(`Here is the ${plans>1?'revised':'initial'} draft. Mosh reviewed integrity and indexes. Production access and recovery still need review.\n\nExact SQL proposed — nothing executed:\n\n\`\`\`sql\n${run.sql}\n\`\`\``,{kind:'neon-approval',run_id:run.id,purpose:'production',hash:run.hash,approval_id:run.approval_id});
+      return route.fulfill({json:{run}});
+    }
+    if(action==='execute') {
+      assert.equal(body.approval_id,'approval-2');assert.equal(body.hash,'b'.repeat(64));assert.equal(body.confirmation,'APPLY '+ 'b'.repeat(12));assert.equal(body.execution_approved,true);assert.equal(body.production_ack,true);
+      run.phase='committed';append('Completed. Exact SQL executed:\n\n```sql\n'+run.sql+'\n```\nDatabase access disconnected.',{kind:'neon-connect',purpose:'production'});
+      return route.fulfill({json:{run}});
+    }
+    if(action==='revoke')return route.fulfill({json:{disconnected:true}});
+  });
+  await page.setViewportSize({width:1568,height:882});
+  await page.evaluate((chat)=>{STATE.chats.unshift(chat);STATE.activeChatId=chat.id;switchTab('chat');renderActiveChat();},chat);
+  assert.equal(await page.locator('[data-neon-open],.neon-chat-launch,#neon-purpose-stage,#neon-reviews').count(),0,'no wizard or dedicated database launchers');
+  await page.locator('#chat-input').fill('Create a Neon database for my project tracker');await page.locator('#send-btn').click();
+  await page.locator('[data-neon-action="purpose"][data-purpose="production"]').click();
+  await page.locator('[data-neon-action="connect"]').click();
   await page.locator('#neon-connection').fill(connection);
+  assert.equal(await page.locator('#messages').textContent().then((t)=>t.includes('never-persist-this-secret')),false);
   await page.locator('#neon-plug').click();
-  await page.locator('#neon-local-error').filter({ hasText: 'Confirm database access' }).waitFor();
-  assert.equal(calls.length, 0, 'button cannot connect without access consent');
-  await page.locator('#neon-access-consent').check();
-  await page.locator('#neon-plug').click();
-  await page.locator('#neon-target').filter({ hasText: 'neondb' }).waitFor();
-  assert.equal(await page.locator('#neon-connection').inputValue(), '');
-  assert.equal(await page.locator('#neon-sql-section').isVisible(), false);
-  assert.equal(calls.filter((c) => c.action === 'execute').length, 0);
-  await page.locator('#neon-requirements').fill('Use project tracking context in this chat.');
-  await page.locator('#neon-plan').click();
-  await page.locator('#neon-approval').waitFor();
-  assert.equal(await page.locator('.neon-review').count(), 2);
-  assert.equal(await page.locator('#neon-sql code').textContent(), sql + '\n');
-  assert.equal(await page.locator('#neon-execute').isEnabled(), false);
-  await auditDialog();
-  await page.locator('#neon-sql-section').scrollIntoViewIfNeeded();
-  await page.screenshot({ path: `${directory}/neon-reviewed-sql-desktop.png` });
-  // These fixture secrets/capabilities must not be written by the UI to storage.
-  assert.equal(await page.evaluate(() => JSON.stringify(localStorage).includes('never-persist-this-secret') || JSON.stringify(localStorage).includes('temporary-memory-only-capability')), false);
-  await page.locator('#neon-confirmation').fill('CREATE mosh_preview');
-  await page.locator('#neon-execution-approval').check();
-  assert.equal(await page.locator('#neon-execute').isEnabled(), false, 'production needs its additional acknowledgement');
-  await page.locator('#neon-production-ack').check();
-  assert.equal(await page.locator('#neon-execute').isEnabled(), true);
-  assert.equal(calls.filter((c) => c.action === 'execute').length, 0);
-  await page.locator('#neon-execute').click();
-  await page.locator('#neon-result').filter({ hasText: 'Schema created successfully' }).waitFor();
-  assert.equal(calls.filter((c) => c.action === 'execute').length, 1);
-  assert.equal(await page.locator('#neon-approval').isVisible(), false);
-  await page.locator('#neon-new').click();
-  await page.setViewportSize({ width: 390, height: 844 });
-  await auditDialog();
-  await page.screenshot({ path: `${directory}/neon-purpose-mobile.png` });
-  assert.equal(await page.locator('#neon-dialog').evaluate((el) => el.scrollWidth <= el.clientWidth), true);
-  await page.locator('[data-neon-purpose="development"]').click();
-  assert.equal(await page.locator('#neon-dialog').evaluate((el) => el.scrollWidth <= el.clientWidth), true);
-  await page.keyboard.press('Escape');
-  assert.equal(await page.locator('#neon-dialog').isVisible(), false);
-  await page.evaluate(() => { NEON = { purpose: null, run: null, capability: null, busy: false }; });
-  await page.unroute('**/api/desk/neon/*');
-  await page.setViewportSize({ width: 1568, height: 882 });
+  await page.locator('#neon-error').filter({hasText:'Approve connection'}).waitFor();
+  assert.equal(calls.length,0,'no access without explicit consent');
+  if(!await page.evaluate(()=>!!window.axe))await page.addScriptTag({path:require.resolve('axe-core/axe.min.js')});
+  const audit=async(selector)=>{
+    const violations=await page.evaluate(async(selector)=>(await axe.run(document.querySelector(selector),{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}})).violations.map((v)=>({id:v.id,targets:v.nodes.map((n)=>n.target)})),selector);assert.deepEqual(violations,[]);
+  };
+  await audit('#neon-dialog');await page.screenshot({path:`${directory}/neon-private-connection.png`});
+  await page.locator('#neon-access-consent').check();await page.locator('#neon-plug').click();
+  await page.locator('[data-neon-form="execute"]').waitFor();await page.waitForFunction(()=>!STATE.busy);
+  assert.equal(await page.locator('#neon-dialog').isVisible(),false,'modal is only for connection');
+  assert.equal(await page.locator('#neon-connection').inputValue(),'');
+  assert.equal(calls.filter((c)=>c.action==='execute').length,0);
+  await page.locator('#chat-input').fill('Add an optional description field');await page.locator('#send-btn').click();
+  await page.locator('#messages').filter({hasText:'revised draft'}).waitFor();await page.waitForFunction(()=>!STATE.busy);
+  assert.equal(await page.locator('[data-neon-form="execute"]').count(),1,'only latest draft is approvable');
+  assert.equal(plans,2);
+  const form=page.locator('[data-neon-form="execute"]');
+  await form.locator('[name="confirmation"]').fill('APPLY '+ 'b'.repeat(12));
+  await form.locator('[name="execution"]').check();
+  assert.equal(await form.evaluate((f)=>f.checkValidity()),false,'production acknowledgement is required');
+  await form.locator('[name="production"]').check();
+  assert.equal(await form.evaluate((f)=>f.checkValidity()),true);
+  await audit('#messages');await page.screenshot({path:`${directory}/neon-chat-sql-approval.png`});
+  assert.equal(await page.evaluate(()=>JSON.stringify(localStorage).includes('temporary-memory-only-capability')||JSON.stringify(localStorage).includes('never-persist-this-secret')),false);
+  await page.setViewportSize({width:390,height:844});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await page.screenshot({path:`${directory}/neon-chat-mobile.png`});
+  await form.locator('button[type="submit"]').click();
+  await page.locator('#messages').filter({hasText:'Exact SQL executed'}).waitFor();await page.waitForFunction(()=>!STATE.busy);
+  assert.equal(calls.filter((c)=>c.action==='execute').length,1);
+  assert.equal(await page.locator('[data-neon-form="execute"]').count(),0);
+  assert.equal(await page.locator('#neon-dialog').isVisible(),false);
+  await page.unroute('**/api/desk/neon/*');await page.unroute('**/api/desk/chats/neon-chat-ui-test/send');await page.unroute('**/api/desk/state');
+  await page.evaluate(async()=>{NEON.clear();await fetchDeskState();goHome();});
+  await page.setViewportSize({width:1568,height:882});
 }

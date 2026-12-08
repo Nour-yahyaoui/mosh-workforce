@@ -130,6 +130,8 @@ pub struct OrchestrationRun {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ChatMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interaction: Option<serde_json::Value>,
     pub id: u64,
     pub role: String,
     pub author: String,

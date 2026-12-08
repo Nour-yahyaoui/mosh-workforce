@@ -1,112 +1,156 @@
-# Neon Database Architect
+# Neon in chat
 
-Open **Design a database** on Home, the database icon beside the active chat
-composer, or **Open Neon database agent** under Agents. The dialog identifies the
-chat whose context it uses; a connected session stays tied to that original chat.
-The waving-hand greeting icon has been removed; the personalized greeting remains.
+Neon database work is a **conversation**, not a separate dashboard or wizard.
+There is no database icon in the composer, no Home database shortcut, no progress
+stepper, and no schema/review/SQL blocks inside a setup modal. The **only modal**
+is the private connection-string input.
 
-## User flow
+## Normal flow
 
-1. **Purpose first:** testing, development, or production project. Opening the
-   dialog does not connect, install anything, or call a model.
-2. **Plug in:** paste a Neon PostgreSQL URL into the password field and explicitly
-   grant connection/metadata permission. The green button opens a verified-TLS
-   connection and reads database/schema/table/column/type metadata, not row data.
-   It also activates the bundled local `/agents/neon_db/manifest.json` package.
-   No GitHub download is performed. This does **not** grant execution permission.
-3. **Plan and critique:** optionally describe the project. The local `/agents`
-   broker attaches the selected chat's recent messages, saved memory and skills
-   and calls the new `neon_db` brain role. It does not use other chats. The planner
-   emits a typed schema; Rust validates it and compiles SQL. Mosh independently
-   critiques strengths, risks and required changes. A rejected proposal and its
-   review feed the next draft. At most three drafts run; unresolved issues or
-   model/network/JSON failures leave execution blocked. There is no fake offline
-   schema/reviewer approval.
-4. **Approve the exact SQL:** read/copy the SQL and review, type `CREATE <schema>`,
-   and check execution consent. Production additionally requires a risk-review
-   acknowledgement. A SHA-256 digest binds approval to the current compiled SQL.
-   Replanning invalidates the prior approval. No browser-supplied SQL is accepted.
-5. **Execute and explain:** the Rust broker creates a fresh isolated schema in a
-   transaction, then disconnects. The result and chat/local-memory audit show the
-   summary, object counts, Mosh's final strengths/risks and **exact SQL executed**.
-   A failed/interrupted commit acknowledgement is labelled **verification required**,
-   not success or a guaranteed rollback. That approval cannot be replayed.
+1. In an ordinary chat, ask, for example, **“Create a Neon database for my project
+   tracker”** or **“I want to edit my Neon database.”** The local desk recognizes
+   explicit English Neon/database requests; `/neon` is an explicit fallback. The
+   catalog's text-only **Discuss database in chat** action starts the same flow.
+2. Mosh asks **testing, development, or production** in the transcript, unless
+   you already specified the purpose in your request. Answer normally or use one
+   of the small inline choices. This does not connect or call the database model.
+3. Mosh displays **Connect to Neon privately** in its response. Click it, paste
+   your URL into the password input, and grant connection/schema-inspection
+   permission with the green **Plug in** button. Never paste the URL into chat;
+   the normal send route rejects PostgreSQL URLs before saving/forwarding them.
+4. The local Rust PostgreSQL tool connects with verified TLS and performs bounded
+   **read-only catalog inspection**: visible ordinary tables, columns/types,
+   nullability/defaults, constraints, indexes and schema names. It works when the
+   database is empty. Mosh reports the inventory in chat, then reasons about your
+   project using that inspection, the selected chat's recent messages, saved
+   memory and skills. Existing schemas are not treated as empty new databases.
+5. Mosh can ask follow-up questions or answer database questions in normal prose
+   instead of inventing a schema. For a concrete change, it emits a typed plan;
+   Rust validates/compiles it, and Mosh independently reviews the exact SQL,
+   strengths, risks and required changes. Up to three drafts may be reviewed.
+6. The explanation, review and **exact proposed SQL** appear as ordinary assistant
+   messages in the transcript. Say **“add optional notes”**, **“use the existing
+   projects table”**, or ask another question through the normal composer. The
+   next turn invalidates the previous approval before replanning; prior SQL stays
+   in the history, but only the latest current draft can be approved.
+7. Beneath the latest SQL message, type **APPLY <first 12 hash characters>** and
+   check execution consent. Production additionally requires a risk-review
+   acknowledgement. Approval is bound to the **entire SHA-256 SQL digest**, not
+   just the typed prefix. A fresh approval revision ID also prevents replay after
+   re-planning even when the resulting SQL is identical. No modal is opened for planning, review or execution.
+8. Before writes, the tool re-inspects the catalog. Drift or inspection failure
+   blocks execution and asks you to re-plan/re-approve. Otherwise it executes only
+   the exact Rust-compiled SQL inside one bounded transaction. An explanation and
+   **exact executed SQL** are saved in this chat and local memory, then access is
+   disconnected. Reconnect privately for a subsequent database operation.
 
-Close/Escape hides the dialog but does not pretend to revoke a live session or
-undo execution. Reopen it in the same tab to **Disconnect & revoke access**.
-Refreshing loses the tab's capability; server access expires after 30 minutes,
-and idle expired sessions are physically closed by the periodic cleanup worker.
-An already executing bounded transaction is not undone by closing the dialog.
+The database thread remains scoped to its original chat. **Disconnect database**
+revokes access and returns that thread to normal chat. Switching chats does not
+move its connection or give another chat its capability. Deleting a chat revokes
+its idle/planning/inspection connection; deletion is blocked while its approved
+SQL is already executing. Follow-up planning uses
+the local installed `/agents/neon_db` gateway, not a GitHub download or a separate
+cloud SQL executor. The bundled package is enabled only by Plug in consent.
 
-## Credentials and permissions
+## Reading actual contents
 
-- Enter the connection string **only in the agent's private connection field**,
-  not in chat. No user connection string is committed to this repository.
-- The URL/password is not returned by the API, written to chat/artifacts/storage,
-  or sent to the planner. DB URLs appearing in reference chat/memory/skills are
-  redacted before model calls. This is not a general-purpose arbitrary-secret
-  detector: do not place unrelated credentials in chat or skills.
-- URLs must use `postgres`/`postgresql`, a username/password/database, a
-  `*.neon.tech` hostname, and default PostgreSQL port 5432. TLS certificate and
-  hostname verification is always enforced, even for `sslmode=require` URLs.
-- The SQLx connector does **not** implement required SCRAM channel binding.
-  `channel_binding=require` therefore **fails closed**, not silently downgraded.
-  Use a compatible client if your policy requires channel binding. Only choose
-  a TLS-only Neon URL deliberately if your policy permits it. `sslmode=disable`,
-  arbitrary libpq options, alternative host parameters and non-Neon hosts are
-  rejected. `channel_binding=prefer/disable` is accepted with verified TLS.
-- Use a dedicated role with only CONNECT and schema-creation privileges on the
-  intended database/branch. Never use an owner/superuser credential unnecessarily.
-  The workflow does not modify database users or grant itself more privileges.
-- Capabilities and connection pools are memory-only and expire in 30 minutes.
-  There are at most eight in-flight/active grants per desk process. Routes require
-  same-origin browser intent plus an unguessable per-run capability after grant;
-  these values are not included in general desk state or logs.
-- This is an additional guard for the Neon workflow, not a replacement for securing
-  the whole local desk. Keep it on a trusted machine/network. A hostile process or
-  script running as the same local user/origin can access that user's resources.
+Catalog inspection does **not** read row values. If you need rows as evidence,
+expand **Read sample rows (optional)** below the latest database message:
 
-## SQL scope and production limitations
+- Enter an inspected `schema.table`, for example `public.projects`.
+- Explicitly permit **reading and sharing** a bounded sample with this chat/AI.
+- The `pgsql.inspect` tool constructs its own SELECT, in a read-only transaction,
+  for at most five rows and at most 2,000 displayed characters per row. An empty
+  table is reported as empty. This is not a full-table export or a COUNT query.
+- The exact SELECT and displayed sample appear in the transcript. They become
+  ordinary local chat/memory content and may be used by subsequent model calls.
+  Context windows remain bounded, so the model may receive only excerpts.
+- Sampling invalidates a previous SQL approval. Ask Mosh to revise using the new
+  evidence and approve the new SQL before any writes.
 
-The model cannot return arbitrary executable SQL. Its strict schema JSON allows
-1–12 tables, up to 24 columns/table, one primary key per table, optional unique
-columns, within-plan foreign keys and bounded indexes. Types are uuid, text,
-integer, bigint, boolean, numeric(18,2), timestamp with time zone and jsonb.
-Defaults are restricted to generated UUIDs, current timestamps and booleans.
-Identifiers are constrained and quoted. Foreign-key indexes are added as needed.
+**Inspect the privacy implications first.** Neither schemas/defaults nor rows are
+universally secret-free. PostgreSQL URLs are redacted, but arbitrary secrets are
+not automatically detectable. Do not share sensitive rows with a model unless
+allowed by your policy. No row-data sharing occurs simply by connecting.
 
-The server compiles only CREATE SCHEMA, CREATE TABLE, in-namespace ADD FOREIGN KEY,
-and CREATE INDEX. No DROP/DELETE, data updates/inserts, arbitrary expressions,
-functions, extensions, role changes, external references or destructive migrations
-are supported. Every run uses a newly generated `mosh_<random>` namespace, never
-`IF NOT EXISTS` to adopt existing objects. Existing tables are not modified.
-Transaction settings include a 15-second statement timeout, 2-second lock timeout
-and `search_path=pg_catalog`; the execution future has a 90-second overall timeout.
+## Supported changes
 
-**Production is a review target, not a certification.** Application roles/RLS
-policies, secret rotation, branching, backups/PITR, migrations, privacy/compliance,
-capacity and workload testing remain project-specific work. These are disclosed
-in the UI and review; this first version does not provision them automatically.
-Use a test/development Neon branch first, review the generated SQL, and arrange
-an appropriate recovery plan before touching a production project.
+Models never supply executable SQL. The strict typed compiler supports:
 
-## Deployment and verification
+- New tables, either in a verified existing user schema (`target_schema`) or a
+  fresh server-chosen `mosh_<random>` namespace. Existing table names cannot be
+  silently adopted. A fresh namespace uses CREATE SCHEMA without IF NOT EXISTS.
+- Exactly one primary key per new table, restricted defaults, unique columns,
+  within-plan foreign keys and bounded indexes. Foreign-key indexes are added.
+- **Existing ordinary tables:** add nullable columns without defaults, primary
+  keys, uniqueness or references; create indexes on inspected columns. These
+  operations can preserve existing data without silently backfilling it.
+- Types: uuid, text, integer, bigint, boolean, numeric(18,2), timestamp with time
+  zone and jsonb. New-table defaults: generated UUID, current time and booleans.
 
-Both components must be updated: `server/` contains the new brain role and
-`mosh-desk/` contains the local broker, DB connector and embedded UI. Start the
-updated desk with `make desk`. An older brain without `neon_db` fails closed.
+There is no DROP/DELETE/UPDATE/INSERT, rename/type-change operation, arbitrary
+expression, function, extension, role change, external foreign key, destructive
+migration or data backfill support. Unsupported edits remain blocked, not
+silently approximated. User identifiers are lowercase ASCII, 1–48 characters,
+and quoted by Rust. Edits can target only inspected non-system ordinary tables.
 
-Browser tests exercise the UI against explicit Neon API fixtures, including the
-first-question gate, green permission flow, review history, SQL preview, typed
-approval, production acknowledgement, mobile layout and WCAG checks. They run
-against both the embedded fixture and the compiled Rust UI. Those mocked UI tests
-do not prove connectivity to a live Neon account.
+Limits: up to 12 new tables, 24 columns/table, six declared indexes/table, 1–4
+columns/index, and 12 additive existing-table operations per draft. Catalog
+inspection is bounded to 128 schemas, 1,000 columns/constraints/indexes each and
+200 KB serialized metadata; exceeding a bound blocks rather than pretending the
+unread part is empty. Use a narrower-privilege role/branch for larger databases.
 
-The separate real-binary integration test uses a disposable PostgreSQL role/schema
-and an offline planner/reviewer. It checks consent/origin/capability gates,
-revision, memory use, actual DDL, exact SQL/hash approvals, production checks,
-concurrent/replayed execution, failure boundaries, revocation and secret redaction.
-CI uses its Postgres service, never a user's Neon database:
+Transactions use a 15-second statement timeout, 2-second lock timeout and
+`search_path=pg_catalog`; the execution future has a 90-second overall timeout.
+Inspection/row sampling have their own read-only transactions and timeouts.
+Drift detection is an additional guard, not a substitute for PostgreSQL locking:
+a concurrent change after the check can still fail the transaction. A lost
+COMMIT acknowledgement is **verification required**, never falsely promised as
+success/rollback and never automatically replayed.
+
+## Connection/security boundaries
+
+- Use a dedicated least-privilege role on the intended Neon database/branch, with
+  only the CONNECT/CREATE/USAGE/SELECT/ownership privileges actually needed for
+  the approved operations. Do not unnecessarily use an owner/superuser account.
+- URLs must be postgres/postgresql with username, password, database, `.neon.tech`
+  host and default port 5432. Arbitrary libpq parameters/alternate hosts are
+  rejected. Verified TLS/certificate/hostname checking is always enforced.
+- SQLx cannot enforce SCRAM `channel_binding=require`; those URLs fail closed.
+  Use a compatible client if required by policy. Only intentionally choose a
+  verified-TLS-only URL if your policy permits it. `sslmode=require/verify-full`
+  and `channel_binding=prefer/disable` are the supported URL parameters.
+- URLs/passwords and per-run capabilities are process/tab-memory only, excluded
+  from saved message interactions, general desk state, normal logs and model
+  requests. Interactions save only chat controls/purpose, run ID and SQL hash.
+  The connection input is cleared on submit, close and Escape.
+- Refreshing the tab loses its capability: reconnect privately rather than
+  resurrect an execution approval from saved HTML. Successful reconnect replaces
+  an idle old connection in that same chat, but not an in-flight operation.
+- Capabilities expire after 30 minutes; a periodic cleanup physically closes
+  expired idle pools. Maximum eight in-flight/active grants per desk process.
+  Requests require matching browser-origin intent and, for tool operations,
+  a random capability. Approval is consumed under a mutex before I/O.
+- Read/plan/revoke/execute races fail closed; revocation is not an undo button for
+  an already executing transaction. Closing the private input does not falsely
+  claim to cancel an already authorized connection attempt. If that completes
+  after close, its original chat records the connection; resume/disconnect there.
+- These guards are not authentication for the entire local desk. Keep the machine,
+  origin and network trusted; hostile same-origin code/processes have the user's
+  resources. Credentials entered into the wrong application cannot be protected
+  by this broker.
+
+**Production is a review target, not a certification.** Application roles/RLS,
+privacy/compliance, secret rotation, branching, backups/PITR, migrations, recovery,
+capacity and workload testing remain project-specific work. Start on a test or
+development branch and arrange recovery before production changes.
+
+## Updating and verification
+
+Update both the Rust brain (`server/`, new conversational role instructions) and
+local desk (`mosh-desk/`), then restart with `make desk`. Old saved chats deserialize
+without interaction metadata. Existing non-Neon chat, Arena Wall, streaming and
+agent-download permission behavior remain separate.
 
 ```bash
 cargo test --manifest-path mosh-desk/Cargo.toml
@@ -116,9 +160,20 @@ NEON_TEST_ADMIN_URL='postgresql://test_user:test_password@127.0.0.1:5432/test_da
   python3 mosh-desk/tests/neon-flow.py
 ```
 
-The test launches a child desk with `MOSH_NEON_ALLOW_LOCAL_TEST_DB=1`, which permits
-loopback PostgreSQL without TLS for this **local test only**. Do not set that flag
-on a real deployment. Integration cleanup drops only its own random schemas/role.
-SQLx unit tests also check identifier/default/reference restrictions and DB URL
-validation without making any network calls. No live Neon account is required
-for CI, and no live Neon account has been verified by these tests.
+CI runs the real compiled desk against disposable PostgreSQL and an offline
+planner/reviewer, never a user's Neon database. It checks consent/origin/capability,
+natural chat entry, no DSN persistence, conversational replies, bounded opt-in row
+sampling, real existing-table edits preserving rows, revisions/stale approvals,
+production checks, exact SQL, concurrency/replay, drift blocking, revocation and
+credential isolation. Compiler units reject destructive/unknown/uninspected edits.
+
+The browser suites use explicit Neon API fixtures for both the template and
+compiled UI. They check no DB launchers/wizard remain, a connection-only modal,
+ordinary transcript planning/revisions, latest-only inline SQL approval, exact
+hash/production consent, credential isolation, mobile layout and WCAG checks.
+These tests do not prove a live Neon account connection.
+
+Local PostgreSQL tests explicitly set `MOSH_NEON_ALLOW_LOCAL_TEST_DB=1` on their
+child process, permitting loopback without TLS for that test only. Never enable
+that flag on a real deployment. No live Neon credentials or account were used to
+verify this feature.

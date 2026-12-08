@@ -1,7 +1,8 @@
 # Neon Database Architect
 
-An explicitly permission-gated local database workflow. Start it from **Design a
-database** in mosh-desk or the Neon action under Agents. All model calls use the
+An explicitly permission-gated local database workflow. Start by asking to create/edit a Neon database in the normal mosh-desk chat,
+or type `/neon`. Only the private connection input is a modal; inspection,
+questions, edits, review and approval stay in the transcript. All model calls use the
 local `/agents` broker with current-chat memory/skills; credentials stay in the
 local Rust connection manager. Only the local desk executes the exact reviewed,
 Rust-compiled SQL after fresh user approval. See `mosh-desk/NEON.md` for security,

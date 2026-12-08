@@ -62,15 +62,15 @@ agent execution or tool permission is implied. This is a manual HTTPS/polling
 bridge, not an always-on Arena server. See [WALL.md](WALL.md) for the required
 environment keys, private worker bundle, network-access constraints and tests.
 
-## Neon database agent
+## Neon database conversations
 
-Use **Design a database** on Home or **Open Neon database agent** under Agents.
-The flow asks purpose first, requests connection permission with a green Plug in
-button, plans from current-chat memory, gets Mosh's critique, and separately asks
-for approval of the exact SQL before creating an isolated schema. Credentials
-stay in expiring local memory, never model context or saved chat. See [NEON.md](NEON.md)
-for the full flow, supported SQL, verified TLS/channel-binding limitations,
-production-readiness caveats, and real-Postgres verification.
+Ask **“Create a Neon database for my project”** or **“Edit my Neon database”** in
+chat (or use `/neon`). Mosh asks the purpose, then offers a private connection
+button/input. Inspection, follow-up questions, schema edits, review and exact-SQL
+approval happen in the transcript through the normal composer—not a wizard.
+Row samples require separate explicit read/share consent. Existing-table edits
+are additive and validated against the inspected catalog. See [NEON.md](NEON.md)
+for supported edits, credentials/TLS, permissions, drift detection and tests.
 
 ## Workspace
 
