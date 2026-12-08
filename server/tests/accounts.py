@@ -33,7 +33,7 @@ def request(url,body=None,opener=None,headers=None):
     raw=r.read().decode()
     try:value=json.loads(raw)
     except json.JSONDecodeError:value=raw
-    return r.status,value,dict(r.headers)
+    return r.status,value,{k.lower():v for k,v in r.headers.items()}
 def browser():return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 def main():
     global WHO
@@ -66,7 +66,7 @@ def main():
             location=desk+'/auth/login'
             for _ in range(3):
                 status,_,headers=request(location,opener=stepped);assert status==302,(location,status)
-                location=headers['Location']
+                location=headers['location']
             assert location.startswith(brain+'/auth/github/callback?')
             assert request(location)[0]==400,'callback stolen into a different browser must fail'
             assert request(location,opener=stepped)[0]==400,'OAuth state cannot be replayed'
@@ -74,7 +74,7 @@ def main():
             location=desk+'/auth/login'
             for _ in range(4):
                 status,_,headers=request(location,opener=stepped);assert status==302,(location,status)
-                location=headers['Location']
+                location=headers['location']
             code=urllib.parse.parse_qs(urllib.parse.urlparse(location).query)['code'][0]
             assert request(brain+'/auth/exchange',{'code':code,'verifier':'0'*64})[0]==400
             assert request(brain+'/api/sessions',headers={'Authorization':'Bearer '+code})[0]==401
