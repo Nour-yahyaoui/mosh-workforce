@@ -1289,7 +1289,7 @@ async fn auth_gate(mut req:actix_web::dev::ServiceRequest,next:actix_web::middle
         match auth.scoped(req.request(),&base).await{
             Ok(state)=>{let mut data=actix_web::dev::Extensions::new();data.insert(state);req.add_data_container(std::rc::Rc::new(data));},
             Err(error)=>{
-                if req.path()=="/"{return Ok(req.into_response(HttpResponse::Ok().insert_header(("Cache-Control","no-store")).content_type("text/html; charset=utf-8").body(include_str!("../../shared/login.html").replace("__LOGIN_URL__","/auth/login"))));}
+                if req.path()=="/"{return Ok(req.into_response(HttpResponse::Ok().insert_header(("Cache-Control","no-store")).content_type("text/html; charset=utf-8").body(include_str!("../../../shared/login.html").replace("__LOGIN_URL__","/auth/login"))));}
                 return Ok(req.into_response(HttpResponse::Unauthorized().insert_header(("Cache-Control","no-store")).json(json!({"error":error,"login_url":"/auth/login"}))));
             }
         }

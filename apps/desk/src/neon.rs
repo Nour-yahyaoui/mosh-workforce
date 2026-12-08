@@ -154,7 +154,7 @@ async fn grant_inner(req: &HttpRequest, app: &AppState, mut body: Grant) -> Resu
     // no agent is downloaded from GitHub and no dependency appears in /agents silently.
     let directory = app.storage.agents_dir.join("neon_db");
     tokio::fs::create_dir_all(&directory).await.map_err(|_| failure(StatusCode::INTERNAL_SERVER_ERROR, "Could not activate the local Neon agent"))?;
-    tokio::fs::write(directory.join("manifest.json"), include_str!("../../registry/agents/neon_db/manifest.json")).await
+    tokio::fs::write(directory.join("manifest.json"), include_str!("../../../registry/agents/neon_db/manifest.json")).await
         .map_err(|_| failure(StatusCode::INTERNAL_SERVER_ERROR, "Could not activate the local Neon agent"))?;
     let id = Uuid::new_v4().to_string();
     let capability = Uuid::new_v4().to_string();
