@@ -255,9 +255,11 @@ async fn chat(req: actix_web::HttpRequest, body: web::Json<ChatRequest>, state: 
     // on the attempt rather than on success: a request that fails mid-stream has still
     // reached the provider and been billed.
     if role == provider::Role::Coding {
+        let visitor = provider_routes::header(&req, "x-mosh-visitor")
+            .unwrap_or_else(|| "anonymous".to_string());
         let owner = quota::owner_for(
             provider_routes::header(&req, "x-mosh-account").as_deref(),
-            &provider_routes::header(&req, "x-mosh-visitor").unwrap_or_else(|| "anonymous".into()),
+            &visitor,
         );
         let plan = mosh_quota::Plan::parse(provider_routes::header(&req, "x-mosh-plan").as_deref());
         match state.meter.claim(&owner, plan).await {

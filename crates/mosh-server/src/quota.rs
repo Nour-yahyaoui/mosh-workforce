@@ -28,16 +28,20 @@ use crate::db::Db;
 use crate::lock::lock;
 
 /// Requests per account per local day, plus who is on which plan.
+///
+/// `Clone` shares the same counters — `Arc` around the map and the pool — so a scoped
+/// workspace enforces one global limit rather than one per account object.
+#[derive(Clone)]
 pub struct Meter {
     policy: Policy,
     /// `(owner, date) -> used`. Only used when no database is configured.
-    memory: Mutex<HashMap<(String, String), u32>>,
+    memory: std::sync::Arc<Mutex<HashMap<(String, String), u32>>>,
     db: Db,
 }
 
 impl Meter {
     pub fn new(policy: Policy, db: Db) -> Self {
-        Self { policy, memory: Mutex::new(HashMap::new()), db }
+        Self { policy, memory: std::sync::Arc::new(Mutex::new(HashMap::new())), db }
     }
 
     pub fn policy(&self) -> Policy {
@@ -61,7 +65,7 @@ impl Meter {
         let resets_at = calendar::resets_at(now);
         let allowance = self.policy.allowance(plan);
 
-        let granted = match self.db.pool() {
+        let granted: Option<u32> = match self.db.pool() {
             Some(pool) => {
                 let claimed: Option<(i32,)> = sqlx::query_as(
                     "INSERT INTO usage_days (owner, day, used, plan)
@@ -82,7 +86,7 @@ impl Meter {
                     "Usage metering is unavailable, so heavy work is paused. Try again shortly."
                         .to_string()
                 })?
-                .map(|(used,): (i32,)| used.max(0) as u32);
+                .map(|row: (i32,)| row.0.max(0) as u32);
                 claimed
             }
             None => {
