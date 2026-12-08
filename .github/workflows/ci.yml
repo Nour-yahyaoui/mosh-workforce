@@ -214,7 +214,8 @@ jobs:
               if src in (".", "./"): continue
               if not pathlib.Path(src).exists():
                   errors.append(f"COPY source missing: {src}")
-          stages = dict(re.findall(r"^FROM (\S+) AS (\S+)", df, re.M))
+          # Alias is the second group; two stages legitimately share the `chef` base.
+          stages = {alias for _, alias in re.findall(r"^FROM (\S+) AS (\S+)", df, re.M)}
           for need in ("chef", "planner", "builder", "runtime"):
               if need not in stages:
                   errors.append(f"missing stage: {need}")
