@@ -1,12 +1,13 @@
 // Wall UI contract only; crates/mosh-server/tests/wall_flow.py checks the real broker/transport.
 import assert from 'node:assert/strict';
+import { takeRoute } from './route-guard.mjs';
 import { createRequire } from 'node:module';
 const require = createRequire(new URL('../../../.cache/ui-tests/package.json', import.meta.url));
 export async function verifyWallUi(page, directory) {
   const calls = [];
   let slowPair = false;
   let session = { session_id: null, status: 'Not paired' };
-  await page.route('**/api/desk/wall/*', async (route) => {
+  const releaseWall = await takeRoute(page, '**/api/desk/wall/*', async (route) => {
     const action = route.request().url().split('/').at(-1);
     const body = route.request().postDataJSON();
     calls.push({ action, body });
@@ -90,6 +91,6 @@ export async function verifyWallUi(page, directory) {
   await page.locator('#wall-revoke').click();
   await page.locator('#wall-pair-stage').waitFor();
   await page.keyboard.press('Escape');
-  await page.unroute('**/api/desk/wall/*');
+  await releaseWall();
   await page.setViewportSize({width:1568,height:882});
 }

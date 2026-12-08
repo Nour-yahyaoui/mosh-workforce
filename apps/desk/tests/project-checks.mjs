@@ -1,5 +1,6 @@
 // Shared by fixture and compiled Rust browser suites; no OS commands are run.
 import assert from 'node:assert/strict';
+import { takeRoute } from './route-guard.mjs';
 export async function verifyProjectFolder(page) {
   const saved=await page.evaluate(()=>({chats:STATE.chats,activeChatId:STATE.activeChatId}));
   const id='project-ui-test';let creates=0,exists=false;
@@ -9,7 +10,7 @@ export async function verifyProjectFolder(page) {
     }
     await route.fulfill({json:{workspace:exists?{id:'test-project-id',root:'/private/projects/test-project-id'}:null}});
   };
-  await page.route('**/api/desk/chats/'+id+'/workspace',handler);
+  const releaseWorkspace = await takeRoute(page,'**/api/desk/chats/'+id+'/workspace',handler);
   try {
     await page.evaluate((id)=>{STATE.chats=[{id,title:'Project test',messages:[]}];STATE.activeChatId=id;switchTab('files');},id);
     await page.locator('#project-workspace-status').filter({hasText:'No project folder linked'}).waitFor();
@@ -26,7 +27,7 @@ export async function verifyProjectFolder(page) {
     await page.locator('#project-workspace-status').filter({hasText:'Select an existing chat'}).waitFor();
     assert.equal(await page.locator('#create-project-btn').isDisabled(),true);
   } finally {
-    await page.unroute('**/api/desk/chats/'+id+'/workspace',handler);
+    await releaseWorkspace();
     await page.evaluate((saved)=>{STATE.chats=saved.chats;STATE.activeChatId=saved.activeChatId;switchTab('chat');renderActiveChat();},saved);
   }
 }

@@ -1,6 +1,7 @@
 // These checks exercise the real Enter handler with the network deliberately
 // blocked at creation AND send, shared by the compiled and fixture browser runs.
 import assert from 'node:assert/strict';
+import { takeRoute } from './route-guard.mjs';
 export async function verifyInstantSend(page) {
   await page.evaluate(() => {
     window.__instantOriginal={chats:STATE.chats,activeChatId:STATE.activeChatId,skills:STATE.pendingSkills,send:sendMessage};
@@ -19,7 +20,7 @@ export async function verifyInstantSend(page) {
   let sendGate=new Promise((resolve)=>{releaseSend=resolve;});
   const chat={id:'instant-regression',title:'Optimistic turn',messages:[],session_id:'test-session'};
   const state=async(route)=>route.fulfill({json:{state:{chats:[chat],user:'Nour',brain_url:'',activity:[],usage:{}},local_agents:[]}});
-  await page.route('**/api/desk/state',state);
+  const releaseState = await takeRoute(page,'**/api/desk/state',state);
   const create=async(route)=>{await createGate;await route.fulfill({json:chat});};
   const send=async(route)=>{
     sent++;assert.equal(route.request().postDataJSON().message,'Show me immediately');
@@ -27,8 +28,8 @@ export async function verifyInstantSend(page) {
     chat.messages=[{id:99201,role:'user',text:'Show me immediately',ts:Date.now()},{id:99202,role:'assistant',text:'Server result arrived.',status:'done',ts:Date.now()}];
     await route.fulfill({json:{chat,mode:'test'}});
   };
-  await page.route('**/api/desk/chats',create);
-  await page.route('**/api/desk/chats/instant-regression/send',send);
+  const releaseCreateRoute = await takeRoute(page,'**/api/desk/chats',create);
+  const releaseSendRoute = await takeRoute(page,'**/api/desk/chats/instant-regression/send',send);
   try {
     await page.locator('#chat-input').fill('Show me immediately');
     await page.locator('#chat-input').press('Enter');
@@ -69,9 +70,9 @@ export async function verifyInstantSend(page) {
     assert.equal(sent,2);
   } finally {
     releaseCreate();releaseSend();
-    await page.unroute('**/api/desk/chats',create);
-    await page.unroute('**/api/desk/chats/instant-regression/send',send);
-    await page.unroute('**/api/desk/state',state);
+    await releaseCreateRoute();
+    await releaseSendRoute();
+    await releaseState();
     await page.evaluate(()=>{
       const saved=window.__instantOriginal;
       STATE.chats=saved.chats;STATE.activeChatId=saved.activeChatId;STATE.pendingSkills=saved.skills;
@@ -82,7 +83,7 @@ export async function verifyInstantSend(page) {
   // spinner forever or a silent lost composer. Retrying creates the server chat.
   let tries=0;
   const fail=async(route)=>{tries++;await route.fulfill({status:503,json:{error:'Offline creation test'}});};
-  await page.route('**/api/desk/chats',fail);
+  const releaseFail = await takeRoute(page,'**/api/desk/chats',fail);
   try {
     await page.evaluate(()=>{STATE.activeChatId=null;renderActiveChat();});
     await page.locator('#chat-input').fill('Recover this message');
@@ -94,7 +95,7 @@ export async function verifyInstantSend(page) {
     await page.evaluate(()=>window.__instantDone);
     assert.equal(tries,2,'retry of a temporary chat must attempt creation again');
   } finally {
-    await page.unroute('**/api/desk/chats',fail);
+    await releaseFail();
     await page.evaluate(()=>{
       const saved=window.__instantOriginal;
       STATE.chats=saved.chats;STATE.activeChatId=saved.activeChatId;STATE.pendingSkills=saved.skills;

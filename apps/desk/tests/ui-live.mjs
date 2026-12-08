@@ -13,6 +13,7 @@ import { verifyOrchestrationCards } from './orchestration-checks.mjs';
 import { verifyProjectFolder } from './project-checks.mjs';
 import { verifyConversation } from './conversation-checks.mjs';
 import { verifyInstantSend, verifyLatestPrompt, verifyPromptPreference } from './instant-send-checks.mjs';
+import { step } from './route-guard.mjs';
 import { verifyStreamingExperience } from './streaming-checks.mjs';
 import { verifyNeonUi } from './neon-ui-checks.mjs';
 import { verifyWallUi } from './wall-ui-checks.mjs';
@@ -156,16 +157,16 @@ try {
   assert.equal(state.skills[0].name, 'brand.md');
   assert.equal(await desktop.locator('.home-welcome').isVisible(), false);
 
-  await verifyProjectFolder(desktop);
-  await verifyOrchestrationCards(desktop);
-  await verifyConversation(desktop, screenshots);
-  await verifyInstantSend(desktop);
-  await verifyLatestPrompt(desktop);
-  await verifyStreamingExperience(desktop, screenshots);
-  await verifyNeonUi(desktop, screenshots);
-  await verifyWallUi(desktop, screenshots);
+  await step('project folder', () => verifyProjectFolder(desktop));
+  await step('orchestration cards', () => verifyOrchestrationCards(desktop));
+  await step('conversation', () => verifyConversation(desktop, screenshots));
+  await step('instant send', () => verifyInstantSend(desktop));
+  await step('latest prompt', () => verifyLatestPrompt(desktop));
+  await step('streaming', () => verifyStreamingExperience(desktop, screenshots));
+  await step('neon', () => verifyNeonUi(desktop, screenshots));
+  await step('wall', () => verifyWallUi(desktop, screenshots));
 
-  await verifyPromptPreference(desktop);
+  await step('prompt preference', () => verifyPromptPreference(desktop));
   mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: 'light', reducedMotion: 'reduce' });
   mobile.on('pageerror', (error) => errors.push(error.message));
   await mobile.goto(base);

@@ -1,5 +1,6 @@
 // Presentation/protocol regressions shared by fixture and compiled-app browser runs.
 import assert from 'node:assert/strict';
+import { takeRoute } from './route-guard.mjs';
 export async function verifyStreamingExperience(page, directory) {
   await page.setViewportSize({ width: 1568, height: 882 });
   const title = 'A complete conversation title that wraps in the left history panel rather than stealing height above the transcript';
@@ -48,7 +49,7 @@ export async function verifyStreamingExperience(page, directory) {
   let checks = 0;
   let online = false;
   let status = 200;
-  await page.route('**/api/desk/brain-health', async (route) => {
+  const releaseHealth = await takeRoute(page, '**/api/desk/brain-health', async (route) => {
     checks++;
     await new Promise((resolve) => setTimeout(resolve, 200));
     await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ ok: online }) });
@@ -75,13 +76,13 @@ export async function verifyStreamingExperience(page, directory) {
   });
   assert(Math.max(...alignment) - Math.min(...alignment) < 1, JSON.stringify(alignment));
   assert.equal(await page.locator('.status-chevron').count(), 0);
-  await page.unroute('**/api/desk/brain-health');
+  await releaseHealth();
 
   // Simulate a single large provider delta. Transport can finish immediately,
   // but presentation must visibly progress instead of replacing the full answer.
   const text = '# A calmer response\n\n' + 'مرحبا 🌍 café — read at your own pace. '.repeat(50) + '\n\n```rust\nfn main() { println!("hello"); }\n```\n';
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.route('**/api/desk/chats/stream-ui-test/stream', (route) => route.fulfill({
+  const releaseStream = await takeRoute(page, '**/api/desk/chats/stream-ui-test/stream', (route) => route.fulfill({
     contentType: 'text/event-stream',
     body: `: heartbeat\r\n\r\ndata: ${JSON.stringify({ type: 'word', word: text })}\r\n\r\ndata: {"type":"done"}`,
   }));
@@ -115,7 +116,7 @@ export async function verifyStreamingExperience(page, directory) {
   assert.equal(await page.locator('#stream-toolbar').getAttribute('data-state'),'done');
   assert.match(await page.locator('#stream-status').textContent(),/✓ Step complete/);
   assert.equal(await page.locator('#msg-9102').getAttribute('aria-busy'), 'false');
-  await page.unroute('**/api/desk/chats/stream-ui-test/stream');
+  await releaseStream();
 
   // Byte-fragmented UTF-8 and CRLF, explicit provider error, and early EOF.
   // A controlled fetch stream lets us split in the middle of an emoji/frame.

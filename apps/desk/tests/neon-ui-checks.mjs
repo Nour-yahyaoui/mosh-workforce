@@ -1,5 +1,6 @@
 // Chat-first Neon UI contract; neon-flow.py separately uses real Postgres.
 import assert from 'node:assert/strict';
+import { takeRoute } from './route-guard.mjs';
 import { createRequire } from 'node:module';
 const require = createRequire(new URL('../../../.cache/ui-tests/package.json', import.meta.url));
 export async function verifyNeonUi(page, directory) {
@@ -8,18 +9,18 @@ export async function verifyNeonUi(page, directory) {
   const chat={id:'neon-chat-ui-test',title:'Project database',messages:[],session_id:'test'};
   const append=(text,interaction=null,role='assistant') => chat.messages.push({id:++counter,text,interaction,role,author:role==='user'?'YOU':'Mosh · Neon',status:'done',ts:Date.now(),skills:[]});
   const connection='postgresql://fixture:never-persist-this-secret@ep-test.neon.tech/neondb?sslmode=require';
-  await page.route('**/api/desk/state',async(route)=>{
+  const releaseState = await takeRoute(page,'**/api/desk/state',async(route)=>{
     const response=await route.fetch(); const data=await response.json(); data.state.chats=[chat,...data.state.chats.filter((c)=>c.id!==chat.id)];
     await route.fulfill({json:data});
   });
-  await page.route('**/api/desk/chats/neon-chat-ui-test/send',async(route)=>{
+  const releaseSend = await takeRoute(page,'**/api/desk/chats/neon-chat-ui-test/send',async(route)=>{
     const body=route.request().postDataJSON();append(body.message,null,'user');
     if(chat.messages.length===1)append('Is this database for testing, development, or a production project?',{kind:'neon-purpose'});
     else if(!run)append('Paste the connection string privately. I will inspect the current schema first.',{kind:'neon-connect',purpose:'production'});
     else { run.phase='connected';run.hash=null; }
     await route.fulfill({json:{mode:'neon',chat,neon_plan:run?.id||null}});
   });
-  await page.route('**/api/desk/neon/*',async(route)=>{
+  const releaseNeon = await takeRoute(page,'**/api/desk/neon/*',async(route)=>{
     const body=route.request().postDataJSON(),action=route.request().url().split('/').at(-1);calls.push({action,body});
     if(action==='grant') {
       assert.equal(body.connection_string,connection);assert.equal(body.access_granted,true);assert.equal(body.save_connection,true);assert.equal(body.use_saved,false);
@@ -121,7 +122,7 @@ export async function verifyNeonUi(page, directory) {
   await page.waitForFunction(()=>!STATE.busy);
   assert.equal(plans,3,'follow-up edit plans without another connection grant');
   assert.equal(calls.filter((c)=>c.action==='grant').length,1);
-  await page.unroute('**/api/desk/neon/*');await page.unroute('**/api/desk/chats/neon-chat-ui-test/send');await page.unroute('**/api/desk/state');
+  await releaseNeon();await releaseSend();await releaseState();
   await page.evaluate(async()=>{NEON.clear();await fetchDeskState();goHome();});
   await page.setViewportSize({width:1568,height:882});
 }

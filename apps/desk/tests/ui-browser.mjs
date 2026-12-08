@@ -9,6 +9,7 @@ import { verifyOrchestrationCards } from './orchestration-checks.mjs';
 import { verifyProjectFolder } from './project-checks.mjs';
 import { verifyConversation } from './conversation-checks.mjs';
 import { verifyInstantSend, verifyLatestPrompt, verifyPromptPreference } from './instant-send-checks.mjs';
+import { step } from './route-guard.mjs';
 import { verifyStreamingExperience } from './streaming-checks.mjs';
 import { verifyNeonUi } from './neon-ui-checks.mjs';
 import { verifyWallUi } from './wall-ui-checks.mjs';
@@ -132,14 +133,14 @@ try {
   await page.locator('.chat-item').first().click();
   assert.equal(await page.locator('.home-welcome').isVisible(), false);
 
-  await verifyProjectFolder(page);
-  await verifyOrchestrationCards(page);
-  await verifyConversation(page, '.cache/ui-screenshots');
-  await verifyInstantSend(page);
-  await verifyLatestPrompt(page);
-  await verifyStreamingExperience(page, '.cache/ui-screenshots');
-  await verifyNeonUi(page, '.cache/ui-screenshots');
-  await verifyWallUi(page, '.cache/ui-screenshots');
+  await step('project folder', () => verifyProjectFolder(page));
+  await step('orchestration cards', () => verifyOrchestrationCards(page));
+  await step('conversation', () => verifyConversation(page, '.cache/ui-screenshots'));
+  await step('instant send', () => verifyInstantSend(page));
+  await step('latest prompt', () => verifyLatestPrompt(page));
+  await step('streaming', () => verifyStreamingExperience(page, '.cache/ui-screenshots'));
+  await step('neon', () => verifyNeonUi(page, '.cache/ui-screenshots'));
+  await step('wall', () => verifyWallUi(page, '.cache/ui-screenshots'));
 
   // Both mobile themes fit without horizontal overflow; controls remain usable.
   for (const width of [320, 390, 768]) {
@@ -206,7 +207,7 @@ try {
   await page.evaluate(() => applyTheme('dark'));
   await page.emulateMedia({ colorScheme: 'light' });
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
-  await verifyPromptPreference(page);
+  await step('prompt preference', () => verifyPromptPreference(page));
   assert.deepEqual(errors, []);
   console.log('PASS: desktop/mobile themes, accessibility, persistence, system preference, tools, files, skills, chat/history, agent approval, compact/growing composer geometry, safe Markdown, exact clipboard copies, reading scroll preservation, and legacy message contrast (7:1 minimum).');
 } catch (error) {

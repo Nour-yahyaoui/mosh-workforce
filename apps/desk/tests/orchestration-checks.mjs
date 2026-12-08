@@ -1,6 +1,7 @@
 // Issue #346: the card and topology render in separate JavaScript scopes.
 // Exercise the real state-refresh -> transcript -> card path in both browser suites.
 import assert from 'node:assert/strict';
+import { takeRoute } from './route-guard.mjs';
 export async function verifyOrchestrationCards(page) {
   const original = await page.evaluate(() => ({chatId:STATE.activeChatId,tab:STATE.activeTab}));
   const chat = {id:'orchestration-render-regression',title:'Orchestration rendering',messages:[],session_id:'test'};
@@ -12,7 +13,7 @@ export async function verifyOrchestrationCards(page) {
       installed_now:true,mechanics:[{phase:'plan',label:'Plan'}],active_phase:'plan',output:'',
     }],
   };
-  await page.route('**/api/desk/state',async(route)=>{
+  const releaseState = await takeRoute(page,'**/api/desk/state',async(route)=>{
     const response=await route.fetch();const data=await response.json();
     data.state.chats=[chat,...data.state.chats.filter((c)=>c.id!==chat.id)];
     await route.fulfill({json:data});
@@ -37,7 +38,7 @@ export async function verifyOrchestrationCards(page) {
     await page.evaluate(()=>fetchDeskState());
     assert.match(await page.locator('#orch-orchestration-regression-run .stage-badge').textContent(),/^✓ /);
   } finally {
-    await page.unroute('**/api/desk/state');
+    await releaseState();
     await page.evaluate(async(original)=>{
       STATE.activeChatId=original.chatId;
       await fetchDeskState();switchTab(original.tab);
