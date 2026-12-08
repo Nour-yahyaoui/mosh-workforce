@@ -122,10 +122,19 @@ jobs:
           PY
 
       - name: License and advisory audit (cargo-deny)
-        uses: EmbarkStudios/cargo-deny-action@v2
-        with:
-          command: check licenses bans sources advisories
-          manifest-path: Cargo.toml
+        run: |
+          python3 - <<'PY'
+          import subprocess, sys
+          subprocess.run(["cargo", "install", "cargo-deny", "--locked", "--version", "0.16.4"], check=True)
+          p = subprocess.run(["cargo", "deny", "check", "licenses", "bans", "sources", "advisories"],
+                             capture_output=True, text=True)
+          print(p.stdout, flush=True)
+          print(p.stderr, file=sys.stderr, flush=True)
+          if p.returncode:
+              detail = (p.stdout + p.stderr)[-12000:].replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print("::error title=cargo-deny failed::" + detail, flush=True)
+          sys.exit(p.returncode)
+          PY
 
       - name: Enforce the per-file size limits
         run: |
