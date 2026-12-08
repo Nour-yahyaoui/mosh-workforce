@@ -11,7 +11,7 @@
 ##
 
 # ---- Build stage ----
-FROM rust:stable-slim AS builder
+FROM rust:stable-bookworm AS builder
 
 WORKDIR /build
 
