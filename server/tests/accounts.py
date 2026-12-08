@@ -81,7 +81,7 @@ def main():
             assert request(location,opener=stepped)[0]==400,'consumed handoff cannot be used by original browser'
             abandoned=admin.execute('SELECT id FROM mosh_accounts WHERE github_id=%s',(WHO,)).fetchone()
             if abandoned:ids.append(abandoned[0])
-            users=[browser(),browser()];accounts=[];remote=[];local=[]
+            users=[browser(),browser()];accounts=[];remote=[];local=[];skills=[]
             for user in users:
                 WHO+=1
                 status,_,_=request(desk+'/auth/login',opener=user);assert status==200,status
@@ -93,18 +93,20 @@ def main():
                 status,chat,_=request(desk+'/api/desk/chats',{},user,{'Origin':desk});assert status==200,chat
                 local.append(chat['id']);remote.append(chat['session_id'])
                 assert remote[-1].startswith(account['id']+':'),chat
-                status,_,_=request(desk+'/api/desk/skills',{'name':'private.md','content':'private-account-'+account['id']},user,{'Origin':desk})
-                assert status==200,(status,_)
+                status,skill,_=request(desk+'/api/desk/skills',{'name':'private.md','content':'private-account-'+account['id']},user,{'Origin':desk})
+                assert status==200,(status,skill)
+                skills.append(skill['id'])
                 # Test account storage independently of model/tool availability.
                 status,state,_=request(desk+'/api/desk/state',opener=user);assert status==200
                 assert len(state['state']['chats'])==1
-                assert [s['content'] for s in state['skills']]==['private-account-'+account['id']]
+                assert [s['id'] for s in state['skills']]==[skill['id']]
             a,b=users
             state=request(desk+'/api/desk/state',opener=a)[1]
             assert [c['id'] for c in state['state']['chats']]==[local[0]]
             files=request(desk+'/api/desk/all-files',opener=a)[1]['files']
             own=next(f for f in files if f.startswith('skill:'))
-            assert request(desk+'/api/desk/local-file?'+urllib.parse.urlencode({'key':own}),opener=a)[0]==200
+            status,contents,_=request(desk+'/api/desk/local-file?'+urllib.parse.urlencode({'key':own}),opener=a)
+            assert status==200 and contents['content']=='private-account-'+accounts[0]['id']
             assert request(desk+'/api/desk/local-file?'+urllib.parse.urlencode({'key':own}),opener=b)[0]==404
             assert request(desk+'/api/desk/chats/'+local[0]+'/send',{'message':'cross account'},b,{'Origin':desk})[0]==404
             assert request(desk+'/api/desk/config',{'brain_url':'https://evil.example','token':'steal','user':'spoof'},a,{'Origin':desk})[0]==403
