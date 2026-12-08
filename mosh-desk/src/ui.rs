@@ -2043,7 +2043,34 @@ window.invokeSelectedTool = async function() {
 
 // ---- Files & Workspace Artifacts Tab --------------------------------------
 
+// Project creation is explicit, local-only, and separate from artifact browsing.
+async function loadProjectWorkspace() {
+  const id=STATE.activeChatId, button=$('create-project-btn'), status=$('project-workspace-status');
+  const hosted=document.documentElement.dataset.workspaceHost==='brain';
+  button.hidden=hosted;button.disabled=true;button.textContent='Create project folder';
+  status.textContent=hosted?'Project folders are local-desk only for now.':!id||id.startsWith('pending-chat-')?'Select an existing chat first.':'Checking this chat’s project…';
+  if(hosted || !id || id.startsWith('pending-chat-'))return;
+  try {
+    const response=await fetch('/api/desk/chats/'+encodeURIComponent(id)+'/workspace');
+    const data=await response.json();
+    if(STATE.activeChatId!==id)return;
+    if(!response.ok)throw new Error(data.error||'Could not inspect project');
+    status.textContent=data.workspace?'Project '+data.workspace.id+' · '+data.workspace.root:'No project folder linked. Creation needs your confirmation. Existing chat artifacts stay separate.';
+    button.disabled=!!data.workspace;button.textContent=data.workspace?'Project folder ready':'Create project folder';
+  }catch(error){status.textContent=error.message;}
+}
+$('create-project-btn').addEventListener('click',async()=>{
+  const id=STATE.activeChatId;
+  if(!id || id.startsWith('pending-chat-') || !confirm('Create a project folder for this chat inside private mosh-desk storage? No project files will be read or edited; no commands will run.'))return;
+  $('create-project-btn').disabled=true;
+  try {
+    const response=await fetch('/api/desk/chats/'+encodeURIComponent(id)+'/workspace',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({approved:true})});
+    const data=await response.json();if(!response.ok)throw new Error(data.error||'Could not create project');
+    await loadProjectWorkspace();
+  }catch(error){$('project-workspace-status').textContent=error.message;$('create-project-btn').disabled=false;}
+});
 async function loadFilesTab(autoOpenKey) {
+  loadProjectWorkspace();
   const r = await fetch('/api/desk/all-files');
   const j = await r.json();
   const items = j.files || [];
@@ -2468,6 +2495,7 @@ const HTML_TEMPLATE: &str = r##"<!doctype html>
     <!-- FILES VIEW -->
     <section class="view" id="view-files">
       <header class="page-heading"><h1>Your workspace</h1><p>Projects, generated files, and the skills you bring along.</p><button class="text-link" data-tab="tools">Explore tools →</button></header>
+      <div class="card" style="margin-bottom:14px"><h3>Project folder · selected chat</h3><p id="project-workspace-status" class="hint" role="status" style="overflow-wrap:anywhere">Select a chat to inspect its project.</p><button type="button" class="btn ghost" id="create-project-btn" disabled>Create project folder</button><p class="hint">Folder setup only. File access, editing, terminal execution and app preview are not enabled yet.</p></div>
       <div class="split">
         <div class="col">
           <h3 style="font-size:11px;letter-spacing:1.5px;color:var(--muted);text-transform:uppercase;margin-bottom:10px">Workspace Artifacts, Uploaded Skills &amp; Brain Files</h3>

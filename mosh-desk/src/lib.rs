@@ -12,6 +12,7 @@ mod neon_pg;
 mod orchestrator;
 mod registry;
 mod storage;
+mod project;
 mod ui;
 mod sse;
 
@@ -1231,6 +1232,7 @@ pub async fn run() -> std::io::Result<()> {
 pub fn configure_workspace(config:&mut web::ServiceConfig){
     config
         .service(get_build_info)
+        .configure(project::routes)
         .configure(neon::routes)
         .configure(wall::routes)
         .service(inspect_agents_gateway)

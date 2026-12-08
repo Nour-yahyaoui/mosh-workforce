@@ -81,7 +81,7 @@ def main():
             assert request(location,opener=stepped)[0]==400,'consumed handoff cannot be used by original browser'
             abandoned=admin.execute('SELECT id FROM mosh_accounts WHERE github_id=%s',(WHO,)).fetchone()
             if abandoned:ids.append(abandoned[0])
-            users=[browser(),browser()];accounts=[];remote=[];local=[];skills=[]
+            users=[browser(),browser()];accounts=[];remote=[];local=[];skills=[];projects=[]
             for user in users:
                 WHO+=1
                 status,_,_=request(desk+'/auth/login',opener=user);assert status==200,status
@@ -92,6 +92,14 @@ def main():
                 assert not state['state']['chats']
                 status,chat,_=request(desk+'/api/desk/chats',{},user,{'Origin':desk});assert status==200,chat
                 local.append(chat['id']);remote.append(chat['session_id'])
+                endpoint=desk+'/api/desk/chats/'+chat['id']+'/workspace'
+                assert request(endpoint,opener=user)[1]['workspace'] is None
+                assert request(endpoint,{'approved':False},user,{'Origin':desk})[0]==403
+                assert request(endpoint,{'approved':True,'root':'/tmp/unapproved'},user,{'Origin':desk})[0]==400
+                status,project,_=request(endpoint,{'approved':True},user,{'Origin':desk})
+                assert status==200 and project['workspace']['id'],project
+                projects.append(project['workspace']['id'])
+                assert request(endpoint,opener=user)[1]['workspace']['id']==projects[-1]
                 assert remote[-1].startswith(account['id']+':'),chat
                 status,skill,_=request(desk+'/api/desk/skills',{'name':'private.md','content':'private-account-'+account['id']},user,{'Origin':desk})
                 assert status==200,(status,skill)
@@ -101,6 +109,10 @@ def main():
                 assert len(state['state']['chats'])==1
                 assert [s['id'] for s in state['skills']]==[skill['id']]
             a,b=users
+            assert projects[0]!=projects[1]
+            assert request(desk+'/api/desk/chats/'+local[0]+'/workspace',opener=b)[0]==404
+            assert request(desk+'/api/desk/chats/'+local[0]+'/workspace',{'approved':True},b,{'Origin':desk})[0]==404
+            assert request(desk+'/api/desk/chats/'+local[0]+'/workspace',{'approved':True},a,{'Origin':'https://evil.example'})[0]==403
             state=request(desk+'/api/desk/state',opener=a)[1]
             assert [c['id'] for c in state['state']['chats']]==[local[0]]
             files=request(desk+'/api/desk/all-files',opener=a)[1]['files']
@@ -138,6 +150,9 @@ def main():
                 status,chat,_=request(brain+'/api/desk/chats',{},headers=h)
                 assert status==200 and chat['session_id'].startswith(accounts[index]['id']+':'),chat
                 online_chats.append(chat['id'])
+                endpoint=brain+'/api/desk/chats/'+chat['id']+'/workspace'
+                assert request(endpoint,headers=h)[0]==403
+                assert request(endpoint,{'approved':True},headers=h)[0]==403
                 status,skill,_=request(brain+'/api/desk/skills',{'name':'online.md','content':'hosted-private-'+accounts[index]['id']},headers=h)
                 assert status==200,skill
                 online_skills.append(skill['id'])

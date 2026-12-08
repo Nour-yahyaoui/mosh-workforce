@@ -19,6 +19,23 @@ blocks. Copy/download retains the displayed source; TS/TSX/Rust downloads use
 `.ts`/`.tsx`/`.rs`. This is a lightweight lexer, not compilation or execution.
 SQL highlighting remains available; unsupported languages render as escaped text.
 
+## Project folder foundation
+
+Select a chat, open **Files** (via **Open project**), then choose **Create project
+folder** and confirm. Merely opening Files or rejecting confirmation creates
+nothing. This allocates one managed folder under `<desk-data>/projects/<uuid>`
+(account mode: `<desk-data>/accounts/<account-id>/projects/<uuid>`), with a durable
+`workspace_id` on the chat. Existing artifacts are not moved into this folder.
+
+This step does **not** provide a file tree, file editing, shell execution, Next.js
+setup, previews, or `.env` credentials yet. Arbitrary existing-folder attachment
+is not supported. The hosted brain denies project-folder access through the API.
+Directories with symlinks, redirected paths, or invalid IDs fail closed; a missing
+bound folder is not silently recreated. These checks are not an OS sandbox and
+cannot defend against a hostile process modifying the filesystem as the same OS
+user. Deleting a chat retains its project folder to avoid silently losing work;
+keep a backup and remove retained folders manually when appropriate.
+
 ## Run
 
 ```bash
