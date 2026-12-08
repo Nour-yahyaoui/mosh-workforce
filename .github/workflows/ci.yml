@@ -90,13 +90,17 @@ jobs:
           files = [f for f in tracked if not f.startswith("crates/mosh-server/")]
           failed = []
           for f in files:
-              p = subprocess.run(["rustfmt", "--edition", "2021", "--check", f],
+              # `--config-path` makes the project style apply no matter where the file
+              # lives; without it rustfmt silently falls back to its own defaults.
+              style = ["--config-path", "rustfmt.toml"]
+              p = subprocess.run(["rustfmt", "--edition", "2021", *style, "--check", f],
                                  capture_output=True, text=True)
               print(p.stdout, p.stderr, flush=True)
               if p.returncode:
                   failed.append(f)
-                  shaped = subprocess.run(["rustfmt", "--edition", "2021", "--emit", "stdout", f],
-                                          capture_output=True, text=True)
+                  shaped = subprocess.run(
+                      ["rustfmt", "--edition", "2021", *style, "--emit", "stdout", f],
+                      capture_output=True, text=True)
                   # Emit the exact formatted source so it can be applied without a local toolchain.
                   body = shaped.stdout[:6000].replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
                   print(f"::error file={f},title=rustfmt wants this content::{body}", flush=True)
