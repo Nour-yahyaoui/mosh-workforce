@@ -752,3 +752,70 @@ dialog::backdrop { background: #0008; backdrop-filter: blur(4px); }.dialog-head 
 @media(max-width:760px) { .neon-dialog { padding: 18px; }.neon-dialog .dialog-actions { flex-wrap: wrap; }.neon-dialog .btn { max-width: 100%; white-space: normal; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
 
+
+/* ---- Tier control ------------------------------------------------------- */
+/* One row above the composer: which tier this message goes to, and how much of the
+   daily heavy-work grant is left. Deliberately quiet — a reminder, not a warning. */
+.composer-tier {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 6px 2px;
+  flex-wrap: wrap;
+}
+.tier-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 11px 4px 9px;
+  border: 1px solid var(--line, rgba(127, 127, 127, 0.28));
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted, inherit);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.6;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+.tier-toggle:hover { border-color: currentColor; }
+.tier-toggle:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.tier-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.45;
+}
+.tier-toggle[aria-pressed='true'] {
+  color: var(--fg, inherit);
+  border-color: currentColor;
+  background: rgba(127, 127, 127, 0.1);
+}
+.tier-toggle[aria-pressed='true'] .tier-dot { opacity: 1; }
+.tier-toggle[disabled] { opacity: 0.55; cursor: not-allowed; }
+.tier-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+}
+.tier-meter-bar {
+  display: inline-block;
+  width: 54px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(127, 127, 127, 0.22);
+  overflow: hidden;
+}
+.tier-meter-bar > i {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: inherit;
+  background: currentColor;
+  transition: width 0.25s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tier-toggle, .tier-meter-bar > i { transition: none; }
+}

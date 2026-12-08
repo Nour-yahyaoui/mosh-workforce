@@ -38,6 +38,7 @@ struct MemSession {
     messages: Vec<SessionMessage>,
 }
 
+#[derive(Clone)]
 pub struct Db {
     pool: Option<PgPool>,
     memory: Arc<Mutex<HashMap<String, MemSession>>>,
@@ -78,6 +79,19 @@ impl Db {
                                 role TEXT NOT NULL,
                                 content TEXT NOT NULL,
                                 created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                            )",
+                        )
+                        .execute(&pool)
+                        .await;
+                        // One row per owner per local day. `used` is incremented with a
+                        // conditional UPDATE so concurrent requests cannot overspend it.
+                        let _ = sqlx::query(
+                            "CREATE TABLE IF NOT EXISTS usage_days (
+                                owner TEXT NOT NULL,
+                                day TEXT NOT NULL,
+                                used INTEGER NOT NULL DEFAULT 0,
+                                plan TEXT NOT NULL DEFAULT 'free',
+                                PRIMARY KEY (owner, day)
                             )",
                         )
                         .execute(&pool)

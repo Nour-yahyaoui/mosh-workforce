@@ -531,6 +531,7 @@ function switchTab(tab) {
   if (tab === 'activity') renderActivityView();
   if (tab === 'usage') renderUsageView();
   if (tab === 'settings') { hydrateSettingsView(); loadProviderTiers(); }
+
 }
 
 // ---- Chats & Skill Uploads ------------------------------------------------
@@ -981,7 +982,10 @@ async function sendMessage() {
 async function streamDirectBrainChat(chatId, assistantMsgId, message, skillIds) {
   const resp = await fetch(`/api/desk/chats/${encodeURIComponent(chatId)}/stream`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ assistant_msg_id: assistantMsgId, message, skill_ids: skillIds }),
+    body: JSON.stringify({
+      assistant_msg_id: assistantMsgId, message, skill_ids: skillIds,
+      role: tierSelected() ? 'coding' : 'thinking',
+    }),
   });
   if (!resp.ok || !resp.body) throw new Error('Chat HTTP ' + resp.status);
   const reader = resp.body.getReader();
@@ -1527,6 +1531,57 @@ compWrap.addEventListener('drop', (e) => {
   if (e.dataTransfer?.files?.length) handleSkillFileInput(e.dataTransfer.files);
 });
 
+// ---- Tier control ---------------------------------------------------------
+// The message goes to "planning" or "coding". Coding is heavy work (code, diffs,
+// refactors) and is metered per day; the meter is shown before it runs out, not after.
+function tierSelected() {
+  return $('tier-toggle')?.getAttribute('aria-pressed') === 'true';
+}
+
+function renderTierToggle() {
+  const toggle = $('tier-toggle'), label = $('tier-label');
+  if (!toggle || !label) return;
+  const coding = tierSelected();
+  toggle.setAttribute('aria-pressed', coding ? 'true' : 'false');
+  toggle.title = coding
+    ? 'Heavy work: uses one of your daily coding requests'
+    : 'Planning and reasoning: unlimited';
+  label.textContent = coding ? 'Coding' : 'Planning';
+}
+
+function renderTierMeter(quota) {
+  const wrap = $('tier-meter'), fill = $('tier-meter-fill'), text = $('tier-meter-text');
+  if (!wrap || !fill || !text || !quota) return;
+  wrap.hidden = false;
+  fill.style.width = Math.max(0, Math.min(100, quota.percent_used || 0)) + '%';
+  const left = quota.remaining ?? 0;
+  text.textContent = left > 0
+    ? `${left} of ${quota.allowance} coding requests left today`
+    : `No coding requests left — resets at midnight (${quota.resets_at})`;
+  wrap.classList.toggle('spent', left <= 0);
+}
+
+async function loadQuota() {
+  try {
+    const response = await fetch('/api/desk/brain-proxy/quota', { signal: AbortSignal.timeout(10000) });
+    if (!response.ok) return;
+    const data = await response.json();
+    if (data && data.quota) renderTierMeter(data.quota);
+  } catch {
+    // Quiet: the meter is a courtesy, and the brain stays the authority on the limit.
+  }
+}
+
 fetchDeskState().catch(() => { renderActiveChat(); notify('Could not load your workspace. Check the connection in Settings.'); });
+renderTierToggle();
+$('tier-toggle')?.addEventListener('click', () => {
+  const next = !tierSelected();
+  $('tier-toggle').setAttribute('aria-pressed', next ? 'true' : 'false');
+  renderTierToggle();
+  if (next) loadQuota();
+  notify(next ? 'Coding tier on: heavy work, one daily request each time.' : 'Planning tier on: unlimited reasoning.');
+});
 checkBrainHealth();
 setInterval(checkBrainHealth, 30000);
+loadQuota();
+setInterval(loadQuota, 60000);

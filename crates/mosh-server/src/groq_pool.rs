@@ -34,9 +34,20 @@ pub fn configured_keys(mut get: impl FnMut(&str) -> Option<String>) -> Vec<Strin
     configured_keys_for("GROQ", &mut get)
 }
 
-/// Keys for any provider: `{prefix}_API_KEY_1..6`, trimmed and de-duplicated.
+/// Keys for any provider: `{prefix}_API_KEY`, then `{prefix}_API_KEY_1..6`, trimmed and
+/// de-duplicated.
+///
+/// The bare form is accepted first because it is what people actually type — a single
+/// `ARENA_API_KEY` in a hosting dashboard — and refusing it on a technicality would look
+/// like the key was rejected.
 pub fn configured_keys_for(prefix: &str, get: &mut impl FnMut(&str) -> Option<String>) -> Vec<String> {
     let mut keys = Vec::new();
+    if let Some(key) = get(&format!("{prefix}_API_KEY")) {
+        let key = key.trim();
+        if !key.is_empty() {
+            keys.push(key.to_owned());
+        }
+    }
     for slot in 1..=6 {
         if let Some(key) = get(&format!("{prefix}_API_KEY_{slot}")) {
             let key = key.trim();

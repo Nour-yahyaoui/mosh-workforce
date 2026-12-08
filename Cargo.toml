@@ -46,6 +46,7 @@ httpdate = "1"
 
 # Local crates.
 mosh-desk = { path = "apps/desk" }
+mosh-quota = { path = "crates/mosh-quota" }
 mosh-types = { path = "crates/mosh-types" }
 
 [profile.release]

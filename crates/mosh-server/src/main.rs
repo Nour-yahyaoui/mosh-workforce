@@ -22,12 +22,14 @@ mod agent;
 mod agents;
 mod auth;
 mod brain;
+mod channels;
 mod db;
 mod files;
 mod groq_pool;
 mod lock;
 mod provider;
 mod provider_routes;
+mod quota;
 mod sse;
 mod tools;
 mod wall;
@@ -45,6 +47,8 @@ use actix_cors::Cors;
 pub struct AppState {
     /// Every configured provider, by role. Chat resolves its provider through this.
     pub providers: provider::Registry,
+    /// The free daily grant for heavy work.
+    pub meter: quota::Meter,
     pub pool: std::sync::Arc<brain::KeyPool>,
     pub model: String,
     pub groq_url: String,
@@ -72,144 +76,6 @@ pub struct ChatRequest {
 }
 
 #[derive(Deserialize)]
-struct FileQuery {
-    name: String,
-}
-
-#[get("/")]
-async fn index() -> HttpResponse {
-    HttpResponse::Ok()
-        .content_type("text/html; charset=utf-8")
-        .insert_header(("Cache-Control","no-store"))
-        .body(mosh_desk::workspace_html(true))
-}
-
-#[get("/api/health")]
-async fn health() -> HttpResponse {
-    HttpResponse::Ok().json(json!({ "status": "ok" }))
-}
-
-#[get("/api/status")]
-async fn status(state: web::Data<AppState>) -> HttpResponse {
-    HttpResponse::Ok().json(json!({
-        "name": "mosh-brain",
-        "model": state.model,
-        "groq_url": state.groq_url,
-        "keys": state.pool.len(),
-        "models": state.pool.models(),
-        "routing": state.pool.status(),
-        "providers": state.providers.describe(),
-        "db": state.db.enabled(),
-        "agents": agents::agents_status(&state),
-    }))
-}
-
-// ---------------------------------------------------------------------------
-// Customer Support Agent — WhatsApp Cloud API
-// ---------------------------------------------------------------------------
-
-/// `GET /webhook/whatsapp` — verify the webhook subscription handshake.
-#[get("/webhook/whatsapp")]
-async fn whatsapp_verify(
-    q: web::Query<std::collections::HashMap<String, String>>,
-    state: web::Data<AppState>,
-) -> HttpResponse {
-    let mode = q.get("hub.mode").cloned().unwrap_or_default();
-    let token = q.get("hub.verify_token").cloned().unwrap_or_default();
-    let challenge = q.get("hub.challenge").cloned().unwrap_or_default();
-    match state.agent.verify(&mode, &token, &challenge) {
-        Some(c) => HttpResponse::Ok()
-            .content_type("text/plain; charset=utf-8")
-            .body(c),
-        None => HttpResponse::Forbidden().body("verification failed"),
-    }
-}
-
-/// `POST /webhook/whatsapp` — receive inbound WhatsApp messages. We acknowledge
-/// immediately and process in the background so Meta never times out / retries.
-#[post("/webhook/whatsapp")]
-async fn whatsapp_webhook(body: web::Bytes, state: web::Data<AppState>) -> HttpResponse {
-    let payload: Value = match serde_json::from_slice(&body) {
-        Ok(v) => v,
-        Err(e) => {
-            return HttpResponse::BadRequest()
-                .json(json!({ "error": format!("invalid json: {}", e) }))
-        }
-    };
-
-    if !state.agent.enabled() {
-        return HttpResponse::ServiceUnavailable().json(json!({
-            "error": "WhatsApp agent is not configured — set WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_ACCESS_TOKEN and WHATSAPP_VERIFY_TOKEN"
-        }));
-    }
-
-    let st = state.clone();
-    actix_web::rt::spawn(async move {
-        let summary = st.agent.handle_webhook(&st, &payload).await;
-        log::info!("[whatsapp-webhook] {}", summary);
-    });
-
-    HttpResponse::Ok().json(json!({ "status": "ok" }))
-}
-
-#[derive(Deserialize)]
-struct SupportTestRequest {
-    message: String,
-    #[serde(default)]
-    to: Option<String>,
-}
-
-/// `POST /api/agents/support/test` — run the support agent on a message and
-/// return the reply. If `to` is given and WhatsApp is configured, also send it.
-#[post("/api/agents/support/test")]
-async fn support_test(
-    body: web::Json<SupportTestRequest>,
-    state: web::Data<AppState>,
-) -> HttpResponse {
-    let msg = body.message.trim().to_string();
-    if msg.is_empty() {
-        return HttpResponse::BadRequest().json(json!({ "error": "empty message" }));
-    }
-    let wa_id = body
-        .to
-        .clone()
-        .unwrap_or_else(|| "test-customer".to_string());
-
-    let reply = state.agent.generate_reply(&state, &wa_id, &msg).await;
-
-    let sent = match &body.to {
-        Some(to) if state.agent.enabled() => {
-            match state.agent.send_text(to, &reply).await {
-                Ok(()) => Some(true),
-                Err(e) => {
-                    log::error!("[support-test] send failed: {}", e);
-                    Some(false)
-                }
-            }
-        }
-        _ => None,
-    };
-
-    HttpResponse::Ok().json(json!({
-        "wa_id": wa_id,
-        "reply": reply,
-        "sent": sent,
-    }))
-}
-
-#[get("/api/agents/status")]
-async fn agents_status_handler(state: web::Data<AppState>) -> HttpResponse {
-    HttpResponse::Ok().json(agents::agents_status(&state))
-}
-
-#[derive(Deserialize)]
-struct ResearchRequest {
-    topic: String,
-    #[serde(default)]
-    focus: Option<String>,
-    #[serde(default)]
-    depth: Option<String>,
-}
 
 /// `POST /api/agents/research` — run a research query through the research
 /// agent and return a structured report. `focus` and `depth` are optional;
@@ -338,8 +204,33 @@ async fn run_tool(
     }
 }
 
+/// A refused heavy request: 429 with the reset time, so the client can say "tomorrow",
+/// or "in 4 hours", instead of showing a generic failure.
+fn quota_exhausted(decision: mosh_quota::Decision, status: serde_json::Value) -> HttpResponse {
+    let resets_at = match &decision {
+        mosh_quota::Decision::Exhausted { resets_at, .. } => resets_at.clone(),
+        _ => String::new(),
+    };
+    let seconds = status
+        .get("seconds_until_reset")
+        .and_then(serde_json::Value::as_i64)
+        .unwrap_or(0);
+    let hours = (seconds + 3599) / 3600;
+    HttpResponse::TooManyRequests()
+        .insert_header(("Cache-Control", "no-store"))
+        .insert_header(("Retry-After", seconds.to_string()))
+        .json(json!({
+            "error": format!(
+                "Your free heavy-work grant for today is used up. It resets in about {hours} hour(s), at midnight ({resets_at})."
+            ),
+            "code": "daily_grant_exhausted",
+            "quota": status,
+            "resets_at": resets_at,
+        }))
+}
+
 #[post("/api/chat")]
-async fn chat(body: web::Json<ChatRequest>, state: web::Data<AppState>) -> HttpResponse {
+async fn chat(req: actix_web::HttpRequest, body: web::Json<ChatRequest>, state: web::Data<AppState>) -> HttpResponse {
     let user_msg = body.message.trim().to_string();
     if user_msg.is_empty() {
         return HttpResponse::BadRequest().json(json!({ "error": "empty message" }));
@@ -352,6 +243,25 @@ async fn chat(body: web::Json<ChatRequest>, state: web::Data<AppState>) -> HttpR
         Ok(resolved) => resolved,
         Err(message) => return HttpResponse::BadRequest().json(json!({ "error": message })),
     };
+
+    // Heavy work is metered, and permission comes before any spending. The grant is spent
+    // on the attempt rather than on success: a request that fails mid-stream has still
+    // reached the provider and been billed.
+    if role == provider::Role::Coding {
+        let owner = quota::owner_for(
+            provider_routes::header(&req, "x-mosh-account").as_deref(),
+            &provider_routes::header(&req, "x-mosh-visitor").unwrap_or_else(|| "anonymous".into()),
+        );
+        let plan = mosh_quota::Plan::parse(provider_routes::header(&req, "x-mosh-plan").as_deref());
+        match state.meter.claim(&owner, plan).await {
+            Ok(decision) if decision.allowed() => {}
+            Ok(decision) => {
+                let status = state.meter.status(&owner, plan).await;
+                return quota_exhausted(decision, status);
+            }
+            Err(message) => return sse_error(&message),
+        }
+    }
 
     // Resolve (or create) the chat session. A session gives Mosh isolated
     // context — a new session starts clean and never sees another chat's turns.
@@ -800,50 +710,78 @@ fn sse_error(msg: &str) -> HttpResponse {
         .streaming(s)
 }
 
-#[get("/api/files")]
-async fn list_files(state: web::Data<AppState>) -> HttpResponse {
-    match tokio::fs::read_dir(&state.files_dir).await {
-        Ok(mut rd) => {
-            let mut names = Vec::new();
-            while let Ok(Some(entry)) = rd.next_entry().await {
-                if let Ok(ft) = entry.file_type().await {
-                    if ft.is_file() {
-                        names.push(entry.file_name().to_string_lossy().to_string());
-                    }
-                }
-            }
-            names.sort();
-            HttpResponse::Ok().json(json!({ "files": names }))
-        }
-        Err(e) => HttpResponse::InternalServerError().json(json!({ "error": e.to_string() })),
+#[get("/")]
+async fn index() -> HttpResponse {
+    HttpResponse::Ok()
+        .content_type("text/html; charset=utf-8")
+        .insert_header(("Cache-Control","no-store"))
+        .body(mosh_desk::workspace_html(true))
+}
+
+#[get("/api/health")]
+async fn health() -> HttpResponse {
+    HttpResponse::Ok().json(json!({ "status": "ok" }))
+}
+
+#[get("/api/status")]
+async fn status(state: web::Data<AppState>) -> HttpResponse {
+    HttpResponse::Ok().json(json!({
+        "name": "mosh-brain",
+        "model": state.model,
+        "groq_url": state.groq_url,
+        "keys": state.pool.len(),
+        "models": state.pool.models(),
+        "routing": state.pool.status(),
+        "providers": state.providers.describe(),
+        "db": state.db.enabled(),
+        "agents": agents::agents_status(&state),
+    }))
+}
+
+#[get("/api/agents/status")]
+async fn agents_status_handler(state: web::Data<AppState>) -> HttpResponse {
+    HttpResponse::Ok().json(agents::agents_status(&state))
+}
+
+#[derive(Deserialize)]
+struct ResearchRequest {
+    topic: String,
+    #[serde(default)]
+    focus: Option<String>,
+    #[serde(default)]
+    depth: Option<String>,
+}
+
+
+pub fn is_text(n: &str) -> bool {
+    let ext = n.rsplit('.').next().unwrap_or("").to_lowercase();
+    matches!(
+        ext.as_str(),
+        "txt" | "md" | "json" | "rs" | "js" | "jsx" | "ts" | "tsx"
+            | "html" | "css" | "py" | "toml" | "yaml" | "yml" | "log" | "csv" | "sh"
+    )
+}
+
+pub fn content_type(n: &str) -> &'static str {
+    let ext = n.rsplit('.').next().unwrap_or("").to_lowercase();
+    match ext.as_str() {
+        "txt" | "md" => "text/plain; charset=utf-8",
+        "json" => "application/json",
+        "html" => "text/html; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "js" | "jsx" | "ts" | "tsx" => "text/javascript; charset=utf-8",
+        "pdf" => "application/pdf",
+        _ => "application/octet-stream",
     }
 }
 
-#[get("/api/file")]
-async fn get_file(q: web::Query<FileQuery>, state: web::Data<AppState>) -> HttpResponse {
-    let name = q.name.trim();
-    if name.is_empty() || name.contains('/') || name.contains('\\') || name.contains("..") {
-        return HttpResponse::BadRequest().json(json!({ "error": "invalid file name" }));
-    }
-    let path = state.files_dir.join(name);
-    let meta = match tokio::fs::metadata(&path).await {
-        Ok(m) => m,
-        Err(_) => return HttpResponse::NotFound().json(json!({ "error": "file not found" })),
-    };
+const SAMPLE_WELCOME: &str =
+    "# Mosh Leader Brain\n\nWelcome to Mosh. Ask the brain anything, or open a file to see it stream word by word.\n";
 
-    if files::is_text(name) {
-        match tokio::fs::read_to_string(&path).await {
-            Ok(content) => HttpResponse::Ok().json(json!({ "name": name, "content": content, "size": meta.len() })),
-            Err(e) => HttpResponse::InternalServerError().json(json!({ "error": e.to_string() })),
-        }
-    } else {
-        match tokio::fs::read(&path).await {
-            Ok(bytes) => HttpResponse::Ok()
-                .content_type(files::content_type(name))
-                .insert_header(("Content-Disposition", format!("inline; filename=\"{}\"", name)))
-                .body(bytes),
-            Err(e) => HttpResponse::InternalServerError().json(json!({ "error": e.to_string() })),
-        }
+pub async fn ensure_sample_file(dir: &std::path::Path) {
+    let sample = dir.join("welcome.md");
+    if !sample.exists() {
+        let _ = tokio::fs::write(&sample, SAMPLE_WELCOME).await;
     }
 }
 
@@ -897,8 +835,11 @@ async fn main() -> std::io::Result<()> {
     let workspace_registry=std::env::var("MOSH_REGISTRY_DIR").map(PathBuf::from).unwrap_or_else(|_|PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../registry"));
     let workspace_brain=format!("http://127.0.0.1:{port}");
     let workspace=mosh_desk::new_workspace(workspace_root.join("development"),workspace_registry.clone(),&workspace_brain,port).await?;
+    let quota_policy = mosh_quota::Policy::from_env(|name| std::env::var(name).ok());
+    let meter = quota::Meter::new(quota_policy, db.clone());
     let state = web::Data::new(AppState {
         providers,
+        meter,
         pool: std::sync::Arc::new(brain::KeyPool::new(keys, models)),
         model,
         groq_url,
@@ -971,23 +912,24 @@ async fn main() -> std::io::Result<()> {
             .service(status)
             .service(provider_routes::list_providers)
             .service(provider_routes::test_provider)
+            .service(provider_routes::quota_status)
             .service(chat)
             .service(create_session)
             .service(list_sessions)
             .service(session_messages)
             .service(delete_session)
             .service(orchestrate_plan)
-            .service(list_files)
-            .service(get_file)
-            .service(whatsapp_verify)
-            .service(whatsapp_webhook)
+            .service(files::list_files)
+            .service(files::get_file)
+            .service(channels::whatsapp_verify)
+            .service(channels::whatsapp_webhook)
             .service(agents_status_handler)
-            .service(support_test)
-            .service(research_query)
-            .service(list_tools)
-            .service(run_tool)
-            .service(list_agents)
-            .service(run_agent)
+            .service(channels::support_test)
+            .service(channels::research_query)
+            .service(channels::list_tools)
+            .service(channels::run_tool)
+            .service(channels::list_agents)
+            .service(channels::run_agent)
     })
     .bind(format!("{}:{}", bind, port))?
     .run()

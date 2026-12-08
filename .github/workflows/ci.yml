@@ -192,12 +192,12 @@ jobs:
           # grandfathered file may shrink but never grow, so the split cannot be financed
           # with new lines. Reaching a limit still requires deleting the entry.
           GRANDFATHERED = {
-              "apps/desk/src/lib.rs": 1486,
+              "apps/desk/src/lib.rs": 1248,
               "apps/desk/src/neon.rs": 521,
               "apps/desk/src/orchestrator.rs": 835,
               "apps/desk/src/storage.rs": 444,
               "crates/mosh-server/src/agent.rs": 683,
-              "crates/mosh-server/src/main.rs": 1031,
+              "crates/mosh-server/src/main.rs": 962,
               "crates/mosh-server/src/tools.rs": 1330,
           }
           for f, n, limit in bad:

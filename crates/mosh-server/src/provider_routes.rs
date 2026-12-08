@@ -142,3 +142,35 @@ async fn probe(account: &ProviderAccount, key: &str) -> Result<Probe, String> {
         .map_err(|_| format!("{} returned an unreadable model list", account.name))?;
     Ok(Probe { models: parse_model_ids(&body)?, balance })
 }
+
+/// `GET /api/quota` — today's heavy-work grant for whoever is asking.
+///
+/// Never spends anything. The desk shows this as a meter so a user learns the limit from
+/// the interface rather than from a refusal.
+#[get("/api/quota")]
+pub async fn quota_status(
+    req: actix_web::HttpRequest,
+    state: web::Data<AppState>,
+) -> HttpResponse {
+    let owner = crate::quota::owner_for(
+        header(&req, "x-mosh-account").as_deref(),
+        &header(&req, "x-mosh-visitor").unwrap_or_else(|| "anonymous".to_string()),
+    );
+    let plan = mosh_quota::Plan::parse(header(&req, "x-mosh-plan").as_deref());
+    let status = state.meter.status(&owner, plan).await;
+    HttpResponse::Ok()
+        .insert_header(("Cache-Control", "no-store"))
+        .json(json!({
+            "quota": status,
+            "note": "Heavy work is metered per day. Planning on the thinking tier is unlimited.",
+        }))
+}
+
+/// Read one request header as a trimmed string.
+pub fn header(req: &actix_web::HttpRequest, name: &str) -> Option<String> {
+    req.headers()
+        .get(name)
+        .and_then(|value| value.to_str().ok())
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+}

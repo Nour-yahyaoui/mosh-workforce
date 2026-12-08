@@ -63,6 +63,16 @@
           <div id="latest-message-notice" class="latest-message-notice" hidden><span role="status">New content below</span><button type="button" class="btn sm" id="latest-prompt-jump">Go to latest message</button><button type="button" class="btn ghost sm" id="disable-latest-prompt">Don’t show again</button><button type="button" class="btn ghost sm" id="dismiss-latest-prompt" aria-label="Dismiss new-message prompt">×</button></div>
           <div class="stream-toolbar" id="stream-toolbar" hidden><span id="stream-status" role="status">Mosh is writing…</span><div><button type="button" class="btn ghost sm" id="jump-latest-btn">Jump to latest</button><button type="button" class="btn ghost sm" id="reveal-now-btn">Show now</button></div></div>
           <div class="skill-chips" id="pending-skills" style="display:none"></div>
+          <div class="composer-tier">
+            <button type="button" class="tier-toggle" id="tier-toggle" aria-pressed="false" title="Route this message to the coding tier for heavy work">
+              <span class="tier-dot" aria-hidden="true"></span>
+              <span id="tier-label">Planning</span>
+            </button>
+            <span class="tier-meter" id="tier-meter" hidden>
+              <span class="tier-meter-bar"><i id="tier-meter-fill"></i></span>
+              <span id="tier-meter-text" class="hint"></span>
+            </span>
+          </div>
           <div class="composer">
             <input type="file" id="skill-file-input" multiple accept=".md,.txt,.json,.js,.html,.css,.rs,.py,.toml,.yaml,.yml,.csv" hidden />
             <button type="button" class="composer-attach" id="skill-btn" aria-label="Attach skill files" title="Attach skill files">__IC_SPARKLE__</button>
