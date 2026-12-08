@@ -124,16 +124,33 @@ jobs:
       - name: License and advisory audit (cargo-deny)
         run: |
           python3 - <<'PY'
-          import subprocess, sys
+          import json, subprocess, sys
           # 0.16 cannot parse CVSS 4.0 advisories; 0.22+ reads them.
           subprocess.run(["cargo", "install", "cargo-deny", "--locked", "--version", "0.22.3"], check=True)
-          p = subprocess.run(["cargo", "deny", "check", "licenses", "bans", "sources", "advisories"],
+          p = subprocess.run(["cargo", "deny", "--format", "json", "check",
+                              "licenses", "bans", "sources", "advisories"],
                              capture_output=True, text=True)
-          print(p.stdout, flush=True)
-          print(p.stderr, file=sys.stderr, flush=True)
+          findings = []
+          for line in p.stdout.splitlines():
+              try:
+                  obj = json.loads(line)
+              except Exception:
+                  continue
+              f = obj.get("fields") or {}
+              if obj.get("reason") != "diagnostic" or f.get("severity") != "error":
+                  continue
+              where = ", ".join(f.get("labels") or [])[:200]
+              findings.append(f"[{f.get('code','')}] {f.get('message','')} {where}".strip())
+          if findings:
+              print("cargo-deny findings:", flush=True)
+              for item in findings:
+                  print(" -", item, flush=True)
+              detail = "\n".join(findings[:60]).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print("::error title=cargo-deny: licence, ban or advisory failure::" + detail, flush=True)
+          else:
+              print("cargo-deny: no error-level findings", flush=True)
           if p.returncode:
-              detail = (p.stdout + p.stderr)[-12000:].replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-              print("::error title=cargo-deny failed::" + detail, flush=True)
+              print(p.stderr[-3000:], file=sys.stderr, flush=True)
           sys.exit(p.returncode)
           PY
 
