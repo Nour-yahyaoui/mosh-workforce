@@ -1257,6 +1257,29 @@ async fn main() -> std::io::Result<()> {
 // Unit & Integration Tests
 // ============================================================================
 
+
+async fn auth_gate(mut req:actix_web::dev::ServiceRequest,next:actix_web::middleware::Next<impl actix_web::body::MessageBody + 'static>)->Result<actix_web::dev::ServiceResponse<actix_web::body::BoxBody>,actix_web::Error>{
+    let public=matches!(req.path(),"/health"|"/api/desk/build") || req.path().starts_with("/auth/");
+    if !auth::disabled() && !public{
+        let auth=req.app_data::<web::Data<auth::Auth>>().expect("auth configured").clone();
+        if !matches!(*req.method(),actix_web::http::Method::GET|actix_web::http::Method::HEAD|actix_web::http::Method::OPTIONS)&&!auth.write_allowed(req.request()) {return Ok(req.into_response(HttpResponse::Forbidden().json(json!({"error":"Same-origin account request required"}))));}
+        let base=req.app_data::<web::Data<AppState>>().expect("app configured").clone();
+        match auth.scoped(req.request(),&base).await{
+            Ok(state)=>{let mut data=actix_web::dev::Extensions::new();data.insert(state);req.add_data_container(std::rc::Rc::new(data));},
+            Err(error)=>{
+                if req.path()=="/"{return Ok(req.into_response(HttpResponse::Ok().insert_header(("Cache-Control","no-store")).content_type("text/html; charset=utf-8").body(include_str!("../../shared/login.html").replace("__LOGIN_URL__","/auth/login"))));}
+                return Ok(req.into_response(HttpResponse::Unauthorized().insert_header(("Cache-Control","no-store")).json(json!({"error":error,"login_url":"/auth/login"}))));
+            }
+        }
+    }
+    let mut response=next.call(req).await?.map_into_boxed_body();
+    if !auth::disabled(){
+        response.headers_mut().insert(actix_web::http::header::CACHE_CONTROL,actix_web::http::header::HeaderValue::from_static("no-store"));
+        response.headers_mut().insert(actix_web::http::header::REFERRER_POLICY,actix_web::http::header::HeaderValue::from_static("no-referrer"));
+    }
+    Ok(response)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1428,21 +1451,4 @@ mod tests {
 
         let _ = tokio::fs::remove_dir_all(&tmp).await;
     }
-}
-
-async fn auth_gate(mut req:actix_web::dev::ServiceRequest,next:actix_web::middleware::Next<impl actix_web::body::MessageBody + 'static>)->Result<actix_web::dev::ServiceResponse<actix_web::body::BoxBody>,actix_web::Error>{
-    let public=matches!(req.path(),"/health"|"/api/desk/build") || req.path().starts_with("/auth/");
-    if !auth::disabled() && !public{
-        let auth=req.app_data::<web::Data<auth::Auth>>().expect("auth configured").clone();
-        if !matches!(*req.method(),actix_web::http::Method::GET|actix_web::http::Method::HEAD|actix_web::http::Method::OPTIONS)&&!auth.write_allowed(req.request()) {return Ok(req.into_response(HttpResponse::Forbidden().json(json!({"error":"Same-origin account request required"}))));}
-        let base=req.app_data::<web::Data<AppState>>().expect("app configured").clone();
-        match auth.scoped(req.request(),&base).await{
-            Ok(state)=>{let mut data=actix_web::dev::Extensions::new();data.insert(state);req.add_data_container(std::rc::Rc::new(data));},
-            Err(error)=>{
-                if req.path()=="/"{return Ok(req.into_response(HttpResponse::Ok().insert_header(("Cache-Control","no-store")).content_type("text/html; charset=utf-8").body(include_str!("../../shared/login.html").replace("__LOGIN_URL__","/auth/login"))));}
-                return Ok(req.into_response(HttpResponse::Unauthorized().insert_header(("Cache-Control","no-store")).json(json!({"error":error,"login_url":"/auth/login"}))));
-            }
-        }
-    }
-    next.call(req).await.map(|res|res.map_into_boxed_body())
 }

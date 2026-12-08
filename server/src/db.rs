@@ -115,7 +115,7 @@ impl Db {
 
     pub fn pool(&self)->Option<PgPool>{self.pool.clone()}
     pub fn scoped(&self,owner:&str)->Self {Self{pool:self.pool.clone(),memory:self.memory.clone(),owner:Some(owner.to_owned())}}
-    pub fn allowed(&self,id:&str)->bool {self.owner.as_ref().is_none_or(|owner|id.starts_with(&format!("{owner}:")))}
+    pub fn allowed(&self,id:&str)->bool {self.owner.as_ref().map_or(true,|owner|id.starts_with(&format!("{owner}:")))}
     pub fn enabled(&self) -> bool {
         self.pool.is_some()
     }

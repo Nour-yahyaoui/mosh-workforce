@@ -1007,5 +1007,10 @@ async fn auth_gate(mut req:actix_web::dev::ServiceRequest,next:actix_web::middle
         let scoped=auth::scoped(&auth,&base,&account).await.map_err(actix_web::error::ErrorInternalServerError)?;
         let mut data=actix_web::dev::Extensions::new();data.insert(scoped);req.add_data_container(std::rc::Rc::new(data));
     }
-    next.call(req).await.map(|res|res.map_into_boxed_body())
+    let mut response=next.call(req).await?.map_into_boxed_body();
+    if !auth::disabled(){
+        response.headers_mut().insert(actix_web::http::header::CACHE_CONTROL,actix_web::http::header::HeaderValue::from_static("no-store"));
+        response.headers_mut().insert(actix_web::http::header::REFERRER_POLICY,actix_web::http::header::HeaderValue::from_static("no-referrer"));
+    }
+    Ok(response)
 }

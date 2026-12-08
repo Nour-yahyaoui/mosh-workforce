@@ -60,6 +60,25 @@ def main():
             assert request(brain+'/auth/github?return_to=https://evil.example/callback')[0]==400
             assert request(brain+'/auth/github/callback?state=bad&code=bad')[0]==400
             assert request(desk+'/auth/callback?state=bad&code=bad')[0]==400
+            # Real redirects with independent browser-cookie binding: wrong-browser
+            # callback consumes the flow and replay is rejected.
+            jar=http.cookiejar.CookieJar();stepped=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar),NoRedirect())
+            location=desk+'/auth/login'
+            for _ in range(3):
+                status,_,headers=request(location,opener=stepped);assert status==302,(location,status)
+                location=headers['Location']
+            assert location.startswith(brain+'/auth/github/callback?')
+            assert request(location)[0]==400,'callback stolen into a different browser must fail'
+            assert request(location,opener=stepped)[0]==400,'OAuth state cannot be replayed'
+            # Desk handoffs are not bearer tokens; wrong verifier consumes only that handoff.
+            location=desk+'/auth/login'
+            for _ in range(4):
+                status,_,headers=request(location,opener=stepped);assert status==302,(location,status)
+                location=headers['Location']
+            code=urllib.parse.parse_qs(urllib.parse.urlparse(location).query)['code'][0]
+            assert request(brain+'/auth/exchange',{'code':code,'verifier':'0'*64})[0]==400
+            assert request(brain+'/api/sessions',headers={'Authorization':'Bearer '+code})[0]==401
+            assert request(location,opener=stepped)[0]==400,'consumed handoff cannot be used by original browser'
             users=[browser(),browser()];accounts=[];remote=[];local=[]
             for user in users:
                 WHO+=1
