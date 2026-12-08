@@ -28,10 +28,7 @@ use futures_util::StreamExt;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::models::{
-    ChatMessage, IntegratedToolRecord, LocalAgentGatewayRequest, LocalAgentGatewayResponse,
-    ScenarioTestRecord, SkillRef,
-};
+use crate::models::{ChatMessage, LocalAgentGatewayRequest, LocalAgentGatewayResponse, SkillRef};
 use crate::storage::DeskStorage;
 
 pub struct AppState {
@@ -943,6 +940,41 @@ fn handle_cli(args: &[String]) -> std::io::Result<bool> {
     }
 }
 
+// ============================================================================
+// Main Entrypoint
+// ============================================================================
+
+async fn bind_workspace(port: u16) -> std::io::Result<std::net::TcpListener> {
+    match std::net::TcpListener::bind(("0.0.0.0", port)) {
+        Ok(listener) => Ok(listener),
+        Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => {
+            let running = match reqwest::Client::builder()
+                .timeout(std::time::Duration::from_secs(2))
+                .build()
+            {
+                Ok(client) => match client.get(format!("http://127.0.0.1:{port}/health")).send().await {
+                    Ok(response) => response.json::<Value>().await.ok(),
+                    Err(_) => None,
+                },
+                Err(_) => None,
+            };
+            let detail = match running.as_ref() {
+                Some(value) if value.get("service").and_then(Value::as_str) == Some("mosh-desk") => {
+                    match value.pointer("/build/design").and_then(Value::as_str) {
+                        Some(design) => format!("A mosh-desk process ({design}) is already running."),
+                        None => "An older mosh-desk without the monochrome build identity is already running.".into(),
+                    }
+                }
+                _ => "Another process is already using this port.".into(),
+            };
+            Err(std::io::Error::new(error.kind(), format!(
+                "Port {port} is occupied. {detail}\nThe new workspace did NOT start. Stop the previous process with Ctrl+C in its terminal, then run make desk again.\nTo run alongside it instead: MOSH_DESK_PORT=3001 make desk\nRequested build: {}", build_info::description()
+            )))
+        }
+        Err(error) => Err(error),
+    }
+}
+
 pub async fn run() -> std::io::Result<()> {
     if handle_cli(&std::env::args().skip(1).collect::<Vec<_>>())? {
         return Ok(());
@@ -974,7 +1006,7 @@ pub async fn run() -> std::io::Result<()> {
         App::new()
             .app_data(auth.clone())
             .configure(auth::routes)
-            .wrap(actix_web::middleware::from_fn(auth_gate))
+            .wrap(actix_web::middleware::from_fn(auth::gate))
             .wrap(Cors::permissive())
             .app_data(shared.clone())
             .app_data(web::JsonConfig::default().limit(4 * 1024 * 1024))
@@ -1041,28 +1073,6 @@ pub async fn new_workspace(data_dir:PathBuf,registry_dir:PathBuf,brain:&str,port
 // Unit & Integration Tests
 // ============================================================================
 
-
-async fn auth_gate(mut req:actix_web::dev::ServiceRequest,next:actix_web::middleware::Next<impl actix_web::body::MessageBody + 'static>)->Result<actix_web::dev::ServiceResponse<actix_web::body::BoxBody>,actix_web::Error>{
-    let public=matches!(req.path(),"/health"|"/api/desk/build") || req.path().starts_with("/auth/");
-    if !auth::disabled() && !public{
-        let Some(auth)=req.app_data::<web::Data<auth::Auth>>().cloned() else{return Ok(req.into_response(HttpResponse::InternalServerError().json(json!({"error":"Server configuration error"}))))};
-        if !matches!(*req.method(),actix_web::http::Method::GET|actix_web::http::Method::HEAD|actix_web::http::Method::OPTIONS)&&!auth.write_allowed(req.request()) {return Ok(req.into_response(HttpResponse::Forbidden().json(json!({"error":"Same-origin account request required"}))));}
-        let Some(base)=req.app_data::<web::Data<AppState>>().cloned() else{return Ok(req.into_response(HttpResponse::InternalServerError().json(json!({"error":"Server configuration error"}))))};
-        match auth.scoped(req.request(),&base).await{
-            Ok(state)=>{let mut data=actix_web::dev::Extensions::new();data.insert(state);req.add_data_container(std::rc::Rc::new(data));},
-            Err(error)=>{
-                if req.path()=="/"{return Ok(req.into_response(HttpResponse::Ok().insert_header(("Cache-Control","no-store")).content_type("text/html; charset=utf-8").body(include_str!("../../../shared/login.html").replace("__LOGIN_URL__","/auth/login"))));}
-                return Ok(req.into_response(HttpResponse::Unauthorized().insert_header(("Cache-Control","no-store")).json(json!({"error":error,"login_url":"/auth/login"}))));
-            }
-        }
-    }
-    let mut response=next.call(req).await?.map_into_boxed_body();
-    if !auth::disabled(){
-        response.headers_mut().insert(actix_web::http::header::CACHE_CONTROL,actix_web::http::header::HeaderValue::from_static("no-store"));
-        response.headers_mut().insert(actix_web::http::header::REFERRER_POLICY,actix_web::http::header::HeaderValue::from_static("no-referrer"));
-    }
-    Ok(response)
-}
 
 #[cfg(test)]
 mod tests {

@@ -7,8 +7,9 @@ use actix_web::{get, post, web, HttpResponse};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use crate::models::{IntegratedToolRecord, ScenarioTestRecord};
 use crate::orchestrator;
-use crate::AppState;
+use crate::{build_info, AppState};
 
 // ============================================================================
 // Files, Activity, Usage & Server-to-Server Brain Proxies
@@ -247,39 +248,4 @@ pub async fn brain_proxy_file(
         }
     }
     HttpResponse::BadGateway().json(json!({ "error": "Mosh Brain file unreachable" }))
-}
-
-// ============================================================================
-// Main Entrypoint
-// ============================================================================
-
-pub async fn bind_workspace(port: u16) -> std::io::Result<std::net::TcpListener> {
-    match std::net::TcpListener::bind(("0.0.0.0", port)) {
-        Ok(listener) => Ok(listener),
-        Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => {
-            let running = match reqwest::Client::builder()
-                .timeout(std::time::Duration::from_secs(2))
-                .build()
-            {
-                Ok(client) => match client.get(format!("http://127.0.0.1:{port}/health")).send().await {
-                    Ok(response) => response.json::<Value>().await.ok(),
-                    Err(_) => None,
-                },
-                Err(_) => None,
-            };
-            let detail = match running.as_ref() {
-                Some(value) if value.get("service").and_then(Value::as_str) == Some("mosh-desk") => {
-                    match value.pointer("/build/design").and_then(Value::as_str) {
-                        Some(design) => format!("A mosh-desk process ({design}) is already running."),
-                        None => "An older mosh-desk without the monochrome build identity is already running.".into(),
-                    }
-                }
-                _ => "Another process is already using this port.".into(),
-            };
-            Err(std::io::Error::new(error.kind(), format!(
-                "Port {port} is occupied. {detail}\nThe new workspace did NOT start. Stop the previous process with Ctrl+C in its terminal, then run make desk again.\nTo run alongside it instead: MOSH_DESK_PORT=3001 make desk\nRequested build: {}", build_info::description()
-            )))
-        }
-        Err(error) => Err(error),
-    }
 }

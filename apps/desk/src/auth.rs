@@ -2,6 +2,8 @@
 //! cookies, URLs, localStorage or persisted desk configuration.
 use std::{collections::HashMap,time::{Duration,Instant}};
 use actix_web::{cookie::{Cookie,SameSite},get,post,web,HttpRequest,HttpResponse};
+// `map_into_boxed_body` is provided by the ResponseError trait impl on Error.
+use actix_web::ResponseError as _;
 use serde::{Serialize,Deserialize};
 use serde_json::{json,Value};
 use sha2::{Digest,Sha256};
@@ -112,3 +114,30 @@ async fn logout(req:HttpRequest,auth:web::Data<Auth>)->HttpResponse{
     HttpResponse::Ok().cookie(auth.cookie("mosh_desk_account",String::new(),0)).insert_header(("Cache-Control","no-store")).json(json!({"signed_out":true}))
 }
 pub fn routes(c:&mut web::ServiceConfig){c.service(login).service(callback).service(me).service(logout);}
+
+/// The request gate: rejects unauthenticated callers and scopes each one to their own
+/// workspace. Lives here rather than with the routes because it is auth policy.
+pub async fn gate(
+    mut req: actix_web::dev::ServiceRequest,
+    next: actix_web::middleware::Next<impl actix_web::body::MessageBody + 'static>,
+) -> Result<actix_web::dev::ServiceResponse<actix_web::body::BoxBody>, actix_web::Error> {
+    let public=matches!(req.path(),"/health"|"/api/desk/build") || req.path().starts_with("/auth/");
+    if !disabled() && !public{
+        let Some(auth)=req.app_data::<web::Data<Auth>>().cloned() else{return Ok(req.into_response(HttpResponse::InternalServerError().json(json!({"error":"Server configuration error"}))))};
+        if !matches!(*req.method(),actix_web::http::Method::GET|actix_web::http::Method::HEAD|actix_web::http::Method::OPTIONS)&&!auth.write_allowed(req.request()) {return Ok(req.into_response(HttpResponse::Forbidden().json(json!({"error":"Same-origin account request required"}))));}
+        let Some(base)=req.app_data::<web::Data<AppState>>().cloned() else{return Ok(req.into_response(HttpResponse::InternalServerError().json(json!({"error":"Server configuration error"}))))};
+        match auth.scoped(req.request(),&base).await{
+            Ok(state)=>{let mut data=actix_web::dev::Extensions::new();data.insert(state);req.add_data_container(std::rc::Rc::new(data));},
+            Err(error)=>{
+                if req.path()=="/"{return Ok(req.into_response(HttpResponse::Ok().insert_header(("Cache-Control","no-store")).content_type("text/html; charset=utf-8").body(include_str!("../../../shared/login.html").replace("__LOGIN_URL__","/auth/login"))));}
+                return Ok(req.into_response(HttpResponse::Unauthorized().insert_header(("Cache-Control","no-store")).json(json!({"error":error,"login_url":"/auth/login"}))));
+            }
+        }
+    }
+    let mut response=next.call(req).await?.map_into_boxed_body();
+    if !disabled(){
+        response.headers_mut().insert(actix_web::http::header::CACHE_CONTROL,actix_web::http::header::HeaderValue::from_static("no-store"));
+        response.headers_mut().insert(actix_web::http::header::REFERRER_POLICY,actix_web::http::header::HeaderValue::from_static("no-referrer"));
+    }
+    Ok(response)
+}
