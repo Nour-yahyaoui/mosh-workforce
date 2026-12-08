@@ -147,10 +147,15 @@ jobs:
                   print(" -", item, flush=True)
               detail = "\n".join(findings[:60]).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
               print("::error title=cargo-deny: licence, ban or advisory failure::" + detail, flush=True)
-          else:
-              print("cargo-deny: no error-level findings", flush=True)
           if p.returncode:
-              print(p.stderr[-3000:], file=sys.stderr, flush=True)
+              # Always publish the tail: JSON parsing may miss a new diagnostic shape,
+              # and the failing summary line is always at the end of stderr.
+              tail = (p.stderr or p.stdout or "no output")[-6000:]
+              print(tail, file=sys.stderr, flush=True)
+              cleaned = tail.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print("::error title=cargo-deny exit " + str(p.returncode) + "::" + cleaned, flush=True)
+          if not findings and not p.returncode:
+              print("cargo-deny: no findings", flush=True)
           sys.exit(p.returncode)
           PY
 
