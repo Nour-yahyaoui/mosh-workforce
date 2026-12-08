@@ -7,6 +7,20 @@ Status key: **OPEN** (needs an answer) · **ANSWERED** (decision recorded, link 
 
 ---
 
+## Q-0003 — Generate and commit `Cargo.lock`? (OPEN)
+
+This environment cannot reach crates.io or `static.rust-lang.org`, so I cannot resolve the
+dependency graph here. Without a lockfile, every CI run resolves fresh, which makes the
+licence/advisory audit non-deterministic (see ADR 0007 and 0008) and means a deploy is not
+reproducible.
+
+**What I need (one of):**
+1. run `cargo generate-lockfile` on your machine and commit it (one command), or
+2. say "let CI do it" — I add a job that generates the lockfile and commits it back, or
+3. say "skip for now" — the audit stays advisory.
+
+---
+
 ## Q-0002 — Delete the three stale `arena/*` branches left on origin? (OPEN)
 
 `origin` currently has branches from earlier sessions besides `main` and this branch:

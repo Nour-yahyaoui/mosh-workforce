@@ -92,3 +92,16 @@ workspace table pins every direct dependency, and CI resolves fresh.
 **Revisit:** Before the first production deploy. An application should ship a lockfile;
 generate it from CI (`cargo generate-lockfile`) or any machine with network access and
 commit it in Phase 1.8.
+
+## 0008 — The `cargo-deny` audit is advisory until the lockfile is committed
+
+**Date:** 2026-12-08
+**Because:** With no `Cargo.lock` (ADR 0007) the resolver pulls the newest compatible
+crate for everything, so duplicate-version and licence findings change from run to run
+for reasons unrelated to the change under test. On this branch that turned a dependency
+audit into a moving target while the real blocker — a missing lockfile — was still open.
+**Rejected:** Loosening `deny.toml` (allowing duplicates, ignoring advisories) — because
+that would hide the very signal the audit exists for.
+**Revisit:** As soon as `Cargo.lock` is generated and committed. At that point remove
+`continue-on-error` and make licence/advisory failures block the merge.
+**Open question:** see `docs/QUESTIONS.md` Q-0003 (who generates the lockfile).

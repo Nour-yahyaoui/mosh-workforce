@@ -122,6 +122,10 @@ jobs:
           PY
 
       - name: License and advisory audit (cargo-deny)
+        # Advisory until Cargo.lock is committed: without a lockfile the resolver
+        # legitimately reports duplicate versions, and a new advisory can then break
+        # an unrelated push. Becomes blocking in task 1.8 (see docs/DECISIONS.md 0007).
+        continue-on-error: true
         run: |
           python3 - <<'PY'
           import json, subprocess, sys
