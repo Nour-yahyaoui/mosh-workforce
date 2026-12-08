@@ -185,18 +185,31 @@ jobs:
               if n > limit:
                   bad.append((f, n, limit))
           for f, n, limit in bad:
-              print(f"::error file={f},line={limit},title=File too large::{f} has {n} lines, limit is {limit}")
-          # Ratchet. These nine files predate the rebuild; task 1.4 splits them and each
-          # entry is removed as it does. This list may only ever shrink: adding a newly
-          # written file here is a review failure, not a fix.
+              # Diagnostics are printed by the ratchet below, once ceilings are known.
+              pass
+          # Ratchet. These files predate the rebuild and task 1.4 splits them; each entry
+          # is deleted as it does. A recorded size is a ceiling as well as a floor: a
+          # grandfathered file may shrink but never grow, so the split cannot be financed
+          # with new lines. Reaching a limit still requires deleting the entry.
           GRANDFATHERED = {
-              "apps/desk/src/lib.rs", "apps/desk/src/neon.rs", "apps/desk/src/orchestrator.rs",
-              "apps/desk/src/storage.rs",
-              "crates/mosh-server/src/agent.rs", "crates/mosh-server/src/main.rs",
-              "crates/mosh-server/src/tools.rs",
+              "apps/desk/src/lib.rs": 1486,
+              "apps/desk/src/neon.rs": 521,
+              "apps/desk/src/orchestrator.rs": 835,
+              "apps/desk/src/storage.rs": 444,
+              "crates/mosh-server/src/agent.rs": 683,
+              "crates/mosh-server/src/main.rs": 1031,
+              "crates/mosh-server/src/tools.rs": 1330,
           }
-          hard = [b for b in bad if b[0] not in GRANDFATHERED]
-          print(f"size check: {len(bad)} over limit, {len(hard)} beyond the grandfather list")
+          for f, n, limit in bad:
+              if f not in GRANDFATHERED:
+                  print(f"::error file={f},line={limit},title=File too large::"
+                        f"{f} has {n} lines, limit is {limit}; it is not grandfathered")
+              elif n > GRANDFATHERED[f]:
+                  print(f"::error file={f},line={GRANDFATHERED[f]},title=Grandfathered file grew::"
+                        f"{f} grew from {GRANDFATHERED[f]} to {n} lines")
+          hard = [b for b in bad
+                  if b[0] not in GRANDFATHERED or b[1] > GRANDFATHERED[b[0]]]
+          print(f"size check: {len(bad)} over limit, {len(hard)} beyond the ratchet")
           sys.exit(1 if hard else 0)
           PY
 

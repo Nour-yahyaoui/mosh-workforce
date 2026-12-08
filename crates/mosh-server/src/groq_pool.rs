@@ -1,15 +1,9 @@
 //! Sticky-key, model-first Groq routing. Quota cooldowns are per (key, model),
 //! shared by streaming chat and non-streaming agents. No lock is held over I/O.
 use std::collections::HashSet;
+use crate::lock::lock;
 use std::sync::Mutex;
 
-/// Take a lock, recovering from a poisoned mutex (see `agent::lock` for the reasoning).
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(|poisoned| {
-        log::error!("provider routing mutex was poisoned; recovering");
-        poisoned.into_inner()
-    })
-}
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
@@ -95,7 +89,7 @@ impl KeyPool {
     }
 
     fn next_at(&self, attempted: &HashSet<Route>, now: Instant) -> Option<Route> {
-        let mut routing = lock(&self.routing);
+        let mut routing = lock(&self.routing, "provider routing");
         for offset in 0..self.keys.len() {
             let key = (routing.active_key + offset) % self.keys.len();
             if routing.disabled_keys[key] { continue; }
@@ -117,23 +111,23 @@ impl KeyPool {
 
     fn cooldown_at(&self, route: Route, duration: Duration, now: Instant) {
         let until = now + duration;
-        let mut routing = lock(&self.routing);
+        let mut routing = lock(&self.routing, "provider routing");
         let current = &mut routing.cooldowns[route.key][route.model];
         // A late concurrent failure must not shorten another request's cooldown.
         *current = Some(current.map_or(until, |previous| previous.max(until)));
     }
 
     pub fn disable_key(&self, route: Route) {
-        lock(&self.routing).disabled_keys[route.key] = true;
+        lock(&self.routing, "provider routing").disabled_keys[route.key] = true;
     }
 
     pub fn succeeded(&self, route: Route) {
         // Do not clear a concurrent 429 or rewind the active key on a late success.
-        lock(&self.routing).last_model = Some(route.model);
+        lock(&self.routing, "provider routing").last_model = Some(route.model);
     }
 
     pub fn status(&self) -> Value {
-        let routing = lock(&self.routing);
+        let routing = lock(&self.routing, "provider routing");
         let now = Instant::now();
         let cooling_down = routing.cooldowns.iter().enumerate().map(|(key, entries)| {
             json!({

@@ -19,13 +19,13 @@
 //! - `POST /api/tools/{id}`       — invoke a tool with arguments
 
 mod agent;
-mod brain;
-mod groq_pool;
-mod db;
 mod auth;
-mod error;
-mod tools;
+mod brain;
+mod db;
+mod groq_pool;
+mod lock;
 mod sse;
+mod tools;
 mod wall;
 
 use std::path::PathBuf;

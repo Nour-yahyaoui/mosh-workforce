@@ -25,21 +25,10 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
-/// Take a lock, recovering from a poisoned mutex.
-///
-/// A panic while a lock was held poisons it for every later caller. None of the state
-/// behind these locks is transactional, so the honest choice is to keep serving and
-/// log it rather than turn one panic into a permanently broken agent.
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(|poisoned| {
-        log::error!("agent state mutex was poisoned by an earlier panic; recovering");
-        poisoned.into_inner()
-    })
-}
-
 use serde_json::{json, Value};
 
 use crate::brain::{self, ChatMsg};
+use crate::lock::lock;
 use crate::AppState;
 
 /// WhatsApp Cloud API configuration (read from env).
@@ -148,7 +137,7 @@ impl SupportAgent {
                         }
                         // Dedupe redelivered webhooks.
                         {
-                            let mut seen = lock(&self.seen);
+                            let mut seen = lock(&self.seen, "seen");
                             if !seen.insert(id.to_string()) {
                                 continue;
                             }
@@ -208,7 +197,7 @@ impl SupportAgent {
     pub async fn generate_reply(&self, state: &AppState, wa_id: &str, text: &str) -> String {
         // Snapshot recent history, then record the user turn.
         let recent: Vec<ChatMsg> = {
-            let mut conv = lock(&self.conversations);
+            let mut conv = lock(&self.conversations, "conversations");
             let hist = conv.entry(wa_id.to_string()).or_default();
             let recent =
                 hist.iter().skip(hist.len().saturating_sub(10)).cloned().collect::<Vec<_>>();
@@ -237,7 +226,7 @@ impl SupportAgent {
             Ok(reply) => {
                 let reply = sanitize_reply(&reply);
                 {
-                    let mut conv = lock(&self.conversations);
+                    let mut conv = lock(&self.conversations, "conversations");
                     if let Some(hist) = conv.get_mut(wa_id) {
                         hist.push(ChatMsg {
                             role: "assistant".into(),
@@ -351,7 +340,7 @@ impl ResearchAgent {
 
         // Snapshot recent research history for context.
         let recent: Vec<ResearchQuery> = {
-            let hist = lock(&self.history);
+            let hist = lock(&self.history, "history");
             hist.iter().skip(hist.len().saturating_sub(5)).cloned().collect()
         };
 
@@ -405,7 +394,7 @@ impl ResearchAgent {
                 let report = report.trim().to_string();
                 // Record the query for future context.
                 {
-                    let mut hist = lock(&self.history);
+                    let mut hist = lock(&self.history, "history");
                     hist.push(ResearchQuery {
                         topic: topic.to_string(),
                         focus: focus.to_string(),
@@ -430,7 +419,7 @@ impl ResearchAgent {
 
     /// Number of research queries handled (for status).
     pub fn queries(&self) -> usize {
-        lock(&self.history).len()
+        lock(&self.history, "history").len()
     }
 }
 
