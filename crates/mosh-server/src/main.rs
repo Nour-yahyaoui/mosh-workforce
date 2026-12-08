@@ -19,6 +19,7 @@
 //! - `POST /api/tools/{id}`       — invoke a tool with arguments
 
 mod agent;
+mod agent_routes;
 mod agents;
 mod auth;
 mod brain;
@@ -73,142 +74,6 @@ pub struct ChatRequest {
     /// `thinking` (planning, Groq) or `coding` (heavy work, Arena). Absent means thinking.
     #[serde(default)]
     role: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct ResearchRequest {
-    topic: String,
-    #[serde(default)]
-    focus: Option<String>,
-    #[serde(default)]
-    depth: Option<String>,
-}
-
-/// `POST /api/agents/research` — run a research query through the research
-/// agent and return a structured report. `focus` and `depth` are optional;
-/// `depth` accepts `brief`, `standard` (default), or `deep`.
-#[post("/api/agents/research")]
-async fn research_query(
-    body: web::Json<ResearchRequest>,
-    state: web::Data<AppState>,
-) -> HttpResponse {
-    let topic = body.topic.trim().to_string();
-    if topic.is_empty() {
-        return HttpResponse::BadRequest().json(json!({ "error": "empty topic" }));
-    }
-    let focus = body.focus.clone().unwrap_or_default();
-    let depth = body
-        .depth
-        .clone()
-        .unwrap_or_else(|| "standard".to_string());
-
-    let report = state.research.research(&state, &topic, &focus, &depth).await;
-
-    HttpResponse::Ok().json(json!({
-        "topic": topic,
-        "focus": focus,
-        "depth": depth,
-        "report": report,
-    }))
-}
-
-/// `GET /api/tools` — list every registered Mosh tool.
-#[get("/api/tools")]
-async fn list_tools() -> HttpResponse {
-    let tools = tools::registry();
-    let list: Vec<Value> = tools.iter().map(tools::tool_json).collect();
-    HttpResponse::Ok().json(json!({
-        "count": list.len(),
-        "tools": list,
-    }))
-}
-
-/// `GET /api/agents` — list the full Mosh workforce (support, research, + the
-/// brain-powered agent roster).
-#[get("/api/agents")]
-async fn list_agents(state: web::Data<AppState>) -> HttpResponse {
-    let wa = state.agent.whatsapp.as_ref();
-    let workforce: Vec<Value> = agent::WORKFORCE.iter().map(agent::agent_def_json).collect();
-    HttpResponse::Ok().json(json!({
-        "count": 2 + agent::WORKFORCE.len(),
-        "agents": [
-            {
-                "id": "support",
-                "name": "Customer Support",
-                "role": "Communication",
-                "description": "Customer support over the WhatsApp Cloud API.",
-                "channel": "whatsapp",
-                "enabled": state.agent.enabled(),
-                "phone_number_id": wa.map(|w| w.phone_number_id.clone()),
-            },
-            {
-                "id": "research",
-                "name": "Research",
-                "role": "Research",
-                "description": "Structured research reports from the Mosh brain.",
-                "channel": "brain",
-                "enabled": state.research.enabled(),
-                "queries": state.research.queries(),
-            },
-            { "workforce": workforce },
-        ]
-    }))
-}
-
-#[derive(Deserialize)]
-struct AgentRunRequest {
-    input: String,
-    #[serde(default)]
-    context: Option<String>,
-}
-
-/// `POST /api/agents/{id}` — invoke a brain-powered workforce agent by id and
-/// return its reply. Body: `{ "input": "…", "context"?: "…" }`.
-#[post("/api/agents/{id}")]
-async fn run_agent(
-    path: web::Path<String>,
-    body: web::Json<AgentRunRequest>,
-    state: web::Data<AppState>,
-) -> HttpResponse {
-    let id = path.into_inner();
-    let input = body.input.trim().to_string();
-    if input.is_empty() {
-        return HttpResponse::BadRequest().json(json!({ "error": "empty input" }));
-    }
-    let context = body.context.clone().unwrap_or_default();
-
-    match agent::workforce_respond(&state, &id, &input, &context).await {
-        Ok(reply) => HttpResponse::Ok().json(json!({
-            "agent": id,
-            "reply": reply,
-        })),
-        Err(e) => {
-            if e.starts_with("unknown agent") {
-                HttpResponse::NotFound().json(json!({ "agent": id, "error": e }))
-            } else {
-                HttpResponse::BadRequest().json(json!({ "agent": id, "error": e }))
-            }
-        }
-    }
-}
-
-/// `POST /api/tools/{id}` — invoke a tool by id with a JSON argument object.
-#[post("/api/tools/{id}")]
-async fn run_tool(
-    path: web::Path<String>,
-    body: web::Json<Value>,
-) -> HttpResponse {
-    let id = path.into_inner();
-    match tools::invoke(&id, &body.0) {
-        Ok(result) => HttpResponse::Ok().json(json!({
-            "tool": id,
-            "result": result,
-        })),
-        Err(e) => HttpResponse::BadRequest().json(json!({
-            "tool": id,
-            "error": e,
-        })),
-    }
 }
 
 #[post("/api/chat")]
@@ -867,11 +732,11 @@ async fn main() -> std::io::Result<()> {
             .service(channels::whatsapp_webhook)
             .service(agents_status_handler)
             .service(channels::support_test)
-            .service(research_query)
-            .service(list_tools)
-            .service(run_tool)
-            .service(list_agents)
-            .service(run_agent)
+            .service(agent_routes::research_query)
+            .service(agent_routes::list_tools)
+            .service(agent_routes::run_tool)
+            .service(agent_routes::list_agents)
+            .service(agent_routes::run_agent)
     })
     .bind(format!("{}:{}", bind, port))?
     .run()
