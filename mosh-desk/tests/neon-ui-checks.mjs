@@ -22,7 +22,7 @@ export async function verifyNeonUi(page, directory) {
   await page.route('**/api/desk/neon/*',async(route)=>{
     const body=route.request().postDataJSON(),action=route.request().url().split('/').at(-1);calls.push({action,body});
     if(action==='grant') {
-      assert.equal(body.connection_string,connection);assert.equal(body.access_granted,true);
+      assert.equal(body.connection_string,connection);assert.equal(body.access_granted,true);assert.equal(body.save_connection,true);assert.equal(body.use_saved,false);
       run={id:'ui-test',chat_id:chat.id,purpose:'production',namespace:'mosh_preview',phase:'connected',host:'ep-test.neon.tech',database:'neondb',hash:null,sql:null};
       append('Connected. pgsql.inspect found an empty database; no rows or schema were changed.',{kind:'neon-session',run_id:run.id,purpose:'production'});
       return route.fulfill({json:{run,capability:'temporary-memory-only-capability'}});
@@ -55,6 +55,8 @@ export async function verifyNeonUi(page, directory) {
     const violations=await page.evaluate(async(selector)=>(await axe.run(document.querySelector(selector),{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}})).violations.map((v)=>({id:v.id,targets:v.nodes.map((n)=>n.target)})),selector);assert.deepEqual(violations,[]);
   };
   await audit('#neon-dialog');await page.screenshot({path:`${directory}/neon-private-connection.png`});
+  await page.locator('.neon-saved-options summary').click();
+  await page.locator('#neon-save-connection').check();
   await page.locator('#neon-access-consent').check();await page.locator('#neon-plug').click();
   await page.locator('[data-neon-form="execute"]').waitFor();await page.waitForFunction(()=>!STATE.busy);
   assert.equal(await page.locator('#neon-dialog').isVisible(),false,'modal is only for connection');

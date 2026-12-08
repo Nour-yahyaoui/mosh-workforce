@@ -3,7 +3,7 @@
 use std::{process::Stdio, time::Duration};
 use tokio::{io::AsyncWriteExt, process::Command};
 
-const UNAVAILABLE: &str = "Secure saving needs an unlocked OS Secret Service keyring and secret-tool on this computer. Nothing was saved; connect without saving instead.";
+const UNAVAILABLE: &str = "Secure saving needs an unlocked OS Secret Service keyring and secret-tool on this computer. Saving was not confirmed; connect without saving or check the OS keyring before retrying.";
 
 async fn invoke(action: &str, chat_id: &str, secret: Option<&str>) -> Result<Option<String>, String> {
     // IDs are attributes, never a shell command. The password is sent only over stdin.

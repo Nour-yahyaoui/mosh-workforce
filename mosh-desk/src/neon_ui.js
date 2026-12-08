@@ -7,7 +7,9 @@ const neonDialog = $('neon-dialog');
 async function neonRequest(action, payload) {
   const response = await fetch('/api/desk/neon/' + action, { method:'POST', headers:{'Content-Type':'application/json','X-Mosh-Neon-Intent':'user-granted'}, body:JSON.stringify(payload) });
   const data = await response.json();
-  if (!response.ok) { const error = new Error(data.error || 'Neon request failed'); error.status = response.status; throw error; }
+  if (!response.ok) {
+    if ([404,410].includes(response.status) && payload.id) NEON.forEach((session)=>{if(session.run.id===payload.id)session.capability=null;});
+    const error = new Error(data.error || 'Neon request failed'); error.status = response.status; throw error; }
   return data;
 }
 function renderNeonChatInteraction(message, chat) {
@@ -111,6 +113,7 @@ $('messages').addEventListener('submit', (event) => {
     try {
       const data = await neonRequest('execute',{id:session.run.id,capability:session.capability,hash:form.dataset.hash,approval_id:form.dataset.approval,confirmation:String(fields.get('confirmation')),execution_approved:fields.get('execution') === 'on',production_ack:fields.get('production') === 'on'});
       session.run = data.run;
+      session.expiresAt=Date.now()+(data.run.expires_in_seconds || 1800)*1000;
       if (data.run.phase === 'verification_required') throw new Error(data.run.error || 'Verify the database outcome before continuing.');
     } catch (error) {
       session.run.phase = error.status ? 'blocked' : 'verification_required';
@@ -129,7 +132,7 @@ $('neon-plug').addEventListener('click', () => neonChatWork(async () => {
   $('neon-plug').disabled = true;
   try {
     const data = await neonRequest('grant',{chat_id:target.chatId,purpose:target.purpose,connection_string:connection,access_granted:true,use_saved:useSaved,save_connection:saveConnection});
-    NEON.set(target.chatId,{run:data.run,capability:data.capability});
+    NEON.set(target.chatId,{run:data.run,capability:data.capability,expiresAt:Date.now()+(data.run.expires_in_seconds || 1800)*1000});
     if (epoch === neonConnectionEpoch && neonDialog.open) {
       neonDialog.close(); await fetchDeskState();
       await runNeonPlan(target.chatId,'Use my project request and needs in this conversation. Inspect the existing schema first. Ask a conversational follow-up if anything is unclear.');
@@ -149,3 +152,10 @@ $('neon-forget-saved').addEventListener('click',()=>neonChatWork(async()=>{
   $('neon-use-saved').checked=false;
   notify('Saved connection removed from the OS keyring. Active sessions are unchanged.');
 }));
+
+// Do not leave a green connected claim after the server's access window expires.
+setInterval(()=>{
+  let changed=false;
+  NEON.forEach((session)=>{if(session.capability && session.expiresAt<=Date.now()){session.capability=null;changed=true;}});
+  if(changed)renderActiveChat();
+},5000);
