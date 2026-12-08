@@ -158,6 +158,9 @@ jobs:
           sys.exit(result.returncode)
           PY
 
+      - name: Verify the online brain shared workspace in Chromium
+        run: node mosh-desk/tests/ui-hosted.mjs
+
       - name: Upload real Rust workspace screenshots
         if: always()
         uses: actions/upload-artifact@v4

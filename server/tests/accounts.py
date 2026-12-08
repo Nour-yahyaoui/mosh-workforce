@@ -127,7 +127,7 @@ def main():
             # of the HTML. Verify remote session forwarding and private files.
             online_chats=[];online_skills=[]
             for index,token in enumerate(tokens):
-                h={'Authorization':'Bearer '+token,'Origin':brain}
+                h={'Authorization':'Bearer '+token,'Origin':brain,'X-Mosh-Neon-Intent':'user-granted'}
                 status,html,headers=request(brain+'/',headers=h)
                 assert status==200 and 'data-workspace-host="brain"' in html
                 assert 'latest-message-notice' in html and 'mosh-desk-latest-prompt' in html
@@ -142,10 +142,11 @@ def main():
                 assert status==200,skill
                 online_skills.append(skill['id'])
                 # Desktop OS keyring persistence is never exposed by the host.
-                assert request(brain+'/api/desk/neon/grant',{'chat_id':chat['id'],'access_granted':True,'use_saved':True},headers=h)[0]==400
+                status,rejection,_=request(brain+'/api/desk/neon/grant',{'chat_id':chat['id'],'access_granted':True,'purpose':'testing','use_saved':True},headers=h)
+                assert status==400 and 'OS keyring' in rejection['error'],rejection
                 assert request(brain+'/api/desk/config',{'brain_url':'https://evil.example'},headers=h)[0]==403
             for index,token in enumerate(tokens):
-                h={'Authorization':'Bearer '+token,'Origin':brain}
+                h={'Authorization':'Bearer '+token,'Origin':brain,'X-Mosh-Neon-Intent':'user-granted'}
                 state=request(brain+'/api/desk/state',headers=h)[1]
                 assert [c['id'] for c in state['state']['chats']]==[online_chats[index]]
                 assert [skill['id'] for skill in state['skills']]==[online_skills[index]]

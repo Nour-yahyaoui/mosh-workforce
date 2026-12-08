@@ -1181,7 +1181,7 @@ function updateLatestPrompt(){
   let state=latestPrompts.get(chat.id);if(!state){resetLatestPrompt(chat.id);state=latestPrompts.get(chat.id);}
   const messages=chatDisplayMessages(chat),last=messages.at(-1);
   const visible=last && liveStreams.get(chat.id+':'+last.id)?.visible;
-  const signature=messages.length+':'+(last?.id||'')+':'+(visible??last?.text??'').length;
+  const signature=messages.length+':'+(last?.id||'')+':'+(visible??last?.text??'').length+':'+JSON.stringify(last?.run||last?.interaction||null);
   const box=$('messages'),away=box.scrollHeight-box.scrollTop-box.clientHeight>100;
   if(!away){state.unseen=false;}
   else if(state.signature && signature!==state.signature){state.unseen=true;}
