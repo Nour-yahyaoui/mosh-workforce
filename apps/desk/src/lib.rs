@@ -10,6 +10,7 @@ mod wall;
 mod neon_schema;
 mod neon_pg;
 mod orchestrator;
+mod paths;
 mod registry;
 mod storage;
 mod project;
@@ -40,34 +41,9 @@ pub struct AppState {
     pub wall: wall::DeskWall,
 }
 
+/// Backwards-compatible alias for the rest of this module.
 fn resolve_paths() -> (PathBuf, PathBuf, PathBuf) {
-    // Resolve relative to the repository root (this crate lives at `<root>/apps/desk`),
-    // never to whatever directory the process happened to be started from.
-    let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .and_then(|app_dir| app_dir.parent())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
-
-    let data_dir = std::env::var("MOSH_DESK_DATA_DIR")
-        .ok()
-        .filter(|s| !s.trim().is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| repo_root.join(".mosh-desk"));
-
-    let agents_dir = std::env::var("MOSH_AGENTS_DIR")
-        .ok()
-        .filter(|s| !s.trim().is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| repo_root.join("agents"));
-
-    let registry_dir = std::env::var("MOSH_REGISTRY_DIR")
-        .ok()
-        .filter(|s| !s.trim().is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| repo_root.join("registry"));
-
-    (data_dir, agents_dir, registry_dir)
+    paths::resolve()
 }
 
 fn sse(payload: Value) -> Bytes {
@@ -1008,6 +984,25 @@ async fn brain_proxy_status(app: web::Data<AppState>) -> HttpResponse {
     HttpResponse::Ok().json(json!({ "agents": { "support": { "enabled": false }, "research": { "enabled": false, "queries": 0 } } }))
 }
 
+/// Read-only view of which provider serves which role, proxied from the brain.
+/// Passes through only the registry's public shape: route names, model ids, slot counts.
+#[get("/api/desk/brain-proxy/providers")]
+async fn brain_proxy_providers(app: web::Data<AppState>) -> HttpResponse {
+    let snap = app.storage.snapshot().await;
+    let url = format!("{}/api/providers", snap.brain_url.trim_end_matches('/'));
+    if let Ok(client) = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(6))
+        .build()
+    {
+        if let Ok(response) = client.get(url).header("Authorization", &snap.token).send().await {
+            if let Ok(body) = response.json::<Value>().await {
+                return HttpResponse::Ok().json(body);
+            }
+        }
+    }
+    HttpResponse::Ok().json(json!({ "roles": { "thinking": [], "coding": [] }, "offline": true }))
+}
+
 #[post("/api/desk/brain-proxy/research")]
 async fn brain_proxy_research(app: web::Data<AppState>, body: web::Json<Value>) -> HttpResponse {
     let snap = app.storage.snapshot().await;
@@ -1257,6 +1252,7 @@ pub fn configure_workspace(config:&mut web::ServiceConfig){
         .service(clear_activity_route)
         .service(reset_usage_route)
         .service(brain_proxy_status)
+        .service(brain_proxy_providers)
         .service(brain_proxy_research)
         .service(brain_proxy_tools)
         .service(brain_proxy_invoke_tool)

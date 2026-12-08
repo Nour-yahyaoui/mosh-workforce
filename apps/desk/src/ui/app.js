@@ -472,6 +472,35 @@ async function checkBrainHealth() {
   }
 }
 
+// ---- Model tiers (settings) -----------------------------------------------
+// The brain routes by role: thinking (planning, cheap) and coding (heavy work, pinned).
+// This panel only ever shows route names and model ids — never a key.
+function describeTier(label, entries, fallback) {
+  if (!entries || !entries.length) {
+    return `<div class="provider-tier"><strong>${label}</strong><span class="muted">${fallback}</span></div>`;
+  }
+  const one = entries[0];
+  const models = (one.models || []).join(', ') || 'no model named';
+  const keys = one.keys === 1 ? '1 key' : `${one.keys || 0} keys`;
+  return `<div class="provider-tier"><strong>${label}</strong><span>${one.provider} · ${models} · ${keys}</span></div>`;
+}
+
+async function loadProviderTiers() {
+  const host = $('provider-tiers');
+  if (!host) return;
+  try {
+    const r = await fetch('/api/desk/brain-proxy/providers', { signal: AbortSignal.timeout(12000) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    const roles = j.roles || {};
+    host.innerHTML =
+      describeTier('Thinking', roles.thinking, 'Not configured — set GROQ_API_KEY_1 on the brain.') +
+      describeTier('Coding', roles.coding, 'Not configured — heavy work runs on thinking.');
+  } catch {
+    host.innerHTML = '<p class="hint">The brain is offline, so the configured tiers are unknown.</p>';
+  }
+}
+
 // ---- Navigation -----------------------------------------------------------
 
 function switchTab(tab) {
@@ -501,7 +530,7 @@ function switchTab(tab) {
   if (tab === 'files') loadFilesTab();
   if (tab === 'activity') renderActivityView();
   if (tab === 'usage') renderUsageView();
-  if (tab === 'settings') hydrateSettingsView();
+  if (tab === 'settings') { hydrateSettingsView(); loadProviderTiers(); }
 }
 
 // ---- Chats & Skill Uploads ------------------------------------------------

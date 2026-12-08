@@ -210,6 +210,14 @@
       <div class="card"><h3>Reading &amp; notifications</h3><label class="neon-check"><input type="checkbox" id="latest-prompt-setting" /> Show the “Go to latest message” prompt when new content arrives below</label><p class="hint">Dismiss a prompt for the current turn, or disable it here. Manual Jump to latest and work status stay available.</p></div>
       <div class="card"><h3>Response streaming</h3><p class="settings-description">A calmer reading pace without slowing down generation or saving.</p><div class="field"><label for="stream-speed">Reading speed</label><select id="stream-speed"><option value="calm">Calm</option><option value="balanced">Balanced</option><option value="instant">Instant</option></select><span class="hint">Saved on this device. Show now skips the animation for the current reply. Reduced motion and background tabs show text immediately.</span></div></div>
       <div class="card" style="max-width:620px">
+        <h3>Model tiers</h3>
+        <p class="settings-description">Planning runs on the thinking tier. Heavy work — code, diffs, refactors — runs on the coding tier.</p>
+        <div id="provider-tiers" class="provider-tiers" aria-live="polite">
+          <p class="hint" id="provider-tiers-empty">Connect to Mosh Brain to see which providers are configured.</p>
+        </div>
+        <p class="hint">A role with no key of its own falls back to thinking. Planning never falls back to the expensive tier.</p>
+      </div>
+      <div class="card" style="max-width:620px">
         <h3>Mosh Brain Connection</h3>
         <div class="field">
           <label for="set-brain-url">Mosh Brain Server URL</label>

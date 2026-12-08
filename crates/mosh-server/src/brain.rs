@@ -57,17 +57,30 @@ pub async fn open_stream(
     state: &AppState,
     messages: &[ChatMsg],
 ) -> Result<reqwest::Response, String> {
-    request_completion(&state.pool, &state.groq_url, messages, true).await
+    let (role, account) = state
+        .providers
+        .route_for(crate::provider::Role::Thinking)
+        .ok_or("No thinking provider is configured (set GROQ_API_KEY_1)")?;
+    let settings = crate::provider::Settings::for_role(role);
+    crate::provider::open(account, &settings, messages, true).await
 }
 
-async fn request_completion(
+/// One completion attempt across a provider's pool.
+///
+/// `pinned` forces every attempt onto the first model. Premium providers pin instead of
+/// rotating, because a failure must not be retried across several models on a balance
+/// that is billed per task.
+pub async fn request_completion(
     pool: &KeyPool,
     url: &str,
     messages: &[ChatMsg],
     stream: bool,
+    max_tokens: u32,
+    pinned: bool,
+    provider: &str,
 ) -> Result<reqwest::Response, String> {
     if pool.is_empty() {
-        return Err("No Groq API keys configured (set GROQ_API_KEY_1..6)".into());
+        return Err(format!("No {provider} API keys are configured"));
     }
     let client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(15))
@@ -75,14 +88,14 @@ async fn request_completion(
         .build().map_err(|_| "Could not initialize Groq HTTP client".to_string())?;
     let mut attempted = HashSet::new();
     let mut last_error = "All configured key/model routes are cooling down or disabled. Retry after their quota reset.".to_string();
-    while let Some(route) = pool.next(&attempted) {
+    while let Some(route) = pool.next(&attempted).filter(|route| !pinned || route.model == 0) {
         attempted.insert(route);
         let response = client.post(url).bearer_auth(pool.key(route)).json(&json!({
             "model": pool.model(route),
             "messages": messages,
             "stream": stream,
             "temperature": 0.7,
-            "max_completion_tokens": max_completion_tokens(),
+            "max_completion_tokens": max_tokens,
         })).send().await;
         let response = match response {
             Ok(response) => response,
@@ -105,16 +118,27 @@ async fn request_completion(
         let code = error.pointer("/error/code").and_then(Value::as_str).unwrap_or("");
         // Never log/return provider error bodies: they can contain prompt text,
         // account identifiers or echoed credentials. Route indices are not keys.
-        last_error = format!("Groq HTTP {} on model {} (key slot {})", status.as_u16(), pool.model(route), route.key + 1);
+        last_error = format!("{provider} HTTP {} on model {} (key slot {})", status.as_u16(), pool.model(route), route.key + 1);
         match status.as_u16() {
             429 => {
                 let delay = rate_limit_delay(&headers, &error);
                 pool.cooldown(route, delay);
                 last_error.push_str(&format!("; quota retry in {} seconds", delay.as_secs()));
             }
+            // Arena reports an exhausted or expired balance as 402 and a revoked key as
+            // 401. Neither improves on retry, so the key is retired rather than cooled.
+            402 => {
+                pool.disable_key(route);
+                last_error.push_str("; this account has no credit left or its balance expired, so it was retired");
+            }
             401 => pool.disable_key(route),
             403 if code == "invalid_api_key" => pool.disable_key(route),
             403 | 404 => pool.cooldown(route, Duration::from_secs(300)),
+            // 422 is our request's fault, not the account's: retrying another model on a
+            // premium tier would just repeat the same rejected request.
+            422 if pinned => {
+                return Err(format!("{last_error}. The provider rejected the request shape: {code}"));
+            }
             400 if matches!(code, "model_not_found" | "model_decommissioned" | "model_not_available") => {
                 pool.cooldown(route, Duration::from_secs(300));
             }
@@ -123,7 +147,11 @@ async fn request_completion(
         }
         log::warn!("{}; trying the next available model before another key", last_error);
     }
-    Err(format!("No Groq route available ({} keys, {} models). {last_error}", pool.len(), pool.models().len()))
+    Err(format!(
+        "No {provider} route available ({} keys, {} models). {last_error}",
+        pool.len(),
+        pool.models().len()
+    ))
 }
 
 /// Prefer the provider's Retry-After (seconds or HTTP date), then the reset for
@@ -216,20 +244,16 @@ async fn complete_once(
     state: &AppState,
     messages: &[ChatMsg],
 ) -> Result<(String, String), String> {
-    let response = request_completion(&state.pool, &state.groq_url, messages, false).await?;
-    let value: Value = response.json().await.map_err(|_| "Invalid Groq completion JSON".to_string())?;
+    let (role, account) = state
+        .providers
+        .route_for(crate::provider::Role::Thinking)
+        .ok_or("No thinking provider is configured (set GROQ_API_KEY_1)")?;
+    let settings = crate::provider::Settings::for_role(role);
+    let response = crate::provider::open(account, &settings, messages, false).await?;
+    let value: Value = response.json().await.map_err(|_| "Invalid completion JSON".to_string())?;
     let text = value.pointer("/choices/0/message/content").and_then(Value::as_str).unwrap_or("").to_string();
     let reason = value.pointer("/choices/0/finish_reason").and_then(Value::as_str).unwrap_or("unknown").to_string();
     Ok((text, reason))
-}
-
-/// Explicit output budget; provider defaults can otherwise cut long answers short.
-fn max_completion_tokens() -> u32 {
-    std::env::var("GROQ_MAX_COMPLETION_TOKENS")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .filter(|v| (1..=65_536).contains(v))
-        .unwrap_or(16_384)
 }
 
 pub const MAX_CONTINUATIONS: usize = 3;

@@ -19,11 +19,15 @@
 //! - `POST /api/tools/{id}`       — invoke a tool with arguments
 
 mod agent;
+mod agents;
 mod auth;
 mod brain;
 mod db;
+mod files;
 mod groq_pool;
 mod lock;
+mod provider;
+mod provider_routes;
 mod sse;
 mod tools;
 mod wall;
@@ -39,6 +43,8 @@ use serde_json::{json, Value};
 use actix_cors::Cors;
 
 pub struct AppState {
+    /// Every configured provider, by role. Chat resolves its provider through this.
+    pub providers: provider::Registry,
     pub pool: std::sync::Arc<brain::KeyPool>,
     pub model: String,
     pub groq_url: String,
@@ -54,12 +60,15 @@ pub struct AppState {
 }
 
 #[derive(Deserialize)]
-struct ChatRequest {
+pub struct ChatRequest {
     message: String,
     /// The chat session this message belongs to. If absent, a new session is
     /// created so the reply still has clean, isolated context.
     #[serde(default)]
     session_id: Option<String>,
+    /// `thinking` (planning, Groq) or `coding` (heavy work, Arena). Absent means thinking.
+    #[serde(default)]
+    role: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -89,8 +98,9 @@ async fn status(state: web::Data<AppState>) -> HttpResponse {
         "keys": state.pool.len(),
         "models": state.pool.models(),
         "routing": state.pool.status(),
+        "providers": state.providers.describe(),
         "db": state.db.enabled(),
-        "agents": agents_status(&state),
+        "agents": agents::agents_status(&state),
     }))
 }
 
@@ -187,44 +197,9 @@ async fn support_test(
     }))
 }
 
-/// Build the agents status block (used by /api/status and /api/agents/status).
-fn agents_status(state: &AppState) -> Value {
-    let wa = state.agent.whatsapp.as_ref();
-    json!({
-        "support": {
-            "name": "Customer Support",
-            "channel": "whatsapp",
-            "enabled": state.agent.enabled(),
-            "phone_number_id": wa.map(|w| w.phone_number_id.clone()),
-            "graph_version": wa.map(|w| w.graph_version.clone()),
-            "webhook_url": wa.map(|w| w.webhook_url.clone()),
-            "webhook_path": "/webhook/whatsapp",
-            "conversations": state.agent.conversations.lock().map(|c| c.len()).unwrap_or(0),
-        },
-        "research": {
-            "name": "Research",
-            "channel": "brain",
-            "enabled": state.research.enabled(),
-            "brain_powered": true,
-            "model": state.model,
-            "queries": state.research.queries(),
-            "endpoint": "/api/agents/research",
-        },
-        "tools": {
-            "count": tools::registry().len(),
-            "endpoint": "/api/tools",
-        },
-        "workforce": {
-            "count": agent::WORKFORCE.len(),
-            "agents": agent::WORKFORCE.iter().map(|a| a.id).collect::<Vec<_>>(),
-            "endpoint": "/api/agents",
-        }
-    })
-}
-
 #[get("/api/agents/status")]
 async fn agents_status_handler(state: web::Data<AppState>) -> HttpResponse {
-    HttpResponse::Ok().json(agents_status(&state))
+    HttpResponse::Ok().json(agents::agents_status(&state))
 }
 
 #[derive(Deserialize)]
@@ -369,6 +344,14 @@ async fn chat(body: web::Json<ChatRequest>, state: web::Data<AppState>) -> HttpR
     if user_msg.is_empty() {
         return HttpResponse::BadRequest().json(json!({ "error": "empty message" }));
     }
+    // An unknown role is a client bug, not something to guess at: silently picking a
+    // provider could send heavy work to the wrong account.
+    let (role, settings) = match provider_routes::requested_role(&body)
+        .and_then(|role| provider_routes::route_chat(&state, role))
+    {
+        Ok(resolved) => resolved,
+        Err(message) => return HttpResponse::BadRequest().json(json!({ "error": message })),
+    };
 
     // Resolve (or create) the chat session. A session gives Mosh isolated
     // context — a new session starts clean and never sees another chat's turns.
@@ -405,8 +388,14 @@ async fn chat(body: web::Json<ChatRequest>, state: web::Data<AppState>) -> HttpR
         content: user_msg.clone(),
     });
 
-    // Open a Groq stream (try models on this key before rotating keys).
-    let resp = match brain::open_stream(&state, &messages).await {
+    // Open the stream on the provider this role resolved to.
+    let account = match state.providers.account(role) {
+        // Cloned because the response stream outlives this function's borrow of `state`;
+        // the pool inside is an `Arc`, so this copies a pointer, not the keys.
+        Some(account) => account.clone(),
+        None => return sse_error("No provider is configured for this role"),
+    };
+    let resp = match provider::open(&account, &settings, &messages, true).await {
         Ok(r) => r,
         Err(e) => {
             log::error!("chat: open_stream failed: {}", e);
@@ -453,7 +442,7 @@ async fn chat(body: web::Json<ChatRequest>, state: web::Data<AppState>) -> HttpR
             messages.push(brain::ChatMsg { role: "assistant".into(), content: turn });
             messages.push(brain::ChatMsg { role: "user".into(), content: brain::CONTINUE_PROMPT.into() });
             // Keep the proxy connection alive while the next model response opens.
-            let next = brain::open_stream(&st, &messages);
+            let next = provider::open(&account, &settings, &messages, true);
             tokio::pin!(next);
             let opened = loop {
                 tokio::select! {
@@ -842,7 +831,7 @@ async fn get_file(q: web::Query<FileQuery>, state: web::Data<AppState>) -> HttpR
         Err(_) => return HttpResponse::NotFound().json(json!({ "error": "file not found" })),
     };
 
-    if is_text(name) {
+    if files::is_text(name) {
         match tokio::fs::read_to_string(&path).await {
             Ok(content) => HttpResponse::Ok().json(json!({ "name": name, "content": content, "size": meta.len() })),
             Err(e) => HttpResponse::InternalServerError().json(json!({ "error": e.to_string() })),
@@ -850,43 +839,11 @@ async fn get_file(q: web::Query<FileQuery>, state: web::Data<AppState>) -> HttpR
     } else {
         match tokio::fs::read(&path).await {
             Ok(bytes) => HttpResponse::Ok()
-                .content_type(content_type(name))
+                .content_type(files::content_type(name))
                 .insert_header(("Content-Disposition", format!("inline; filename=\"{}\"", name)))
                 .body(bytes),
             Err(e) => HttpResponse::InternalServerError().json(json!({ "error": e.to_string() })),
         }
-    }
-}
-
-fn is_text(n: &str) -> bool {
-    let ext = n.rsplit('.').next().unwrap_or("").to_lowercase();
-    matches!(
-        ext.as_str(),
-        "txt" | "md" | "json" | "rs" | "js" | "jsx" | "ts" | "tsx"
-            | "html" | "css" | "py" | "toml" | "yaml" | "yml" | "log" | "csv" | "sh"
-    )
-}
-
-fn content_type(n: &str) -> &'static str {
-    let ext = n.rsplit('.').next().unwrap_or("").to_lowercase();
-    match ext.as_str() {
-        "txt" | "md" => "text/plain; charset=utf-8",
-        "json" => "application/json",
-        "html" => "text/html; charset=utf-8",
-        "css" => "text/css; charset=utf-8",
-        "js" | "jsx" | "ts" | "tsx" => "text/javascript; charset=utf-8",
-        "pdf" => "application/pdf",
-        _ => "application/octet-stream",
-    }
-}
-
-const SAMPLE_WELCOME: &str =
-    "# Mosh Leader Brain\n\nWelcome to Mosh. Ask the brain anything, or open a file to see it stream word by word.\n";
-
-async fn ensure_sample_file(dir: &std::path::Path) {
-    let sample = dir.join("welcome.md");
-    if !sample.exists() {
-        let _ = tokio::fs::write(&sample, SAMPLE_WELCOME).await;
     }
 }
 
@@ -908,12 +865,30 @@ async fn main() -> std::io::Result<()> {
 
     let keys = groq_pool::configured_keys(|name| std::env::var(name).ok());
 
+    // Thinking runs on Groq. Coding is Arena: expensive, so it is only built when a key
+    // exists, and it is pinned to one model because Arena never falls back on its own.
+    let thinking = provider::ProviderAccount::from_env(
+        "Groq",
+        "GROQ",
+        brain::GROQ_DEFAULT_URL,
+        groq_pool::DEFAULT_MODELS,
+        |name| std::env::var(name).ok(),
+    );
+    let coding = provider::ProviderAccount::from_env(
+        "Arena",
+        "ARENA",
+        provider::ARENA_DEFAULT_URL,
+        &[provider::ARENA_ROUTER_MODEL],
+        |name| std::env::var(name).ok(),
+    );
+    let providers = provider::Registry::new(thinking, coding);
+
     let db = db::Db::init(std::env::var("DATABASE_URL").ok()).await;
     let files_dir = std::env::var("FILES_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from("files"));
     tokio::fs::create_dir_all(&files_dir).await?;
-    ensure_sample_file(&files_dir).await;
+    files::ensure_sample_file(&files_dir).await;
 
     let key_count = keys.len();
     let agent = agent::SupportAgent::new(agent::WhatsAppConfig::from_env());
@@ -923,6 +898,7 @@ async fn main() -> std::io::Result<()> {
     let workspace_brain=format!("http://127.0.0.1:{port}");
     let workspace=mosh_desk::new_workspace(workspace_root.join("development"),workspace_registry.clone(),&workspace_brain,port).await?;
     let state = web::Data::new(AppState {
+        providers,
         pool: std::sync::Arc::new(brain::KeyPool::new(keys, models)),
         model,
         groq_url,
@@ -940,6 +916,17 @@ async fn main() -> std::io::Result<()> {
     );
     if state.pool.is_empty() {
         log::warn!("No GROQ_API_KEY_* set — chat will report an error until real keys are added.");
+    }
+    match state.providers.account(provider::Role::Coding) {
+        Some(account) => log::info!(
+            "Coding tier: {} ({}) — pinned to {:?}, so a failure never rotates across the balance",
+            account.name,
+            account.url,
+            account.pool.models()
+        ),
+        None => log::warn!(
+            "No ARENA_API_KEY_1 set — heavy work will run on the thinking provider instead."
+        ),
     }
     if state.agent.enabled() {
         log::info!(
@@ -982,6 +969,8 @@ async fn main() -> std::io::Result<()> {
             .service(index)
             .service(health)
             .service(status)
+            .service(provider_routes::list_providers)
+            .service(provider_routes::test_provider)
             .service(chat)
             .service(create_session)
             .service(list_sessions)

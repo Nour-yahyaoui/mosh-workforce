@@ -1,5 +1,9 @@
-//! Sticky-key, model-first Groq routing. Quota cooldowns are per (key, model),
+//! Sticky-key, model-first provider routing. Quota cooldowns are per (key, model),
 //! shared by streaming chat and non-streaming agents. No lock is held over I/O.
+//!
+//! The pool is provider-agnostic: Groq and Arena both speak the OpenAI chat format, so
+//! they differ only in prefix, base URL and error codes. Premium tiers pin a single model
+//! (`pinned_model`) because rotating there would multiply cost onto the wrong account.
 use std::collections::HashSet;
 use crate::lock::lock;
 use std::sync::Mutex;
@@ -18,27 +22,23 @@ pub const DEFAULT_MODELS: &[&str] = &[
 /// GROQ_MODELS is an explicit ordered list. Otherwise GROQ_MODEL remains the
 /// preferred model, followed by the default fallbacks without duplicates.
 pub fn configured_models(explicit: Option<&str>, preferred: Option<&str>) -> Vec<String> {
-    let mut models = Vec::new();
-    if let Some(list) = explicit.filter(|list| !list.trim().is_empty()) {
-        models.extend(list.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned));
-    } else {
-        if let Some(first) = preferred.filter(|s| !s.trim().is_empty()) {
-            models.push(first.trim().to_owned());
-        }
-        models.extend(DEFAULT_MODELS.iter().map(|s| (*s).to_owned()));
-    }
-    let mut seen = HashSet::new();
-    models.retain(|model| seen.insert(model.clone()));
-    if models.is_empty() {
-        models.extend(DEFAULT_MODELS.iter().map(|s| (*s).to_owned()));
-    }
-    models
+    let mut get = |name: &str| match name {
+        "GROQ_MODELS" => explicit.map(str::to_owned),
+        "GROQ_MODEL" => preferred.map(str::to_owned),
+        _ => None,
+    };
+    configured_models_for("GROQ", DEFAULT_MODELS, &mut get)
 }
 
 pub fn configured_keys(mut get: impl FnMut(&str) -> Option<String>) -> Vec<String> {
+    configured_keys_for("GROQ", &mut get)
+}
+
+/// Keys for any provider: `{prefix}_API_KEY_1..6`, trimmed and de-duplicated.
+pub fn configured_keys_for(prefix: &str, get: &mut impl FnMut(&str) -> Option<String>) -> Vec<String> {
     let mut keys = Vec::new();
     for slot in 1..=6 {
-        if let Some(key) = get(&format!("GROQ_API_KEY_{slot}")) {
+        if let Some(key) = get(&format!("{prefix}_API_KEY_{slot}")) {
             let key = key.trim();
             if !key.is_empty() && !keys.iter().any(|existing| existing == key) {
                 keys.push(key.to_owned());
@@ -46,6 +46,36 @@ pub fn configured_keys(mut get: impl FnMut(&str) -> Option<String>) -> Vec<Strin
         }
     }
     keys
+}
+
+/// `{prefix}_MODELS` (explicit ordered list), else `{prefix}_MODEL` then the defaults.
+pub fn configured_models_for(
+    prefix: &str,
+    fallback: &[&str],
+    get: &mut impl FnMut(&str) -> Option<String>,
+) -> Vec<String> {
+    let explicit = get(&format!("{prefix}_MODELS"));
+    let preferred = get(&format!("{prefix}_MODEL"));
+    let mut models = Vec::new();
+    if let Some(list) = explicit.as_deref().filter(|list| !list.trim().is_empty()) {
+        models.extend(
+            list.split(',')
+                .map(str::trim)
+                .filter(|model| !model.is_empty())
+                .map(str::to_owned),
+        );
+    } else {
+        if let Some(first) = preferred.as_deref().filter(|model| !model.trim().is_empty()) {
+            models.push(first.trim().to_owned());
+        }
+        models.extend(fallback.iter().map(|model| (*model).to_owned()));
+    }
+    let mut seen = HashSet::new();
+    models.retain(|model| seen.insert(model.clone()));
+    if models.is_empty() {
+        models.extend(fallback.iter().map(|model| (*model).to_owned()));
+    }
+    models
 }
 
 struct Routing {
@@ -81,6 +111,8 @@ impl KeyPool {
     pub fn len(&self) -> usize { self.keys.len() }
     pub fn is_empty(&self) -> bool { self.keys.is_empty() }
     pub fn models(&self) -> &[String] { &self.models }
+    /// The raw keys, for the probe only. Never serialise these.
+    pub fn keys(&self) -> &[String] { &self.keys }
     pub fn key(&self, route: Route) -> &str { &self.keys[route.key] }
     pub fn model(&self, route: Route) -> &str { &self.models[route.model] }
 

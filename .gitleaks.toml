@@ -15,6 +15,8 @@ paths = [
 ]
 regexes = [
   '''GROQ_API_KEY_[0-9]=\s*$''',
+  '''ARENA_API_KEY_[0-9]=\s*$''',
   '''dummy-key-[0-9]''',
+  '''sk-arena-test-[a-z0-9]+''',
   '''offline-test-secret''',
 ]
