@@ -139,8 +139,24 @@ jobs:
         working-directory: mosh-desk
         run: cargo build --release
 
+      - name: GitHub-only account login and cross-account isolation (offline provider)
+        run: |
+          python3 -m venv .cache/account-tests
+          .cache/account-tests/bin/python -m pip install 'psycopg[binary]==3.3.9'
+          .cache/account-tests/bin/python server/tests/accounts.py
+
       - name: Verify the real Rust workspace in Chromium
-        run: node mosh-desk/tests/ui-live.mjs
+        run: |
+          python3 - <<'PY'
+          import subprocess,sys
+          result=subprocess.run(["node","mosh-desk/tests/ui-live.mjs"],capture_output=True,text=True)
+          print(result.stdout,flush=True)
+          print(result.stderr,file=sys.stderr,flush=True)
+          if result.returncode:
+              detail=(result.stdout+result.stderr)[-12000:].replace("%","%25").replace("\r","%0D").replace("\n","%0A")
+              print("::error title=Compiled UI command failed::"+detail,flush=True)
+          sys.exit(result.returncode)
+          PY
 
       - name: Upload real Rust workspace screenshots
         if: always()
@@ -310,9 +326,6 @@ jobs:
                   print("::error title=Neon integration command failed::" + detail, flush=True)
                   sys.exit(result.returncode)
           PY
-
-      - name: GitHub-only account login and cross-account isolation (offline provider)
-        run: .cache/neon-tests/bin/python server/tests/accounts.py
 
       - name: Manual Arena Wall real brain and desk regression
         run: python3 server/tests/wall_flow.py

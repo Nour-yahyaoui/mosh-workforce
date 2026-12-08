@@ -1,4 +1,4 @@
-# Keep the Docker build context small — only server/ is needed to build the image.
+# Keep the Docker build context small — server/ and shared/ build the image.
 .git
 **/.git
 .github
@@ -16,3 +16,9 @@ dist
 
 # Docs and scratch
 *.md
+
+# Private local account state and test artifacts
+.mosh-desk/
+mosh-desk/.mosh-desk/
+.cache/
+agents/

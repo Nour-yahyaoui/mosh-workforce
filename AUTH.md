@@ -47,6 +47,10 @@ opens the private workspace. A GitHub identity / **Sign out** control is visible
 while signed in. No live GitHub OAuth App has been configured or deployed by this
 change; deployment credentials and URLs must be supplied by the operator.
 
+Run a single brain/desk replica, or use sticky routing for the in-memory OAuth
+flows and desk browser sessions. This implementation does not offer distributed
+login-state replication.
+
 Account mode is the default. Missing OAuth configuration or a missing/unavailable
 account database stops the brain instead of exposing anonymous shared data. Use
 `/api/health` for brain deployment health checks, not authenticated `/api/status`.
