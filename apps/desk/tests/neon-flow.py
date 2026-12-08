@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import psycopg
 from psycopg import sql
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 PLAN = {"summary": "Project tracker with project/task relationships.", "assumptions": ["Production access policies and recovery testing still require separate review."], "tables": [
     {"name": "projects", "columns": [{"name": "id", "kind": "uuid", "primary_key": True, "default": "uuid"}, {"name": "name", "kind": "text"}, {"name": "created_at", "kind": "timestamp", "default": "now"}]},
     {"name": "tasks", "columns": [{"name": "id", "kind": "uuid", "primary_key": True, "default": "uuid"}, {"name": "project_id", "kind": "uuid", "reference": {"table": "projects", "column": "id"}}, {"name": "title", "kind": "text"}]},

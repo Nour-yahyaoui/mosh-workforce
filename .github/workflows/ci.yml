@@ -76,6 +76,9 @@ jobs:
           echo "Postgres did not come up"
           exit 1
 
+      - name: Verify layout paths resolve (embedded assets and test roots)
+        run: ./scripts/check-paths.sh
+
       - name: Verify mosh-desk browser interactions and accessibility
         run: |
           python3 - <<'PY'

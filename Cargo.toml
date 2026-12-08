@@ -1,6 +1,19 @@
 [workspace]
 resolver = "2"
-members = ["apps/desk", "crates/mosh-server"]
+members = [
+    "apps/desk",
+    "crates/mosh-agent",
+    "crates/mosh-billing",
+    "crates/mosh-i18n",
+    "crates/mosh-llm",
+    "crates/mosh-memory",
+    "crates/mosh-quota",
+    "crates/mosh-sandbox",
+    "crates/mosh-server",
+    "crates/mosh-store",
+    "crates/mosh-tools",
+    "crates/mosh-types",
+]
 
 [workspace.package]
 version = "0.4.0"
