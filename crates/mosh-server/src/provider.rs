@@ -60,7 +60,9 @@ pub const ARENA_ROUTER_MODEL: &str = "coding-router-preview";
 pub const ARENA_DEFAULT_URL: &str = "https://api.arena.ai/v1";
 
 /// One provider account with the models it may serve.
-#[derive(Clone, Debug)]
+/// Not `Debug` on purpose: `KeyPool` holds the key values, and a derived `Debug`
+/// would be one `dbg!` away from printing them into a log line.
+#[derive(Clone)]
 pub struct ProviderAccount {
     pub name: String,
     pub url: String,
@@ -106,6 +108,10 @@ impl ProviderAccount {
 }
 
 /// Every configured provider, by role.
+///
+/// `Clone` shares the same pools (each holds an `Arc`), so a per-account workspace sees
+/// the same routing state and cooldowns as the root one.
+#[derive(Clone)]
 pub struct Registry {
     thinking: Option<ProviderAccount>,
     coding: Option<ProviderAccount>,

@@ -169,7 +169,7 @@ pub async fn scoped(auth:&Auth,base:&crate::AppState,account:&Account)->std::io:
     if let Some(state)=accounts.get(&account.id){return Ok(state.clone());}
     let files_dir=base.files_dir.join("accounts").join(&account.id);tokio::fs::create_dir_all(&files_dir).await?;
     let workspace=mosh_desk::new_workspace(base.workspace_root.join("accounts").join(&account.id),base.workspace_registry.clone(),&base.workspace_brain,base.workspace_port).await?;
-    let state=web::Data::new(crate::AppState{workspace,workspace_root:base.workspace_root.clone(),workspace_registry:base.workspace_registry.clone(),workspace_brain:base.workspace_brain.clone(),workspace_port:base.workspace_port,pool:Arc::clone(&base.pool),model:base.model.clone(),groq_url:base.groq_url.clone(),db:base.db.scoped(&account.id),files_dir,agent:crate::agent::SupportAgent::new(None),research:crate::agent::ResearchAgent::new()});
+    let state=web::Data::new(crate::AppState{providers:base.providers.clone(),workspace,workspace_root:base.workspace_root.clone(),workspace_registry:base.workspace_registry.clone(),workspace_brain:base.workspace_brain.clone(),workspace_port:base.workspace_port,pool:Arc::clone(&base.pool),model:base.model.clone(),groq_url:base.groq_url.clone(),db:base.db.scoped(&account.id),files_dir,agent:crate::agent::SupportAgent::new(None),research:crate::agent::ResearchAgent::new()});
     accounts.insert(account.id.clone(),state.clone());Ok(state)
 }
 
