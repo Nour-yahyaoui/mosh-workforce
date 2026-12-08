@@ -214,6 +214,7 @@ impl DeskStorage {
         let id = format!("chat-{}", &Uuid::new_v4().to_string()[..8]);
         let now = chrono::Utc::now().timestamp_millis();
         let chat = DeskChat {
+            workspace_id: None,
             id: id.clone(),
             session_id,
             title: title.to_string(),

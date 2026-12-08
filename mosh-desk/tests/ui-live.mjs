@@ -10,6 +10,7 @@ import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { verifyOrchestrationCards } from './orchestration-checks.mjs';
+import { verifyProjectFolder } from './project-checks.mjs';
 import { verifyConversation } from './conversation-checks.mjs';
 import { verifyInstantSend, verifyLatestPrompt, verifyPromptPreference } from './instant-send-checks.mjs';
 import { verifyStreamingExperience } from './streaming-checks.mjs';
@@ -155,6 +156,7 @@ try {
   assert.equal(state.skills[0].name, 'brand.md');
   assert.equal(await desktop.locator('.home-welcome').isVisible(), false);
 
+  await verifyProjectFolder(desktop);
   await verifyOrchestrationCards(desktop);
   await verifyConversation(desktop, screenshots);
   await verifyInstantSend(desktop);

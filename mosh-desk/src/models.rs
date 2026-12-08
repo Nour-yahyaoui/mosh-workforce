@@ -146,6 +146,8 @@ pub struct ChatMessage {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct DeskChat {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace_id: Option<String>,
     pub id: String,
     pub session_id: String,
     pub title: String,

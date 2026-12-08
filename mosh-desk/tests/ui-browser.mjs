@@ -6,6 +6,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { createFixture } from './ui-fixture.mjs';
 import { verifyOrchestrationCards } from './orchestration-checks.mjs';
+import { verifyProjectFolder } from './project-checks.mjs';
 import { verifyConversation } from './conversation-checks.mjs';
 import { verifyInstantSend, verifyLatestPrompt, verifyPromptPreference } from './instant-send-checks.mjs';
 import { verifyStreamingExperience } from './streaming-checks.mjs';
@@ -131,6 +132,7 @@ try {
   await page.locator('.chat-item').first().click();
   assert.equal(await page.locator('.home-welcome').isVisible(), false);
 
+  await verifyProjectFolder(page);
   await verifyOrchestrationCards(page);
   await verifyConversation(page, '.cache/ui-screenshots');
   await verifyInstantSend(page);
