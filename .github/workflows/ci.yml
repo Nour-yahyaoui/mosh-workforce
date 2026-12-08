@@ -202,7 +202,7 @@ jobs:
               "apps/desk/src/orchestrator.rs": 835,
               "apps/desk/src/storage.rs": 444,
               "crates/mosh-server/src/agent.rs": 683,
-              "crates/mosh-server/src/main.rs": 944,
+              "crates/mosh-server/src/main.rs": 927,
               "crates/mosh-server/src/tools.rs": 1330,
           }
           for f, n, limit in bad:
