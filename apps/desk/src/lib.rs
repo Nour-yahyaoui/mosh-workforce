@@ -10,6 +10,7 @@ mod wall;
 mod neon_schema;
 mod neon_pg;
 mod orchestrator;
+mod gateway;
 mod paths;
 mod registry;
 mod storage;
@@ -28,7 +29,7 @@ use futures_util::StreamExt;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::models::{ChatMessage, LocalAgentGatewayRequest, LocalAgentGatewayResponse, SkillRef};
+use crate::models::{ChatMessage, LocalAgentGatewayResponse, SkillRef};
 use crate::storage::DeskStorage;
 
 pub struct AppState {
@@ -83,33 +84,6 @@ async fn get_build_info() -> HttpResponse {
     HttpResponse::Ok()
         .insert_header(("Cache-Control", "no-store"))
         .json(build_info::details())
-}
-
-// ============================================================================
-// `/agents` — THE SINGLE OUTBOUND POSITION FOR ALL LOCAL AGENTS
-// ============================================================================
-
-#[get("/agents")]
-async fn inspect_agents_gateway(app: web::Data<AppState>) -> HttpResponse {
-    let list = registry::list_local_agents(&app.storage.agents_dir).await;
-    let installed_count = list.iter().filter(|a| a.installed).count();
-    HttpResponse::Ok().json(json!({
-        "gateway": "/agents",
-        "gateway_url": format!("http://127.0.0.1:{}/agents", app.port),
-        "installed_count": installed_count,
-        "agents": list,
-    }))
-}
-
-#[post("/agents")]
-async fn post_agents_gateway(
-    app: web::Data<AppState>,
-    body: web::Json<LocalAgentGatewayRequest>,
-) -> HttpResponse {
-    match orchestrator::handle_local_agent_gateway(&app.storage, body.into_inner()).await {
-        Ok(resp) => HttpResponse::Ok().json(resp),
-        Err(err) => HttpResponse::BadRequest().json(json!({ "error": err })),
-    }
 }
 
 // ============================================================================
@@ -1028,8 +1002,8 @@ pub fn configure_workspace(config:&mut web::ServiceConfig){
         .configure(project::routes)
         .configure(neon::routes)
         .configure(wall::routes)
-        .service(inspect_agents_gateway)
-        .service(post_agents_gateway)
+        .service(gateway::inspect_agents_gateway)
+        .service(gateway::post_agents_gateway)
         .service(get_desk_state)
         .service(update_config)
         .service(brain_health)
