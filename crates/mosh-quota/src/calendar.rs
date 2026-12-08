@@ -39,11 +39,7 @@ pub fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
     let month_prime = (5 * day_of_year + 2) / 153;
     let day = (day_of_year - (153 * month_prime + 2) / 5 + 1) as u32;
-    let month = if month_prime < 10 {
-        month_prime + 3
-    } else {
-        month_prime - 9
-    } as u32;
+    let month = if month_prime < 10 { month_prime + 3 } else { month_prime - 9 } as u32;
     (if month <= 2 { year + 1 } else { year }, month, day)
 }
 
@@ -84,10 +80,7 @@ mod tests {
 
     #[test]
     fn leap_days_are_handled_on_both_sides_of_the_march_shift() {
-        assert_eq!(
-            days_from_civil(2024, 2, 29) + 1,
-            days_from_civil(2024, 3, 1)
-        );
+        assert_eq!(days_from_civil(2024, 2, 29) + 1, days_from_civil(2024, 3, 1));
         assert_eq!(
             days_from_civil(2100, 2, 28) + 1,
             days_from_civil(2100, 3, 1),
