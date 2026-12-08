@@ -105,11 +105,14 @@ mod tests {
 
     #[test]
     fn the_reset_is_the_next_local_midnight() {
-        let midday = days_from_civil(2026, 12, 8) * SECONDS_PER_DAY + 12 * 3600;
-        assert_eq!(resets_at(midday), "2026-12-09");
-        assert_eq!(seconds_until_reset(midday), 12 * 3600);
+        // Local noon is 11:00Z, because Tunisia is one hour ahead of UTC.
+        let local_noon = days_from_civil(2026, 12, 8) * SECONDS_PER_DAY + 11 * 3600;
+        assert_eq!(local_date(local_noon), "2026-12-08");
+        assert_eq!(resets_at(local_noon), "2026-12-09");
+        assert_eq!(seconds_until_reset(local_noon), 12 * 3600);
         // One second before local midnight, the reset is one second away.
-        let almost = days_from_civil(2026, 12, 9) * SECONDS_PER_DAY - 1;
+        let almost = days_from_civil(2026, 12, 9) * SECONDS_PER_DAY - 1 - OFFSET_SECONDS;
+        assert_eq!(local_date(almost), "2026-12-08");
         assert_eq!(seconds_until_reset(almost), 1);
         assert_eq!(resets_at(almost), "2026-12-09");
     }
