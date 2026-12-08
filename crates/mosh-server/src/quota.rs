@@ -66,9 +66,11 @@ impl Meter {
         let resets_at = calendar::resets_at(now);
         let allowance = self.policy.allowance(plan);
 
+        // A row comes back only when the conditional UPDATE held, so a `Some` here is the
+        // proof of a grant, not merely a count.
         let granted: Option<u32> = match self.db.pool() {
             Some(pool) => {
-                let claimed: Option<(i32,)> = sqlx::query_as(
+                let row: Option<(i32,)> = sqlx::query_as(
                     "INSERT INTO usage_days (owner, day, used, plan)
                      VALUES ($1, $2, 1, $3)
                      ON CONFLICT (owner, day) DO UPDATE
@@ -79,16 +81,15 @@ impl Meter {
                 .bind(owner)
                 .bind(&today)
                 .bind(plan.id())
-                .bind(i64::from(allowance))
+                .bind(allowance as i32)
                 .fetch_optional(&pool)
                 .await
                 .map_err(|error| {
                     log::error!("quota: claiming a request failed: {error}");
                     "Usage metering is unavailable, so heavy work is paused. Try again shortly."
                         .to_string()
-                })?
-                .map(|row: (i32,)| row.0.max(0) as u32);
-                claimed
+                })?;
+                row.map(|(used,)| used.max(0) as u32)
             }
             None => {
                 let mut counts = lock(&self.memory, "quota counters");
@@ -156,6 +157,31 @@ pub fn owner_for(account: Option<&str>, fingerprint: &str) -> String {
         Some(account) => format!("account:{account}"),
         None => format!("visitor:{fingerprint}"),
     }
+}
+
+/// A refused heavy request: 429 with the reset time, so the client can say "tomorrow",
+/// or "in four hours", instead of showing a generic failure.
+pub fn refusal(decision: mosh_quota::Decision, status: serde_json::Value) -> HttpResponse {
+    let resets_at = match &decision {
+        mosh_quota::Decision::Exhausted { resets_at, .. } => resets_at.clone(),
+        _ => String::new(),
+    };
+    let seconds = status
+        .get("seconds_until_reset")
+        .and_then(serde_json::Value::as_i64)
+        .unwrap_or(0);
+    let hours = (seconds + 3599) / 3600;
+    HttpResponse::TooManyRequests()
+        .insert_header(("Cache-Control", "no-store"))
+        .insert_header(("Retry-After", seconds.to_string()))
+        .json(json!({
+            "error": format!(
+                "Your free heavy-work grant for today is used. It resets in about {hours} hour(s), at midnight ({resets_at})."
+            ),
+            "code": "daily_grant_exhausted",
+            "quota": status,
+            "resets_at": resets_at,
+        }))
 }
 
 #[cfg(test)]
@@ -233,29 +259,4 @@ mod tests {
         assert_eq!(owner_for(None, "abc"), "visitor:abc");
         assert_eq!(owner_for(Some("  "), "abc"), "visitor:abc");
     }
-}
-
-/// A refused heavy request: 429 with the reset time, so the client can say "tomorrow",
-/// or "in four hours", instead of showing a generic failure.
-pub fn refusal(decision: mosh_quota::Decision, status: serde_json::Value) -> HttpResponse {
-    let resets_at = match &decision {
-        mosh_quota::Decision::Exhausted { resets_at, .. } => resets_at.clone(),
-        _ => String::new(),
-    };
-    let seconds = status
-        .get("seconds_until_reset")
-        .and_then(serde_json::Value::as_i64)
-        .unwrap_or(0);
-    let hours = (seconds + 3599) / 3600;
-    HttpResponse::TooManyRequests()
-        .insert_header(("Cache-Control", "no-store"))
-        .insert_header(("Retry-After", seconds.to_string()))
-        .json(json!({
-            "error": format!(
-                "Your free heavy-work grant for today is used. It resets in about {hours} hour(s), at midnight ({resets_at})."
-            ),
-            "code": "daily_grant_exhausted",
-            "quota": status,
-            "resets_at": resets_at,
-        }))
 }
