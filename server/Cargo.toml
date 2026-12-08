@@ -3,10 +3,11 @@ name = "mosh-brain"
 version = "0.3.1"
 edition = "2021"
 rust-version = "1.79"
-description = "Mosh — Leader Brain. Actix-web server: streaming Groq chat + file streaming with a glassmorphism UI."
+description = "Mosh — Leader Brain. Actix-web server: streaming Groq chat + file streaming with the shared Mosh workspace."
 license = "MIT"
 
 [dependencies]
+mosh-desk = { path = "../mosh-desk" }
 actix-web = "4"
 actix-rt = "2"
 tokio = { version = "1", features = ["full"] }

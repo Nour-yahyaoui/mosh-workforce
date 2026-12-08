@@ -1,0 +1,112 @@
+// These checks exercise the real Enter handler with the network deliberately
+// blocked at creation AND send, shared by the compiled and fixture browser runs.
+import assert from 'node:assert/strict';
+export async function verifyInstantSend(page) {
+  await page.evaluate(() => {
+    window.__instantOriginal={chats:STATE.chats,activeChatId:STATE.activeChatId,skills:STATE.pendingSkills};
+    STATE.activeChatId=null;STATE.pendingSkills=[];switchTab('chat');renderActiveChat();
+  });
+  let releaseCreate, releaseSend, sent=0;
+  const createGate=new Promise((resolve)=>{releaseCreate=resolve;});
+  const sendGate=new Promise((resolve)=>{releaseSend=resolve;});
+  const chat={id:'instant-regression',title:'Optimistic turn',messages:[],session_id:'test-session'};
+  const state=async(route)=>route.fulfill({json:{state:{chats:[chat],user:'Nour',brain_url:'',activity:[],usage:{}},local_agents:[]}});
+  await page.route('**/api/desk/state',state);
+  const create=async(route)=>{await createGate;await route.fulfill({json:chat});};
+  const send=async(route)=>{
+    sent++;assert.equal(route.request().postDataJSON().message,'Show me immediately');
+    await sendGate;
+    chat.messages=[{id:99201,role:'user',text:'Show me immediately',ts:Date.now()},{id:99202,role:'assistant',text:'Server result arrived.',status:'done',ts:Date.now()}];
+    await route.fulfill({json:{chat,mode:'test'}});
+  };
+  await page.route('**/api/desk/chats',create);
+  await page.route('**/api/desk/chats/instant-regression/send',send);
+  try {
+    await page.locator('#chat-input').fill('Show me immediately');
+    await page.locator('#chat-input').press('Enter');
+    // Neither API is released yet: both the user message and skeleton must exist.
+    await page.locator('#messages .msg.user').filter({hasText:'Show me immediately'}).waitFor({timeout:2000});
+    assert.equal(await page.locator('#chat-input').inputValue(),'');
+    assert.equal(await page.locator('.work-skeleton').count(),1);
+    assert.equal(await page.locator('#send-btn').isDisabled(),true);
+    assert.equal(sent,0);
+    releaseCreate();
+    await page.waitForFunction(()=>STATE.activeChatId==='instant-regression');
+    assert.equal(await page.locator('#messages .msg.user').count(),1,'creation does not duplicate the optimistic turn');
+    await page.locator('#chat-input').press('Enter');
+    releaseSend();
+    await page.locator('#messages').filter({hasText:'Server result arrived.'}).waitFor();
+    await page.waitForFunction(()=>!STATE.busy);
+    assert.equal(sent,1,'no double Enter request');
+    assert.equal(await page.locator('.delivery-state').count(),0);
+    assert.equal(await page.locator('.work-skeleton').count(),0);
+  } finally {
+    releaseCreate();releaseSend();
+    await page.unroute('**/api/desk/chats',create);
+    await page.unroute('**/api/desk/chats/instant-regression/send',send);
+    await page.unroute('**/api/desk/state',state);
+    await page.evaluate(()=>{
+      const saved=window.__instantOriginal;
+      STATE.chats=saved.chats;STATE.activeChatId=saved.activeChatId;STATE.pendingSkills=saved.skills;
+      pendingTurns.clear();chatWork.delete('instant-regression');renderChatList();renderActiveChat();
+    });
+  }
+  // An unsuccessful creation leaves a visible, recoverable local turn, not a
+  // spinner forever or a silent lost composer. Retrying creates the server chat.
+  let tries=0;
+  const fail=async(route)=>{tries++;await route.fulfill({status:503,json:{error:'Offline creation test'}});};
+  await page.route('**/api/desk/chats',fail);
+  try {
+    await page.evaluate(()=>{STATE.activeChatId=null;renderActiveChat();});
+    await page.locator('#chat-input').fill('Recover this message');
+    await page.locator('#chat-input').press('Enter');
+    await page.waitForFunction(()=>!STATE.busy);
+    await page.locator('#messages').filter({hasText:'Delivery was not confirmed'}).waitFor();
+    assert.equal(await page.locator('#chat-input').inputValue(),'Recover this message');
+    await page.locator('#chat-input').press('Enter');
+    await page.waitForFunction(()=>!STATE.busy);
+    assert.equal(tries,2,'retry of a temporary chat must attempt creation again');
+  } finally {
+    await page.unroute('**/api/desk/chats',fail);
+    await page.evaluate(()=>{
+      const saved=window.__instantOriginal;
+      STATE.chats=saved.chats;STATE.activeChatId=saved.activeChatId;STATE.pendingSkills=saved.skills;
+      pendingTurns.clear();renderChatList();renderActiveChat();$('chat-input').value='';resizeChatInput();
+    });
+  }
+}
+export async function verifyLatestPrompt(page) {
+  await page.evaluate(()=>{
+    window.__latestOriginal={chats:STATE.chats,activeChatId:STATE.activeChatId,enabled:latestPromptEnabled};
+    STATE.chats=[{id:'latest-test',title:'Reader test',messages:[{id:99501,role:'assistant',text:'Long answer\n\n'.repeat(250),ts:Date.now(),status:'done'}]}];
+    STATE.activeChatId='latest-test';setLatestPromptEnabled(true);resetLatestPrompt('latest-test');
+    switchTab('chat');renderActiveChat();
+  });
+  await page.waitForTimeout(80);
+  const append=async()=>{
+    await page.evaluate(()=>{const box=$('messages');box.scrollTop=0;updateLatestPrompt();STATE.chats[0].messages[0].text+='\n\nNew content below.';renderActiveChat();});
+    await page.waitForTimeout(80);
+  };
+  try {
+    await append();
+    assert.equal(await page.locator('#latest-message-notice').isVisible(),true);
+    const before=await page.locator('#messages').evaluate((el)=>el.scrollTop);
+    assert.equal(before,0,'new content never drags a reader away from the top');
+    await page.locator('#dismiss-latest-prompt').click();
+    await append();
+    assert.equal(await page.locator('#latest-message-notice').isVisible(),false,'dismissal lasts for this turn');
+    await page.evaluate(()=>resetLatestPrompt('latest-test'));
+    await append();await append();
+    await page.locator('#disable-latest-prompt').click();
+    assert.equal(await page.evaluate(()=>localStorage.getItem('mosh-desk-latest-prompt')),'off');
+    await append();assert.equal(await page.locator('#latest-message-notice').isVisible(),false);
+    await page.evaluate(()=>setLatestPromptEnabled(true));
+    await page.locator('#latest-prompt-jump').click();
+    assert.equal(await page.locator('#latest-message-notice').isVisible(),false);
+    assert.equal(await page.locator('#messages').evaluate((el)=>el.scrollHeight-el.scrollTop-el.clientHeight<5),true);
+  } finally {
+    await page.evaluate(()=>{
+      const saved=window.__latestOriginal;STATE.chats=saved.chats;STATE.activeChatId=saved.activeChatId;setLatestPromptEnabled(saved.enabled);renderChatList();renderActiveChat();
+    });
+  }
+}

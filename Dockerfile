@@ -6,7 +6,7 @@
 #   1. builder  — compiles the Actix-web Rust server (mosh-brain) in release mode.
 #   2. runtime  — a slim Debian image with just the binary + CA certificates.
 #
-# The server is self-contained (its glassmorphism UI is embedded in ui.rs),
+# The server is self-contained (its shared workspace UI is embedded by mosh-desk),
 # so no frontend build is required inside the container.
 ##
 
@@ -18,6 +18,8 @@ WORKDIR /build
 # Copy the server crate and build it.
 COPY server/ ./server/
 COPY shared/ ./shared/
+COPY mosh-desk/ ./mosh-desk/
+COPY registry/ ./registry/
 RUN cd server && cargo build --release
 
 # ---- Runtime stage ----
@@ -35,6 +37,7 @@ USER mosh
 WORKDIR /app
 
 COPY --from=builder /build/server/target/release/mosh-brain /usr/local/bin/mosh-brain
+COPY --from=builder /build/registry /app/registry
 
 # The server serves its embedded UI + API on this port.
 EXPOSE 8080
@@ -42,6 +45,7 @@ EXPOSE 8080
 ENV BIND=0.0.0.0 \
     PORT=8080 \
     FILES_DIR=/app/files \
+    MOSH_REGISTRY_DIR=/app/registry \
     RUST_LOG=info
 
 ENTRYPOINT ["mosh-brain"]

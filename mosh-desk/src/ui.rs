@@ -808,6 +808,9 @@ dialog::backdrop { background: #0008; backdrop-filter: blur(4px); }.dialog-head 
 .neon-eyebrow { color: var(--muted); font-size: 10px; letter-spacing: 1.5px; }.neon-intro { color: var(--muted); margin: 14px 0 22px; }
 .neon-plug { background: #14753f; color: #fff; border-color: #14753f; }.neon-plug:hover { background: #105c32; border-color: #105c32; }.neon-plug svg { width: 18px; height: 18px; }
 
+.latest-message-notice { display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;padding:9px 12px;border:1px solid var(--review-border);border-radius:12px;background:var(--review-bg);color:var(--review-text);font-size:12px; }
+.latest-message-notice[hidden] { display:none; }.delivery-state { color:var(--review-text);font-size:11px; }
+.hosted-workspace-note { padding:14px;border:1px solid var(--border);border-radius:10px;font-size:13px;line-height:1.7;color:var(--muted); }
 .code-actions { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
 .code-block-header { flex-wrap:wrap; }
 .stream-toolbar { padding:9px 12px; border:1px solid var(--review-border); border-radius:12px; background:var(--review-bg); color:var(--review-text); align-items:center; }
@@ -1168,6 +1171,35 @@ function updateStreamToolbar() {
 }
 setInterval(updateStreamToolbar,1000);
 $('messages').addEventListener('scroll',updateStreamToolbar,{passive:true});
+const latestPrompts=new Map();
+let latestPromptEnabled=true;
+try {latestPromptEnabled=localStorage.getItem('mosh-desk-latest-prompt')!=='off';}catch{}
+function resetLatestPrompt(chatId){latestPrompts.set(chatId,{signature:'',dismissed:false,unseen:false});}
+function updateLatestPrompt(){
+  const chat=STATE.chats.find((c)=>c.id===STATE.activeChatId),notice=$('latest-message-notice');
+  if(!chat || STATE.activeTab!=='chat' || !latestPromptEnabled){notice.hidden=true;return;}
+  let state=latestPrompts.get(chat.id);if(!state){resetLatestPrompt(chat.id);state=latestPrompts.get(chat.id);}
+  const messages=chatDisplayMessages(chat),last=messages.at(-1);
+  const visible=last && liveStreams.get(chat.id+':'+last.id)?.visible;
+  const signature=messages.length+':'+(last?.id||'')+':'+(visible??last?.text??'').length;
+  const box=$('messages'),away=box.scrollHeight-box.scrollTop-box.clientHeight>100;
+  if(!away){state.unseen=false;}
+  else if(state.signature && signature!==state.signature){state.unseen=true;}
+  state.signature=signature;
+  notice.hidden=!away || !state.unseen || state.dismissed;
+}
+function setLatestPromptEnabled(enabled){
+  latestPromptEnabled=enabled;$('latest-prompt-setting').checked=enabled;
+  try{localStorage.setItem('mosh-desk-latest-prompt',enabled?'on':'off');}catch{}
+  updateLatestPrompt();
+}
+$('messages').addEventListener('scroll',updateLatestPrompt,{passive:true});
+$('dismiss-latest-prompt').addEventListener('click',()=>{const state=latestPrompts.get(STATE.activeChatId);if(state)state.dismissed=true;updateLatestPrompt();});
+$('disable-latest-prompt').addEventListener('click',()=>setLatestPromptEnabled(false));
+$('latest-prompt-setting').checked=latestPromptEnabled;
+$('latest-prompt-setting').addEventListener('change',(event)=>setLatestPromptEnabled(event.target.checked));
+function jumpToLatest(){const box=$('messages');box.scrollTop=box.scrollHeight;updateLatestPrompt();}
+$('latest-prompt-jump').addEventListener('click',jumpToLatest);
 document.addEventListener('visibilitychange', () => { if (document.hidden) liveStreams.forEach((entry) => entry.presenter.flush()); });
 // Non-SSE tool replies share the same paced presentation and completion signal.
 async function presentToolReply(chatId, messageId) {
@@ -1194,7 +1226,7 @@ async function fetchDeskState() {
   STATE.user = j.state.user;
   STATE.activity = j.state.activity || [];
   STATE.usage = j.state.usage || {};
-  const receivingChats = STATE.chats.filter((chat) => [...liveStreams.values()].some((stream) => stream.chatId === chat.id));
+  const receivingChats = STATE.chats.filter((chat) => [...liveStreams.values()].some((stream) => stream.chatId === chat.id) || chat.id.startsWith('pending-chat-'));
   STATE.chats = (j.state.chats || []).map((chat) => receivingChats.find((local) => local.id === chat.id) || chat);
   receivingChats.forEach((chat) => { if (!STATE.chats.some((saved) => saved.id === chat.id)) STATE.chats.unshift(chat); });
   STATE.localAgents = j.local_agents || [];
@@ -1264,6 +1296,7 @@ function switchTab(tab) {
     settings: 'Settings',
   };
   $('topbar-title').textContent = titles[tab] || 'Mosh Desk';
+  if(tab!=='chat') $('latest-message-notice').hidden=true;
   toggleMobileChatList(false);
   if (tab === 'agents') loadAgentsTab();
   if (tab === 'tools') loadToolsTab();
@@ -1553,16 +1586,17 @@ function renderActiveChat() {
   const previousScroll = box.scrollTop;
   const followLatest = renderedChatId !== chat?.id || box.scrollHeight - box.scrollTop - box.clientHeight < 80;
   renderedChatId = chat?.id || null;
-  const isHome = !chat || !(chat.messages || []).length;
+  const isHome = !chat || !chatDisplayMessages(chat).length;
   document.querySelector('.main').classList.toggle('conversation-active', !isHome);
   document.querySelector('.chat-main').classList.toggle('is-home', isHome);
   $('chat-input').placeholder = isHome ? 'Ask mosh anything...' : 'Message mosh…';
   if (isHome) {
     box.innerHTML = '';
+    $('latest-message-notice').hidden=true;
     return;
   }
 
-  const markup = chat.messages
+  const markup = chatDisplayMessages(chat)
     .map((m, messageIndex) => {
       const skillBadges = (m.skills || [])
         .map((s) => `<span class="skill-chip">${ICONS['file-text'] || ''} ${esc(s.name)}</span>`)
@@ -1580,7 +1614,7 @@ function renderActiveChat() {
       const live = liveStreams.get(chat.id + ':' + m.id);
       const displayedText = live ? live.visible : m.text;
       const isUser = m.role === 'user';
-      const copyBtn = m.text
+      const copyBtn = m.text && !String(m.id).startsWith('pending-')
         ? `<div class="message-actions"><button type="button" class="msg-copy-btn" data-copy-message="${messageIndex}" aria-label="${isUser ? 'Copy message' : 'Copy response'}">${ICONS['copy'] || ''} ${isUser ? 'Copy message' : 'Copy response'}</button></div>`
         : '';
       const bodyHtml =
@@ -1593,7 +1627,7 @@ function renderActiveChat() {
         <div class="msg ${isUser ? 'user' : 'assistant'}" id="msg-${m.id}" aria-busy="${m.status === 'streaming'}">
           <div class="msg-meta">
             <span class="role-pill">${esc(m.author || (isUser ? 'YOU' : 'MOSH BRAIN'))}</span>
-            <span>${fmtTime(m.ts)}</span>
+            <span>${fmtTime(m.ts)}</span>${m.status === 'sending' ? '<span class="delivery-state">Sending…</span>' : m.role === 'user' && m.status === 'error' ? '<span class="delivery-state">Not confirmed</span>' : ''}
           </div>
           ${skillBadges ? `<div class="skill-chips">${skillBadges}</div>` : ''}
           ${!isUser && m.status === 'streaming' ? '<div class="message-work-state"><span class="work-orbit" aria-hidden="true"></span> In progress · ' + (displayedText ? 'working / writing' : 'thinking') + '</div>' : m.interaction?.outcome === 'success' ? '<div class="message-work-state work-success">✓ SQL transaction committed</div>' : m.status === 'error' ? '<div class="message-work-state work-error">! Needs attention</div>' : ''}
@@ -1628,6 +1662,7 @@ function renderActiveChat() {
   });
   requestAnimationFrame(() => {
     box.scrollTop = followLatest ? box.scrollHeight : previousScroll;
+    updateLatestPrompt();
   });
 }
 
@@ -1637,56 +1672,77 @@ window.useQuickPrompt = function(text) {
   $('chat-input').focus();
 };
 
+// Pending turns are UI-only until the server acknowledges them. They survive
+// state refreshes, but never enter browser storage or a model prompt twice.
+const pendingTurns = new Map();
+function chatDisplayMessages(chat) {
+  const pending=pendingTurns.get(chat.id);
+  if (!pending) return chat.messages;
+  const acknowledged=chat.messages.some((m)=>m.role==='user' && m.text===pending.text && !pending.before.has(m.id));
+  return [...chat.messages,...(acknowledged?[]:[pending.user]),pending.assistant];
+}
 async function sendMessage() {
-  const input = $('chat-input');
-  const text = input.value.trim();
+  const input=$('chat-input'),text=input.value.trim();
   if (!text || STATE.busy) return;
-  if (/postgres(?:ql)?:\/\//i.test(text)) { input.value = ''; notify('Never paste a database URL in chat. Ask to connect to Neon, then use the private connection input.'); return; }
-  if (text === '/start-wall') { input.value = ''; resizeChatInput(); await openWall(); return; }
-
-  if (!STATE.activeChatId) {
-    await createNewChat();
+  if (/postgres(?:ql)?:\/\//i.test(text)) {input.value='';notify('Never paste a database URL in chat. Use the private Neon connection input.');return;}
+  if (text==='/start-wall') {input.value='';resizeChatInput();await openWall();return;}
+  // No network await before the input clears and the user's turn appears.
+  STATE.busy=true;$('send-btn').disabled=true;
+  const skills=[...STATE.pendingSkills],skillIds=skills.map((skill)=>skill.id);
+  input.value='';input.style.height='';STATE.pendingSkills=[];renderPendingSkills();
+  let chatId=STATE.activeChatId,temporary=!!STATE.activeChatId?.startsWith('pending-chat-'),sendFailed=false,accepted=false;
+  if (!chatId) {
+    chatId='pending-chat-'+crypto.randomUUID();temporary=true;
+    STATE.chats.unshift({id:chatId,title:text.slice(0,60),messages:[],session_id:''});
+    STATE.activeChatId=chatId;
   }
-  const chatId = STATE.activeChatId;
-  const skillIds = STATE.pendingSkills.map((s) => s.id);
-
-  STATE.busy = true;
-  beginChatWork(chatId,'Thinking — preparing your request…');
-  let sendFailed=false;
-  $('send-btn').disabled = true;
-  input.value = '';
-  input.style.height = '';
-  STATE.pendingSkills = [];
-  renderPendingSkills();
-
+  const chat=STATE.chats.find((c)=>c.id===chatId);
+  const turnId='pending-'+crypto.randomUUID();
+  const pending={text,before:new Set(chat.messages.map((m)=>m.id)),
+    user:{id:turnId,role:'user',author:'YOU',text,status:'sending',ts:Date.now(),skills},
+    assistant:{id:turnId+'-reply',role:'assistant',author:'Mosh',text:'',status:'streaming',ts:Date.now(),skills:[]}};
+  pendingTurns.set(chatId,pending);resetLatestPrompt(chatId);
+  beginChatWork(chatId,'Sending your message — preparing a response…');
+  switchTab('chat');renderChatList();renderActiveChat();
   try {
-    const resp = await fetch(`/api/desk/chats/${encodeURIComponent(chatId)}/send`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Mosh-Neon-Intent': 'user-granted' },
-      body: JSON.stringify({ message: text, skill_ids: skillIds }),
+    if (temporary) {
+      const response=await fetch('/api/desk/chats',{method:'POST'});
+      const created=await response.json();
+      if (!response.ok) throw new Error(created.error||'Could not create the conversation');
+      const oldId=chatId;chatId=created.id;
+      STATE.chats=STATE.chats.filter((c)=>c.id!==oldId && c.id!==chatId);STATE.chats.unshift(created);
+      if (STATE.activeChatId===oldId) STATE.activeChatId=chatId;
+      pendingTurns.delete(oldId);pendingTurns.set(chatId,pending);
+      const work=chatWork.get(oldId);chatWork.delete(oldId);if(work)chatWork.set(chatId,work);
+      latestPrompts.delete(oldId);resetLatestPrompt(chatId);
+      renderChatList();renderActiveChat();
+    }
+    const response=await fetch(`/api/desk/chats/${encodeURIComponent(chatId)}/send`,{
+      method:'POST',headers:{'Content-Type':'application/json','X-Mosh-Neon-Intent':'user-granted'},
+      body:JSON.stringify({message:text,skill_ids:skillIds}),
     });
-    const data = await resp.json();
-    if (!resp.ok) throw new Error(data.error || 'Could not send message');
+    const data=await response.json();
+    if (!response.ok) throw new Error(data.error||'Could not send your message');
+    accepted=true;pendingTurns.delete(chatId);
     if (data.chat) {
-      const idx = STATE.chats.findIndex((c) => c.id === chatId);
-      if (idx >= 0) STATE.chats[idx] = data.chat;
-      else STATE.chats.unshift(data.chat);
-      renderChatList();
-      renderActiveChat();
+      const index=STATE.chats.findIndex((c)=>c.id===chatId);
+      if(index>=0) STATE.chats[index]=data.chat;else STATE.chats.unshift(data.chat);
     }
-
-    if (data.mode === 'neon' && data.neon_plan) await runNeonPlan(chatId, text);
-    if (data.mode === 'chat' && data.assistant_msg_id) {
-      await streamDirectBrainChat(chatId, data.assistant_msg_id, text, skillIds);
-    }
-  } catch (e) {
+    renderChatList();renderActiveChat();
+    if(data.mode==='neon' && data.neon_plan)await runNeonPlan(chatId,text);
+    if(data.mode==='chat' && data.assistant_msg_id)await streamDirectBrainChat(chatId,data.assistant_msg_id,text,skillIds);
+  } catch(error) {
     sendFailed=true;
-    notify('Failed sending message: ' + e.message);
+    if (!accepted) {
+      pending.user.status='error';pending.assistant.status='error';
+      pending.assistant.text='Delivery was not confirmed. '+error.message+' Check the conversation before sending again; it may already have reached the server.';
+      if(!input.value) {input.value=text;resizeChatInput();STATE.pendingSkills=skills;renderPendingSkills();}
+    }
+    notify('Message needs attention: '+error.message);renderActiveChat();
   } finally {
-    STATE.busy = false;
-    finishChatWork(chatId,sendFailed || !!chatWork.get(chatId)?.failed);
-    $('send-btn').disabled = false;
-    fetchDeskState();
+    STATE.busy=false;$('send-btn').disabled=false;
+    finishChatWork(chatId,sendFailed||!!chatWork.get(chatId)?.failed);
+    await fetchDeskState().catch(()=>{});
   }
 }
 
@@ -1761,6 +1817,7 @@ async function streamDirectBrainChat(chatId, assistantMsgId, message, skillIds) 
 window.approveRun = async function(chatId, runId) {
   if (STATE.busy) return;
   STATE.busy = true;
+  resetLatestPrompt(chatId);
   let runFailed=false, runTerminal=false;beginChatWork(chatId,'Executing approved agent workflow…');
   try {
     const resp = await fetch(`/api/desk/runs/${encodeURIComponent(runId)}/execute`, { method: 'POST' });
@@ -2060,6 +2117,13 @@ window.addEventListener('storage', (event) => {
   if (event.key === 'mosh-desk-theme') applyTheme(['light', 'dark'].includes(event.newValue) ? event.newValue : 'system', false);
 });
 applyTheme(themePreference, false);
+if(document.documentElement.dataset.workspaceHost==='brain'){
+  const note=document.createElement('p');note.className='hosted-workspace-note';
+  note.textContent='Mosh online · Files, skills, agents and database connections run in your private workspace on the server—not on this computer. A persistent server disk is required to retain them across redeploys.';
+  document.querySelector('#view-settings .settings-layout').prepend(note);
+  document.querySelector('.neon-saved-options').hidden=true;
+}
+
 let noticeTimer;
 function notify(message) {
   $('desk-notice').textContent = message;
@@ -2104,7 +2168,7 @@ $('stream-speed').addEventListener('change', () => {
 $('reveal-now-btn').addEventListener('click', () => {
   [...liveStreams.values()].filter((entry) => entry.chatId === STATE.activeChatId).forEach((entry) => entry.presenter.flush());
 });
-$('jump-latest-btn').addEventListener('click', () => { $('messages').scrollTop = $('messages').scrollHeight; });
+$('jump-latest-btn').addEventListener('click', jumpToLatest);
 $('new-chat-btn').addEventListener('click', () => createNewChat().catch((e) => notify(e.message)));
 $('header-new-chat-btn').addEventListener('click', () => createNewChat().catch((e) => notify(e.message)));
 $('mobile-list-btn').addEventListener('click', () => toggleMobileChatList());
@@ -2271,6 +2335,7 @@ const HTML_TEMPLATE: &str = r##"<!doctype html>
         <div class="messages" id="messages" role="log" aria-label="Conversation" aria-live="off"></div>
 
         <div class="composer-wrap" id="composer-wrap">
+          <div id="latest-message-notice" class="latest-message-notice" hidden><span>New content below</span><button type="button" class="btn sm" id="latest-prompt-jump">Go to latest message</button><button type="button" class="btn ghost sm" id="disable-latest-prompt">Don’t show again</button><button type="button" class="btn ghost sm" id="dismiss-latest-prompt" aria-label="Dismiss new-message prompt">×</button></div>
           <div class="stream-toolbar" id="stream-toolbar" hidden><span id="stream-status" role="status">Mosh is writing…</span><div><button type="button" class="btn ghost sm" id="jump-latest-btn">Jump to latest</button><button type="button" class="btn ghost sm" id="reveal-now-btn">Show now</button></div></div>
           <div class="skill-chips" id="pending-skills" style="display:none"></div>
           <div class="composer">
@@ -2416,6 +2481,7 @@ const HTML_TEMPLATE: &str = r##"<!doctype html>
         </div>
         <p class="hint">Your preference is saved on this device. System follows your device settings.</p>
       </div>
+      <div class="card"><h3>Reading &amp; notifications</h3><label class="neon-check"><input type="checkbox" id="latest-prompt-setting" /> Show the “Go to latest message” prompt when new content arrives below</label><p class="hint">Dismiss a prompt for the current turn, or disable it here. Manual Jump to latest and work status stay available.</p></div>
       <div class="card"><h3>Response streaming</h3><p class="settings-description">A calmer reading pace without slowing down generation or saving.</p><div class="field"><label for="stream-speed">Reading speed</label><select id="stream-speed"><option value="calm">Calm</option><option value="balanced">Balanced</option><option value="instant">Instant</option></select><span class="hint">Saved on this device. Show now skips the animation for the current reply. Reduced motion and background tabs show text immediately.</span></div></div>
       <div class="card" style="max-width:620px">
         <h3>Mosh Brain Connection</h3>

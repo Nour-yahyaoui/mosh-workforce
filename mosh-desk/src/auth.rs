@@ -55,7 +55,7 @@ impl Auth{
         let storage=DeskStorage::init(root.clone(),root.join("agents"),base.storage.registry_dir.clone()).await.map_err(|_|"Could not open your private workspace")?;
         storage.set_identity(&session.account.login,&format!("Bearer {}",session.token)).await;
         storage.set_account_brain(&self.brain).await;
-        let state=web::Data::new(AppState{storage,port:base.port,neon:crate::neon::NeonState::new(),wall:crate::wall::DeskWall::new()});
+        let state=web::Data::new(AppState{storage,hosted:false,port:base.port,neon:crate::neon::NeonState::new(),wall:crate::wall::DeskWall::new()});
         accounts.insert(session.account.id.clone(),state.clone());Ok(state)
     }
 }

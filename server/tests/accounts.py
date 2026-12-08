@@ -55,7 +55,7 @@ def main():
                     except OSError:pass
                     time.sleep(.1)
                 else:raise AssertionError('Account server failed to start: '+''.join(p.read_text() for p in Path(tmp).glob('*.log')))
-            for base,path in [(brain,'/api/sessions'),(brain,'/api/files'),(brain,'/api/status'),(desk,'/api/desk/state'),(desk,'/agents')]:assert request(base+path)[0]==401,(base,path)
+            for base,path in [(brain,'/api/sessions'),(brain,'/api/files'),(brain,'/api/status'),(desk,'/api/desk/state'),(desk,'/agents'),(brain,'/api/desk/state'),(brain,'/agents')]:assert request(base+path)[0]==401,(base,path)
             assert 'Continue with GitHub' in request(desk+'/')[1]
             assert request(brain+'/auth/github?return_to=https://evil.example/callback')[0]==400
             assert request(brain+'/auth/github/callback?state=bad&code=bad')[0]==400
@@ -123,6 +123,39 @@ def main():
                 assert request(brain+'/api/sessions/'+remote[1-index]+'/messages',headers=h)[0]==404
                 assert request(brain+'/api/chat',{'message':'cross','session_id':remote[1-index]},headers=h)[0]==404
                 assert request(brain+'/api/files',headers=h)[1]['files']==[]
+            # The online workspace mounts the SAME Rust routes, not just a copy
+            # of the HTML. Verify remote session forwarding and private files.
+            online_chats=[];online_skills=[]
+            for index,token in enumerate(tokens):
+                h={'Authorization':'Bearer '+token,'Origin':brain}
+                status,html,headers=request(brain+'/',headers=h)
+                assert status==200 and 'data-workspace-host="brain"' in html
+                assert 'latest-message-notice' in html and 'mosh-desk-latest-prompt' in html
+                assert 'no-store' in headers['cache-control']
+                status,state,_=request(brain+'/api/desk/state',headers=h)
+                assert status==200 and state['state']['token']==''
+                assert state['state']['user']==accounts[index]['login'] and not state['state']['chats']
+                status,chat,_=request(brain+'/api/desk/chats',{},headers=h)
+                assert status==200 and chat['session_id'].startswith(accounts[index]['id']+':'),chat
+                online_chats.append(chat['id'])
+                status,skill,_=request(brain+'/api/desk/skills',{'name':'online.md','content':'hosted-private-'+accounts[index]['id']},headers=h)
+                assert status==200,skill
+                online_skills.append(skill['id'])
+                # Desktop OS keyring persistence is never exposed by the host.
+                assert request(brain+'/api/desk/neon/grant',{'chat_id':chat['id'],'access_granted':True,'use_saved':True},headers=h)[0]==400
+                assert request(brain+'/api/desk/config',{'brain_url':'https://evil.example'},headers=h)[0]==403
+            for index,token in enumerate(tokens):
+                h={'Authorization':'Bearer '+token,'Origin':brain}
+                state=request(brain+'/api/desk/state',headers=h)[1]
+                assert [c['id'] for c in state['state']['chats']]==[online_chats[index]]
+                assert [skill['id'] for skill in state['skills']]==[online_skills[index]]
+                assert request(brain+'/api/desk/chats/'+online_chats[1-index]+'/send',{'message':'not yours'},headers=h)[0]==404
+                files=request(brain+'/api/desk/all-files',headers=h)[1]['files']
+                own=next(f for f in files if f.startswith('skill:'))
+                assert request(brain+'/api/desk/local-file?'+urllib.parse.urlencode({'key':own}),headers=h)[1]['content']=='hosted-private-'+accounts[index]['id']
+                other={'Authorization':'Bearer '+tokens[1-index]}
+                assert request(brain+'/api/desk/local-file?'+urllib.parse.urlencode({'key':own}),headers=other)[0]==404
+                assert request(brain+'/api/desk/chats',{},headers={'Authorization':'Bearer invalid'})[0]==401
             # Sign-out removes local access and revokes the brain's actual login token.
             assert request(desk+'/auth/logout',{},a,{'Origin':'https://evil.example'})[0]==403
             assert request(desk+'/auth/logout',{},a,{'Origin':desk})[0]==200
@@ -135,6 +168,8 @@ def main():
             direct=browser()
             assert request(brain+'/auth/github',opener=direct)[0]==200
             assert request(brain+'/auth/me',opener=direct)[1]['account']['id']==accounts[0]['id']
+            assert request(brain+'/api/desk/state',opener=direct)[1]['state']['chats'][0]['id']==online_chats[0]
+            assert request(brain+'/api/desk/chats',{},direct,{'Origin':'https://evil.example'})[0]==403
             assert request(brain+'/auth/logout',{},direct,{'Origin':'https://evil.example'})[0]==403
             assert request(brain+'/auth/logout',{},direct,{'Origin':brain})[0]==200
             assert request(brain+'/api/sessions',opener=direct)[0]==401
@@ -142,7 +177,7 @@ def main():
             admin.execute("UPDATE mosh_auth_sessions SET expires_at=now()-interval '1 second' WHERE account_id=%s",(accounts[1]['id'],))
             assert request(brain+'/api/sessions',headers={'Authorization':'Bearer '+tokens[1]})[0]==401
             assert request(desk+'/api/desk/state',opener=b)[0]==401
-            for p in Path(tmp+'/desk').rglob('*.json'):
+            for p in Path(tmp).rglob('*.json'):
                 text=p.read_text();assert 'Bearer ' not in text and 'offline-test-secret' not in text
             for p in Path(tmp).glob('*.log'):
                 text=p.read_text();assert '?code=' not in text and '?state=' not in text,'OAuth query logged'

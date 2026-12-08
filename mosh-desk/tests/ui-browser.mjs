@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { createFixture } from './ui-fixture.mjs';
 import { verifyOrchestrationCards } from './orchestration-checks.mjs';
 import { verifyConversation } from './conversation-checks.mjs';
+import { verifyInstantSend, verifyLatestPrompt } from './instant-send-checks.mjs';
 import { verifyStreamingExperience } from './streaming-checks.mjs';
 import { verifyNeonUi } from './neon-ui-checks.mjs';
 import { verifyWallUi } from './wall-ui-checks.mjs';
@@ -132,6 +133,8 @@ try {
 
   await verifyOrchestrationCards(page);
   await verifyConversation(page, '.cache/ui-screenshots');
+  await verifyInstantSend(page);
+  await verifyLatestPrompt(page);
   await verifyStreamingExperience(page, '.cache/ui-screenshots');
   await verifyNeonUi(page, '.cache/ui-screenshots');
   await verifyWallUi(page, '.cache/ui-screenshots');

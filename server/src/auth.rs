@@ -47,8 +47,7 @@ impl Auth {
         Ok(Self{pool,github,flows:Mutex::new(HashMap::new()),handoffs:Mutex::new(HashMap::new()),accounts:Mutex::new(HashMap::new()),client})
     }
     pub async fn identify(&self, req:&HttpRequest)->Option<Account> {
-        let token=req.headers().get("Authorization").and_then(|v|v.to_str().ok()).and_then(|s|s.strip_prefix("Bearer ")).map(str::to_owned)
-            .or_else(||req.cookie("mosh_account").map(|c|c.value().to_owned()))?;
+        let token=bearer_token(req)?;
         if token.len()!=64 { return None; }
         sqlx::query_as::<_,(String,String)>("SELECT a.id,a.login FROM mosh_auth_sessions s JOIN mosh_accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>now()")
             .bind(hash(&token)).fetch_optional(self.pool.as_ref()?).await.ok().flatten().map(|(id,login)|Account{id,login})
@@ -60,6 +59,10 @@ impl Auth {
         sqlx::query("INSERT INTO mosh_auth_sessions(token_hash,account_id,expires_at) VALUES($1,$2,now()+interval '7 days')").bind(hash(&token)).bind(&account.id).execute(pool).await.map_err(|_|"Could not create account session")?;
         Ok(token)
     }
+}
+pub fn bearer_token(req:&HttpRequest)->Option<String>{
+    req.headers().get("Authorization").and_then(|v|v.to_str().ok()).and_then(|s|s.strip_prefix("Bearer ")).map(str::to_owned)
+        .or_else(||req.cookie("mosh_account").map(|c|c.value().to_owned()))
 }
 fn validate_url(raw:&str)->Result<reqwest::Url,String> {
     let url=reqwest::Url::parse(raw).map_err(|_|"Invalid configured authentication URL")?;
@@ -144,6 +147,9 @@ async fn me(req:HttpRequest,auth:web::Data<Auth>)->HttpResponse {
 #[post("/auth/logout")]
 async fn logout(req:HttpRequest,auth:web::Data<Auth>)->HttpResponse {
     if !browser_write_allowed(&req){return HttpResponse::Forbidden().finish();}
+    if let Some(account)=auth.identify(&req).await{
+        if let Some(state)=auth.accounts.lock().await.get(&account.id){state.workspace.neon.revoke_all().await;}
+    }
     let token=req.headers().get("Authorization").and_then(|v|v.to_str().ok()).and_then(|s|s.strip_prefix("Bearer ")).map(str::to_owned).or_else(||req.cookie("mosh_account").map(|c|c.value().to_owned())).unwrap_or_default();
     if let Some(pool)=&auth.pool {if sqlx::query("DELETE FROM mosh_auth_sessions WHERE token_hash=$1").bind(hash(&token)).execute(pool).await.is_err(){return HttpResponse::ServiceUnavailable().finish();}}
     HttpResponse::Ok().cookie(cookie("mosh_account",String::new(),0)).insert_header(("Cache-Control","no-store")).json(json!({"signed_out":true}))
@@ -154,7 +160,8 @@ pub async fn scoped(auth:&Auth,base:&crate::AppState,account:&Account)->std::io:
     let mut accounts=auth.accounts.lock().await;
     if let Some(state)=accounts.get(&account.id){return Ok(state.clone());}
     let files_dir=base.files_dir.join("accounts").join(&account.id);tokio::fs::create_dir_all(&files_dir).await?;
-    let state=web::Data::new(crate::AppState{pool:Arc::clone(&base.pool),model:base.model.clone(),groq_url:base.groq_url.clone(),db:base.db.scoped(&account.id),files_dir,agent:crate::agent::SupportAgent::new(None),research:crate::agent::ResearchAgent::new()});
+    let workspace=mosh_desk::new_workspace(base.workspace_root.join("accounts").join(&account.id),base.workspace_registry.clone(),&base.workspace_brain,base.workspace_port).await?;
+    let state=web::Data::new(crate::AppState{workspace,workspace_root:base.workspace_root.clone(),workspace_registry:base.workspace_registry.clone(),workspace_brain:base.workspace_brain.clone(),workspace_port:base.workspace_port,pool:Arc::clone(&base.pool),model:base.model.clone(),groq_url:base.groq_url.clone(),db:base.db.scoped(&account.id),files_dir,agent:crate::agent::SupportAgent::new(None),research:crate::agent::ResearchAgent::new()});
     accounts.insert(account.id.clone(),state.clone());Ok(state)
 }
 

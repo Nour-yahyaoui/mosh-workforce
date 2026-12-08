@@ -129,6 +129,7 @@ async fn grant(req: HttpRequest, app: web::Data<AppState>, body: web::Json<Grant
 async fn grant_inner(req: &HttpRequest, app: &AppState, mut body: Grant) -> ResultJson {
     if !same_origin(req) || !body.access_granted { return Err(failure(StatusCode::FORBIDDEN, "Explicit Plug in permission is required")); }
     let chat = app.storage.get_chat(&body.chat_id).await.ok_or_else(|| failure(StatusCode::BAD_REQUEST, "Select a chat first"))?;
+    if app.hosted && (body.use_saved || body.save_connection) {return Err(failure(StatusCode::BAD_REQUEST,"OS keyring saving is available only in the local mosh-desk workspace. Connect privately without saving online."));}
     if body.use_saved {
         if !body.connection_string.is_empty() || body.save_connection { return Err(failure(StatusCode::BAD_REQUEST,"Choose either a saved connection or a new connection")); }
         body.connection_string=crate::neon_secrets::load(&body.chat_id).await.map_err(|e|failure(StatusCode::BAD_REQUEST,&e))?;
@@ -513,6 +514,7 @@ async fn forget_saved(req: HttpRequest, app: web::Data<AppState>, body: web::Jso
     response(async {
         if !same_origin(&req) { return Err(failure(StatusCode::FORBIDDEN,"Same-origin user intent required")); }
         if app.storage.get_chat(&body.chat_id).await.is_none() { return Err(failure(StatusCode::NOT_FOUND,"Chat not found")); }
+        if app.hosted {return Err(failure(StatusCode::BAD_REQUEST,"OS keyring saving is available only in local mosh-desk"));}
         crate::neon_secrets::forget(&body.chat_id).await.map_err(|e|failure(StatusCode::BAD_REQUEST,&e))?;
         Ok(json!({"forgotten":true}))
     }.await)
