@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { createFixture } from './ui-fixture.mjs';
+import { verifyOrchestrationCards } from './orchestration-checks.mjs';
 import { verifyConversation } from './conversation-checks.mjs';
 import { verifyStreamingExperience } from './streaming-checks.mjs';
 import { verifyNeonUi } from './neon-ui-checks.mjs';
@@ -129,6 +130,7 @@ try {
   await page.locator('.chat-item').first().click();
   assert.equal(await page.locator('.home-welcome').isVisible(), false);
 
+  await verifyOrchestrationCards(page);
   await verifyConversation(page, '.cache/ui-screenshots');
   await verifyStreamingExperience(page, '.cache/ui-screenshots');
   await verifyNeonUi(page, '.cache/ui-screenshots');
