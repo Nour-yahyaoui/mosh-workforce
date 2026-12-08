@@ -240,8 +240,8 @@ async fn chat(req: actix_web::HttpRequest, body: web::Json<ChatRequest>, state: 
         match state.meter.claim(&owner, plan).await {
             Ok(decision) if decision.allowed() => {}
             Ok(decision) => {
-                let status = state.meter.status(&owner, plan).await;
-                return quota::refusal(decision, status);
+                let usage = state.meter.status(&owner, plan).await;
+                return quota::refusal(decision, usage);
             }
             Err(message) => return sse_error(&message),
         }
