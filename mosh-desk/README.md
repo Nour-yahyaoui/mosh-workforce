@@ -1,5 +1,14 @@
 # mosh-desk
 
+## GitHub sign-in and private accounts
+
+Both services default to GitHub-only account authentication. Configure the OAuth
+App and trusted desk callback before starting; account mode requires PostgreSQL.
+Chats, memory, files and local agents are isolated per account. Existing shared
+data is not automatically imported. See [AUTH.md](../AUTH.md) for setup, logout, migration
+and explicitly unsafe offline-development mode. No password registration is used.
+
+
 A Rust-served, command-first AI workspace. One layout, two monochrome themes.
 
 ## Run
@@ -82,7 +91,7 @@ for supported edits, credentials/TLS, permissions, drift detection and tests.
 - **Markdown and copying:** model replies render headings, nested/ordered lists, tables, block quotes, links, inline code, and fenced or indented code. Code blocks have a language header and **Copy code**; each response has **Copy response** (original Markdown), and sent messages have **Copy message**. Copy preserves code whitespace and reports failures honestly, with a fallback for insecure LAN origins/denied clipboard permission. Raw HTML is displayed as text, unsafe link protocols are rejected, and model images do not trigger external requests. The parser is vendored with its license; there is no CDN dependency.
 - **Chat history:** use the history control in the left rail (or the mobile bottom navigation). The left-side panel shows the current title in full with wrapping, local-memory metadata, and chat history; none of these reserve a header row over the transcript. New chats start with isolated local memory; existing chats remain accessible without crowding Home.
 - **Agents / Activity:** the narrow desktop rail or mobile bottom navigation. Usage is under Activity and Settings.
-- **Settings:** brain connection, display name, authentication token, appearance, and links to secondary workspace features.
+- **Settings:** GitHub account/sign-out, appearance, and workspace features. Manual brain URL, display name and token settings are available only in explicitly opted-out development mode.
 
 ## Streaming designed for reading
 

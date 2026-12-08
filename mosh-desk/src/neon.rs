@@ -62,6 +62,10 @@ impl NeonState {
         });
         Self { runs, slots: Arc::new(tokio::sync::Semaphore::new(8)) }
     }
+    pub async fn revoke_all(&self){
+        let removed={let mut runs=self.runs.lock().await;let ids=runs.iter().filter(|(_,r)|r.view.phase!="executing").map(|(id,_)|id.clone()).collect::<Vec<_>>();ids.into_iter().filter_map(|id|runs.remove(&id)).collect::<Vec<_>>()};
+        for run in removed{run.pool.close().await;}
+    }
     async fn access(&self, action: &Action) -> Result<Run, (StatusCode, String)> {
         let runs = self.runs.lock().await;
         let run = runs.get(&action.id).filter(|run| run.capability == action.capability)

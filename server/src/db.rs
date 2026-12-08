@@ -11,7 +11,7 @@
 //! never sees another chat's turns.
 
 use sqlx::PgPool;
-use std::collections::HashMap;
+use std::{collections::HashMap,sync::Arc};
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
@@ -40,14 +40,15 @@ struct MemSession {
 
 pub struct Db {
     pool: Option<PgPool>,
-    memory: Mutex<HashMap<String, MemSession>>,
+    memory: Arc<Mutex<HashMap<String, MemSession>>>,
+    owner: Option<String>,
 }
 
 impl Db {
     /// Connect to NeonDB if a URL is provided. Never fails the process: on any
     /// error it logs and continues in-memory.
     pub async fn init(url: Option<String>) -> Self {
-        let memory = Mutex::new(HashMap::new());
+        let memory = Arc::new(Mutex::new(HashMap::new()));
         match url {
             Some(url) if !url.trim().is_empty() => {
                 match sqlx::postgres::PgPoolOptions::new()
@@ -90,14 +91,14 @@ impl Db {
                         log::info!("Connected to NeonDB (Postgres)");
                         Self {
                             pool: Some(pool),
-                            memory,
+                            memory, owner:None,
                         }
                     }
                     Err(e) => {
                         log::warn!("NeonDB connect failed ({}); running in-memory only", e);
                         Self {
                             pool: None,
-                            memory,
+                            memory, owner:None,
                         }
                     }
                 }
@@ -106,12 +107,15 @@ impl Db {
                 log::warn!("No DATABASE_URL set; running in-memory only");
                 Self {
                     pool: None,
-                    memory,
+                    memory, owner:None,
                 }
             }
         }
     }
 
+    pub fn pool(&self)->Option<PgPool>{self.pool.clone()}
+    pub fn scoped(&self,owner:&str)->Self {Self{pool:self.pool.clone(),memory:self.memory.clone(),owner:Some(owner.to_owned())}}
+    pub fn allowed(&self,id:&str)->bool {self.owner.as_ref().map_or(true,|owner|id.starts_with(&format!("{owner}:")))}
     pub fn enabled(&self) -> bool {
         self.pool.is_some()
     }
@@ -119,6 +123,7 @@ impl Db {
     /// Persist a single message without a session (legacy; used by the agents).
     /// Best-effort: errors are logged, never fatal.
     pub async fn save(&self, role: &str, content: &str) {
+        if self.owner.is_some(){let id=self.create_session("Agent output").await;self.save_message(&id,role,content).await;return;}
         if let Some(pool) = &self.pool {
             let id = Uuid::new_v4().to_string();
             if let Err(e) =
@@ -138,7 +143,7 @@ impl Db {
 
     /// Create a new chat session and return its id.
     pub async fn create_session(&self, title: &str) -> String {
-        let id = Uuid::new_v4().to_string();
+        let id = match &self.owner {Some(owner)=>format!("{owner}:{}",Uuid::new_v4()),None=>Uuid::new_v4().to_string()};
         if let Some(pool) = &self.pool {
             let _ = sqlx::query("INSERT INTO sessions (id, title) VALUES ($1, $2)")
                 .bind(&id)
@@ -158,8 +163,9 @@ impl Db {
         if let Some(pool) = &self.pool {
             let rows = sqlx::query_as::<_, (String, String, i64)>(
                 "SELECT s.id, s.title, (SELECT count(*)::int8 FROM messages m WHERE m.session_id = s.id) \
-                 FROM sessions s ORDER BY s.updated_at DESC",
+                 FROM sessions s WHERE ($1::text IS NULL OR starts_with(s.id,$1)) ORDER BY s.updated_at DESC",
             )
+            .bind(self.owner.as_ref().map(|owner|format!("{owner}:")))
             .fetch_all(pool)
             .await;
             return rows
@@ -171,6 +177,7 @@ impl Db {
         let mem = self.memory.lock().await;
         let mut out: Vec<SessionSummary> = mem
             .iter()
+            .filter(|(id,_)|self.allowed(id))
             .map(|(id, s)| SessionSummary {
                 id: id.clone(),
                 title: s.title.clone(),
@@ -183,6 +190,7 @@ impl Db {
 
     /// All messages of a session, in order.
     pub async fn get_messages(&self, session_id: &str) -> Vec<SessionMessage> {
+        if !self.allowed(session_id){return Vec::new();}
         if let Some(pool) = &self.pool {
             let rows = sqlx::query_as::<_, (String, String)>(
                 "SELECT role, content FROM messages WHERE session_id = $1 ORDER BY created_at ASC",
@@ -204,6 +212,7 @@ impl Db {
 
     /// Append a message to a session and bump its updated_at.
     pub async fn save_message(&self, session_id: &str, role: &str, content: &str) {
+        if !self.allowed(session_id){return;}
         if let Some(pool) = &self.pool {
             let id = Uuid::new_v4().to_string();
             let _ = sqlx::query(
@@ -231,6 +240,7 @@ impl Db {
 
     /// Rename a session.
     pub async fn rename_session(&self, session_id: &str, title: &str) {
+        if !self.allowed(session_id){return;}
         if let Some(pool) = &self.pool {
             let _ = sqlx::query("UPDATE sessions SET title = $1 WHERE id = $2")
                 .bind(title)
@@ -246,6 +256,7 @@ impl Db {
 
     /// Delete a session and all its messages.
     pub async fn delete_session(&self, session_id: &str) {
+        if !self.allowed(session_id){return;}
         if let Some(pool) = &self.pool {
             let _ = sqlx::query("DELETE FROM messages WHERE session_id = $1")
                 .bind(session_id)
@@ -257,5 +268,21 @@ impl Db {
                 .await;
         }
         self.memory.lock().await.remove(session_id);
+    }
+}
+
+#[cfg(test)]
+mod account_tests{
+    use super::*;
+    #[tokio::test]
+    async fn account_namespace_isolates_all_session_operations(){
+        let base=Db::init(None).await;let a=base.scoped("account-a");let b=base.scoped("account-b");
+        let legacy=base.create_session("legacy").await;
+        let id=a.create_session("private").await;a.save_message(&id,"user","private content").await;
+        assert!(a.allowed(&id));assert!(!b.allowed(&id));assert!(!a.allowed(&legacy));
+        assert!(b.list_sessions().await.is_empty());assert!(b.get_messages(&id).await.is_empty());
+        b.save_message(&id,"user","attack").await;b.rename_session(&id,"attack").await;b.delete_session(&id).await;
+        let listed=a.list_sessions().await;assert_eq!(listed.len(),1);assert_eq!(listed[0].title,"private");assert_eq!(a.get_messages(&id).await.len(),1);
+        a.delete_session(&id).await;assert!(a.list_sessions().await.is_empty());
     }
 }

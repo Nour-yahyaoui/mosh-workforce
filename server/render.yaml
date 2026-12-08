@@ -9,7 +9,7 @@ services:
     plan: free
     buildCommand: cargo build --release
     startCommand: ./target/release/mosh-brain
-    healthCheckPath: /api/status
+    healthCheckPath: /api/health
     autoDeploy: true
     env:
       # Replace with your real Groq keys (also set them in the Render dashboard).
@@ -26,7 +26,9 @@ services:
       FILES_DIR: /app/files
       RUST_LOG: info
       # DATABASE_URL is injected automatically by the linked NeonDB add-on.
-      # If you don't link Neon, the server runs in-memory (chat still works).
+      # Account mode requires a working database and GitHub OAuth configuration.
+      # Set GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, GITHUB_REDIRECT_URI and
+      # MOSH_DESK_CALLBACK_URLS securely in the deployment dashboard.
       # --- WhatsApp Cloud API (Customer Support Agent) ---
       # Set these in the Render dashboard (or here) to enable the support agent.
       # Create a Meta app with the WhatsApp use case, connect a Messaging
