@@ -135,6 +135,19 @@ jobs:
           sys.exit(1 if failed else 0)
           PY
 
+      - name: Publish unit test output for triage
+        if: failure()
+        env:
+          # Optional: set a `GIST_TOKEN` secret (gist scope) to upload failing output.
+          GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
+        run: |
+          cargo test --workspace --no-fail-fast > /tmp/unit-tests.log 2>&1 || true
+          tail -c 40000 /tmp/unit-tests.log
+          if [ -n "$GIST_TOKEN" ]; then
+            BODY=$(python3 -c 'import json;print(json.dumps({"files":{"unit-tests.log":{"content":open("/tmp/unit-tests.log").read()[-600000:]}}}))')
+            curl -sS -X POST https://api.github.com/gists               -H "Authorization: Bearer $GIST_TOKEN"               -H "Accept: application/vnd.github+json"               -d "$BODY" | python3 -c 'import json,sys;print("GIST:",json.load(sys.stdin).get("html_url"))'
+          fi
+
       - name: Unit tests (workspace)
         run: |
           python3 - <<'PY'
