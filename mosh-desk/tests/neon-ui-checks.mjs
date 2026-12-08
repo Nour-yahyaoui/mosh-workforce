@@ -28,12 +28,12 @@ export async function verifyNeonUi(page, directory) {
       return route.fulfill({json:{run,capability:'temporary-memory-only-capability'}});
     }
     if(action==='plan') {
-      plans++;run={...run,phase:'ready',hash:(plans===1?'a':'b').repeat(64),sql:`BEGIN;\nCREATE TABLE "public"."projects" ("id" uuid PRIMARY KEY${plans>1?', "description" text':''});\nCOMMIT;`};
-      append(`Here is the ${plans>1?'revised':'initial'} draft. Mosh reviewed integrity and indexes. Production access and recovery still need review.\n\nExact SQL proposed — nothing executed:\n\n\`\`\`sql\n${run.sql}\n\`\`\``,{kind:'neon-approval',run_id:run.id,purpose:'production',hash:run.hash});
+      plans++;run={...run,phase:'ready',approval_id:'approval-'+plans,hash:(plans===1?'a':'b').repeat(64),sql:`BEGIN;\nCREATE TABLE "public"."projects" ("id" uuid PRIMARY KEY${plans>1?', "description" text':''});\nCOMMIT;`};
+      append(`Here is the ${plans>1?'revised':'initial'} draft. Mosh reviewed integrity and indexes. Production access and recovery still need review.\n\nExact SQL proposed — nothing executed:\n\n\`\`\`sql\n${run.sql}\n\`\`\``,{kind:'neon-approval',run_id:run.id,purpose:'production',hash:run.hash,approval_id:run.approval_id});
       return route.fulfill({json:{run}});
     }
     if(action==='execute') {
-      assert.equal(body.hash,'b'.repeat(64));assert.equal(body.confirmation,'APPLY '+ 'b'.repeat(12));assert.equal(body.execution_approved,true);assert.equal(body.production_ack,true);
+      assert.equal(body.approval_id,'approval-2');assert.equal(body.hash,'b'.repeat(64));assert.equal(body.confirmation,'APPLY '+ 'b'.repeat(12));assert.equal(body.execution_approved,true);assert.equal(body.production_ack,true);
       run.phase='committed';append('Completed. Exact SQL executed:\n\n```sql\n'+run.sql+'\n```\nDatabase access disconnected.',{kind:'neon-connect',purpose:'production'});
       return route.fulfill({json:{run}});
     }

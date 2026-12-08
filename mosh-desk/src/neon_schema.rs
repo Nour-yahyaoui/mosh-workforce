@@ -227,4 +227,22 @@ mod tests {
         let mut plan = sample(); plan.tables[0].indexes.push(vec!["missing".into()]);
         assert!(compile(&plan, "mosh_test").is_err());
     }
+    #[test]
+    fn existing_table_edits_are_additive_and_catalog_scoped() {
+        let catalog=Catalog { schemas:vec!["public".into()],columns:vec![ExistingColumn {schema:"public".into(),table:"projects".into(),column:"id".into(),kind:"uuid".into(),nullable:false,default_value:String::new()}],..Catalog::default() };
+        let raw=r#"{"summary":"Add optional notes", "tables":[],"changes":[{"operation":"add_column","schema":"public","table":"projects","column":{"name":"notes","kind":"text","nullable":true}}]}"#;
+        let plan:Plan=serde_json::from_str(raw).unwrap();
+        let sql=script(&compile_with_catalog(&plan,"mosh_test",&catalog).unwrap());
+        assert!(sql.contains("ALTER TABLE \"public\".\"projects\" ADD COLUMN \"notes\" text;"));
+        assert!(!sql.contains("CREATE SCHEMA"));
+        for invalid in [raw.replace("\"nullable\":true","\"nullable\":false"),raw.replace("\"notes\"","\"id\""),raw.replace("\"public\"","\"pg_catalog\""),raw.replace("\"projects\"","\"unknown\"")] {
+            let plan:Plan=serde_json::from_str(&invalid).unwrap(); assert!(compile_with_catalog(&plan,"mosh_test",&catalog).is_err());
+        }
+        assert!(serde_json::from_str::<Plan>(r#"{"summary":"drop", "changes":[{"operation":"drop_table","schema":"public","table":"projects"}]}"#).is_err());
+        assert!(serde_json::from_str::<Plan>(r#"{"summary":"raw", "sql":"DELETE FROM projects"}"#).is_err());
+        let mut plan=sample();plan.target_schema=Some("public".into());plan.tables[0].name="tasks".into();
+        let sql=script(&compile_with_catalog(&plan,"mosh_test",&catalog).unwrap());
+        assert!(sql.contains("CREATE TABLE \"public\".\"tasks\""));assert!(!sql.contains("CREATE SCHEMA"));
+    }
+
 }

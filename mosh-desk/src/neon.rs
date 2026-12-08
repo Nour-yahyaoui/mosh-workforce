@@ -38,7 +38,7 @@ pub struct Review { pub approved: bool, pub good: Vec<String>, pub risks: Vec<St
 struct View {
     id: String, chat_id: String, context_title: String, purpose: Purpose, namespace: String,
     phase: String, host: String, database: String, expires_in_seconds: u64,
-    summary: String, assumptions: Vec<String>, reviews: Vec<Review>, sql: Option<String>, hash: Option<String>,
+    summary: String, assumptions: Vec<String>, reviews: Vec<Review>, sql: Option<String>, hash: Option<String>, approval_id: Option<String>,
     error: Option<String>,
 }
 #[derive(Clone)]
@@ -106,6 +106,7 @@ struct Action {
     id: String, capability: String,
     #[serde(default)] requirements: String,
     #[serde(default)] hash: String,
+    #[serde(default)] approval_id: String,
     #[serde(default)] confirmation: String,
     #[serde(default)] production_ack: bool,
     #[serde(default)] execution_approved: bool,
@@ -140,7 +141,7 @@ async fn grant_inner(req: &HttpRequest, app: &AppState, body: Grant) -> ResultJs
     let capability = Uuid::new_v4().to_string();
     let view = View {
         id: id.clone(), chat_id: body.chat_id, context_title: redact_db_urls(&chat.title), purpose: body.purpose, namespace: format!("mosh_{}", &Uuid::new_v4().simple().to_string()[..16]),
-        phase: "connected".into(), host, database, expires_in_seconds: 1800, summary: String::new(), assumptions: vec![], reviews: vec![], sql: None, hash: None, error: None,
+        phase: "connected".into(), host, database, expires_in_seconds: 1800, summary: String::new(), assumptions: vec![], reviews: vec![], sql: None, hash: None, approval_id: None, error: None,
     };
     let replaced = {
         let mut runs=app.neon.runs.lock().await;
@@ -194,9 +195,9 @@ async fn plan_inner(req: &HttpRequest, app: &AppState, action: Action) -> Result
         let mut runs = app.neon.runs.lock().await;
         let current = runs.get_mut(&action.id).ok_or_else(|| failure(StatusCode::GONE, "Access was revoked"))?;
         if current.view.phase != run.view.phase { return Err(failure(StatusCode::CONFLICT, "Workflow changed; retry")); }
-        current.view.phase = "planning".into(); current.view.sql = None; current.view.hash = None; current.statements.clear();
+        current.view.phase = "planning".into(); current.view.sql = None; current.view.hash = None; current.view.approval_id=None; current.statements.clear();
     }
-    run.view.sql = None; run.view.hash = None; run.view.reviews.clear(); run.view.error = None;
+    run.view.sql = None; run.view.hash = None; run.view.approval_id=None; run.view.reviews.clear(); run.view.error = None;
     let progress = chat_message(app,&run.view.chat_id,"I’m inspecting the current schema and thinking through your request. Nothing is being changed.",None).await;
     match crate::neon_pg::inspect(&run.pool).await {
         Ok((_,catalog)) => { run.metadata=serde_json::to_string(&catalog).unwrap_or_default(); run.catalog=catalog; }
@@ -229,6 +230,7 @@ async fn plan_inner(req: &HttpRequest, app: &AppState, action: Action) -> Result
             run.view.summary = proposal.reply.clone().unwrap_or_else(|| proposal.summary.clone()); run.view.assumptions = proposal.assumptions;
             if approved {
                 run.view.hash = Some(format!("{:x}", Sha256::digest(sql.as_bytes())));
+                run.view.approval_id=Some(Uuid::new_v4().to_string());
                 run.view.sql = Some(sql); run.statements = statements; return Ok::<_, String>(());
             }
         }
@@ -236,7 +238,7 @@ async fn plan_inner(req: &HttpRequest, app: &AppState, action: Action) -> Result
     }.await;
     match draft {
         Ok(()) => run.view.phase = if run.view.sql.is_some() { "ready" } else { "connected" }.into(),
-        Err(error) => { run.view.phase = "blocked".into(); run.view.error = Some(redact_db_urls(&error)); run.statements.clear(); run.view.sql = None; run.view.hash = None; }
+        Err(error) => { run.view.phase = "blocked".into(); run.view.error = Some(redact_db_urls(&error)); run.statements.clear(); run.view.sql = None; run.view.hash = None; run.view.approval_id=None; }
     }
     let mut runs = app.neon.runs.lock().await;
     let current = runs.get_mut(&action.id).ok_or_else(|| failure(StatusCode::GONE, "Access was revoked or expired while planning"))?;
@@ -249,7 +251,7 @@ async fn plan_inner(req: &HttpRequest, app: &AppState, action: Action) -> Result
         text.push_str(&format!("\n\nMosh review {}: {}\n\nWhat works: {}\n\nRisks: {}{}",i+1,if review.approved && review.changes.is_empty(){"approved"}else{"revision requested"},review.good.join("; "),review.risks.join("; "),if review.changes.is_empty(){String::new()}else{format!("\n\nChanges requested: {}",review.changes.join("; "))}));
     }
     if let Some(sql)=&run.view.sql { text.push_str(&format!("\n\nExact SQL proposed — nothing executed:\n\n```sql\n{sql}\n```\n\nTell me what to change, or explicitly approve this draft below. Production readiness still needs separate access, recovery and workload review.")); }
-    let interaction=json!({"kind":if run.view.sql.is_some(){"neon-approval"}else{"neon-session"},"run_id":run.view.id,"hash":run.view.hash,"purpose":run.view.purpose});
+    let interaction=json!({"kind":if run.view.sql.is_some(){"neon-approval"}else{"neon-session"},"run_id":run.view.id,"hash":run.view.hash,"approval_id":run.view.approval_id,"purpose":run.view.purpose});
     app.storage.update_chat_message(&run.view.chat_id,progress,|m|{m.text=text.clone();m.interaction=Some(interaction.clone());}).await;
     app.storage.append_memory_turn(&run.view.chat_id,"assistant","Mosh · Neon",&text,&[]).await;
     Ok(json!({"run":run.view}))
@@ -262,19 +264,19 @@ async fn execute(req: HttpRequest, app: web::Data<AppState>, body: web::Json<Act
 async fn execute_inner(req: &HttpRequest, app: &AppState, action: Action) -> ResultJson {
     if !same_origin(req) { return Err(failure(StatusCode::FORBIDDEN, "Explicit same-origin execution approval is required")); }
     let run = app.neon.access(&action).await?;
-    if !action.execution_approved || run.view.phase != "ready" || run.view.hash.as_deref() != Some(action.hash.as_str()) || action.confirmation != format!("APPLY {}", &action.hash[..action.hash.len().min(12)])
+    if !action.execution_approved || run.view.phase != "ready" || run.view.hash.as_deref() != Some(action.hash.as_str()) || run.view.approval_id.as_deref()!=Some(action.approval_id.as_str()) || action.confirmation != format!("APPLY {}", &action.hash[..action.hash.len().min(12)])
         || (matches!(run.view.purpose, Purpose::Production) && !action.production_ack) {
         return Err(failure(StatusCode::CONFLICT, "Approve the current exact SQL, type its confirmation, and acknowledge production review when required"));
     }
     {
         let mut runs = app.neon.runs.lock().await;
         let current = runs.get_mut(&action.id).ok_or_else(|| failure(StatusCode::GONE, "Database access expired"))?;
-        if current.expires <= Instant::now() || current.view.phase != "ready" || current.view.hash != run.view.hash { return Err(failure(StatusCode::CONFLICT, "SQL was changed or already approved for execution")); }
+        if current.expires <= Instant::now() || current.view.phase != "ready" || current.view.hash != run.view.hash || current.view.approval_id != run.view.approval_id { return Err(failure(StatusCode::CONFLICT, "SQL was changed or already approved for execution")); }
         current.view.phase = "executing".into(); // consumed before I/O; double clicks cannot replay
     }
     let current_catalog = crate::neon_pg::inspect(&run.pool).await.map(|(_,c)|serde_json::to_string(&c).unwrap_or_default());
     if current_catalog.as_deref() != Ok(run.metadata.as_str()) {
-        if let Some(current)=app.neon.runs.lock().await.get_mut(&action.id) { current.view.phase="blocked".into(); current.view.hash=None; current.view.sql=None; current.statements.clear(); }
+        if let Some(current)=app.neon.runs.lock().await.get_mut(&action.id) { current.view.phase="blocked".into(); current.view.hash=None; current.view.approval_id=None; current.view.sql=None; current.statements.clear(); }
         chat_message(app,&run.view.chat_id,"The database schema changed or could not be re-inspected since this draft. I did not execute SQL. Ask me to revise against the current database, then approve the new SQL.",Some(json!({"kind":"neon-session","run_id":run.view.id,"purpose":run.view.purpose}))).await;
         return Err(failure(StatusCode::CONFLICT,"Schema changed or inspection failed. Re-plan and approve the new draft."));
     }
@@ -291,16 +293,17 @@ async fn execute_inner(req: &HttpRequest, app: &AppState, action: Action) -> Res
     // acknowledged. Never offer replay from an uncertain execution state.
     view.phase = if committed { "committed" } else { "verification_required" }.into();
     if !committed { view.error = Some("Execution failed or commit acknowledgement was interrupted. Transaction rollback is used before commit, but verify the database before any retry. This approval cannot be reused.".into()); }
-    let object_summary = format!("{} table(s), {} foreign key(s), {} index(es)",
+    let object_summary = format!("{} table(s), {} foreign key(s), {} index(es), {} added column(s)",
         run.statements.iter().filter(|s| s.starts_with("CREATE TABLE ")).count(),
-        run.statements.iter().filter(|s| s.starts_with("ALTER TABLE ")).count(),
-        run.statements.iter().filter(|s| s.starts_with("CREATE INDEX ")).count());
+        run.statements.iter().filter(|s| s.contains(" ADD FOREIGN KEY ")).count(),
+        run.statements.iter().filter(|s| s.starts_with("CREATE INDEX ")).count(),
+        run.statements.iter().filter(|s| s.contains(" ADD COLUMN ")).count());
     let review_summary = view.reviews.last().map(|review| format!("### Mosh final review\n\n**Strengths**\n{}\n\n**Risks / trade-offs**\n{}",
         review.good.iter().map(|s| format!("- {s}")).collect::<Vec<_>>().join("\n"),
         review.risks.iter().map(|s| format!("- {s}")).collect::<Vec<_>>().join("\n"))).unwrap_or_default();
     let explanation = format!("## Neon database agent — {}\n\n{}\n\nPurpose: **{}**. Reserved fresh namespace (only used if present in SQL): `{}`.\n\n{}\n\n### {}\n\n```sql\n{}\n```\n\nProduction readiness still requires application roles/access policies, backups/PITR and workload testing. Only the additive statements shown above were targeted; no existing row values were changed. Database access has been disconnected.",
         view.phase, view.summary, view.purpose.name(), view.namespace,
-        view.error.clone().unwrap_or_else(|| "The reviewed schema, primary/foreign keys and indexes were committed in one transaction.".into()),
+        view.error.clone().unwrap_or_else(|| "Your exact reviewed additive SQL was committed in one transaction.".into()),
         if committed { "Exact SQL executed" } else { "SQL attempted — verify outcome before retrying" }, view.sql.as_deref().unwrap_or(""));
     let explanation = format!("{explanation}\n\n### Work summary\n\n{object_summary} {}\n\n{review_summary}", if committed { "created." } else { "were proposed; verify which, if any, committed." });
     app.storage.append_chat_message(&view.chat_id, ChatMessage { interaction: Some(json!({"kind":"neon-connect","purpose":view.purpose})),
@@ -412,7 +415,7 @@ pub async fn chat_turn(req: &HttpRequest, app: &AppState, chat_id: &str, text: &
         let current=runs.values_mut().find(|r|r.view.chat_id==chat_id && r.expires>Instant::now());
         if let Some(current)=current {
             if matches!(current.view.phase.as_str(),"planning"|"executing"|"inspecting") { return response(Err(failure(StatusCode::CONFLICT,"Wait for the current database operation to finish"))); }
-            current.view.phase="connected".into();current.view.hash=None;current.view.sql=None;current.statements.clear();
+            current.view.phase="connected".into();current.view.hash=None;current.view.approval_id=None;current.view.sql=None;current.statements.clear();
             run_id=Some(current.view.id.clone());
         } else {
             drop(runs);
@@ -437,7 +440,7 @@ async fn inspect_rows(req: HttpRequest, app: web::Data<AppState>, body: web::Jso
             let mut runs=app.neon.runs.lock().await;
             let current=runs.get_mut(&body.id).ok_or_else(||failure(StatusCode::GONE,"Access expired"))?;
             if current.view.phase!=run.view.phase { return Err(failure(StatusCode::CONFLICT,"Workflow changed")); }
-            current.view.phase="inspecting".into();current.view.sql=None;current.view.hash=None;current.statements.clear();
+            current.view.phase="inspecting".into();current.view.sql=None;current.view.hash=None;current.view.approval_id=None;current.statements.clear();
         }
         let sample=crate::neon_pg::sample(&run.pool,&run.catalog,schema,table).await;
         {
