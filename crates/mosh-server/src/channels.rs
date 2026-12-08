@@ -1,16 +1,11 @@
-//! Channel routes: the WhatsApp support agent, its test endpoint, research queries, and
-//! the agent roster. Split out of `main.rs` so the route list there stays readable.
+//! Channel routes: the WhatsApp Cloud API webhook and the support agent's test endpoint.
+//! Split out of `main.rs` so the route list there stays readable.
 
 use actix_web::{get, post, web, HttpResponse};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::agent;
-use crate::{brain, AppState};
-
-// ---------------------------------------------------------------------------
-// Customer Support Agent — WhatsApp Cloud API
-// ---------------------------------------------------------------------------
+use crate::AppState;
 
 /// `GET /webhook/whatsapp` — verify the webhook subscription handshake.
 #[get("/webhook/whatsapp")]

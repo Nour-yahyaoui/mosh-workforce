@@ -8,7 +8,6 @@ use serde_json::json;
 use crate::AppState;
 
 #[derive(Deserialize)]
-#[serde(default)]
 struct FileQuery {
     name: String,
 }

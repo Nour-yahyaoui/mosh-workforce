@@ -82,7 +82,7 @@ impl Meter {
                     "Usage metering is unavailable, so heavy work is paused. Try again shortly."
                         .to_string()
                 })?
-                .map(|(used,)| used.max(0) as u32);
+                .map(|(used,): (i32,)| used.max(0) as u32);
                 claimed
             }
             None => {
