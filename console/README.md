@@ -1,4 +1,4 @@
-> **Legacy prototype:** The console is now **[mosh-desk](../mosh-desk/README.md)**, implemented and served in Rust. Run `make desk` from the repository root for the current monochrome workspace. This directory is retained for reference; it is not the active console and does not need to be built.
+> **Legacy prototype:** The console is now **[mosh-desk](../apps/desk/README.md)**, implemented and served in Rust. Run `make desk` from the repository root for the current monochrome workspace. This directory is retained for reference; it is not the active console and does not need to be built.
 
 # MOSH Console
 
@@ -6,7 +6,7 @@ A local control interface for the **Mosh server**. Run it on your machine, point
 at a server URL, and drive the chat, agents, tools and files from a clean dashboard.
 
 Built with **Next.js (App Router) + React + TypeScript**. It is intentionally separate
-from the server's embedded UI (`server/src/ui.rs`) and from the marketing site
+from the server's embedded UI (`crates/mosh-server/src/ui.rs`) and from the marketing site
 (`web/`). The console is your local operator surface.
 
 ## Quick start

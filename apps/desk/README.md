@@ -5,7 +5,7 @@
 Both services default to GitHub-only account authentication. Configure the OAuth
 App and trusted desk callback before starting; account mode requires PostgreSQL.
 Chats, memory, files and local agents are isolated per account. Existing shared
-data is not automatically imported. See [AUTH.md](../AUTH.md) for setup, logout, migration
+data is not automatically imported. See [AUTH.md](../../AUTH.md) for setup, logout, migration
 and explicitly unsafe offline-development mode. No password registration is used.
 
 
@@ -70,7 +70,7 @@ You can identify the actual process without opening the UI:
 
 ```bash
 curl http://localhost:3000/api/desk/build
-cargo run --manifest-path mosh-desk/Cargo.toml -- --version
+cargo run --manifest-path apps/desk/Cargo.toml -- --version
 ```
 
 The API should report `design: "monochrome-workspace-v2"`; its `ui_fingerprint`
@@ -169,7 +169,7 @@ Optional **Linux** browser tests (Node 22+; test-only dependencies):
 npm install --prefix .cache/ui-tests --no-audit --no-fund \
   playwright-core@1.65.2 @sparticuz/chromium@158.0.1 \
   lucide-static@1.88.0 axe-core@4.14.1
-node mosh-desk/tests/ui-browser.mjs
+node apps/desk/tests/ui-browser.mjs
 ```
 
 These tests extract the Rust-embedded HTML/CSS/JavaScript and exercise it in Chromium against **explicit fixture APIs**, not a live brain. They check themes, persistence, system preference, responsive layout, accessibility, utility actions, chat/history, skills, and download confirmation. Optional screenshots and dependencies stay under ignored `.cache/`. Rust integration tests separately cover the real backend.
@@ -187,8 +187,8 @@ selected-text retention, Show now, bounded visual tail, Unicode/CRLF/EOF handlin
 and saved speed preference:
 
 ```bash
-cargo build --release --manifest-path mosh-desk/Cargo.toml
-node mosh-desk/tests/ui-live.mjs
+cargo build --release --manifest-path apps/desk/Cargo.toml
+node apps/desk/tests/ui-live.mjs
 ```
 
 Only the upstream brain/model is replaced by a local offline test server; the UI,
@@ -200,7 +200,7 @@ local process has been replaced or test a live language model.
 To inspect the design without Rust:
 
 ```bash
-node mosh-desk/tests/ui-fixture.mjs --preview
+node apps/desk/tests/ui-fixture.mjs --preview
 ```
 
 This design-only preview binds to `0.0.0.0:3000`, uses sample data, and visibly identifies itself as a preview. It does **not** execute agents or call a real model. Use `make desk` for the real workspace.

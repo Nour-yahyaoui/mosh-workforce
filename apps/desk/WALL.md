@@ -152,13 +152,13 @@ provides no authentication and is never used to identify an Arena worker.
 
 ## Verification
 
-`cargo test --manifest-path server/Cargo.toml` covers pairing authorization,
+`cargo test --manifest-path crates/mosh-server/Cargo.toml` covers pairing authorization,
 role separation, reading, answer replay, revocation and expiry cleanup.
 
 After release builds of both crates:
 
 ```bash
-python3 server/tests/wall_flow.py
+python3 crates/mosh-server/tests/wall_flow.py
 ```
 
 This launches disposable real Rust brain and desk processes with random local

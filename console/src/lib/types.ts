@@ -1,4 +1,4 @@
-// Response types for the Mosh server API (see server/src/main.rs).
+// Response types for the Mosh server API (see crates/mosh-server/src/main.rs).
 
 export type HealthResponse = { status: string }
 

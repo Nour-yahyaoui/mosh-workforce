@@ -76,6 +76,67 @@ jobs:
           echo "Postgres did not come up"
           exit 1
 
+      - name: Check formatting of new code (rustfmt)
+        # The pre-move code is not rustfmt-shaped (single-line compact style), so a
+        # workspace-wide check would fail on day one. New crate sources must be
+        # formatted; the legacy files are formatted when task 1.4 splits them.
+        run: |
+          rustfmt --edition 2021 --check $(git ls-files 'crates/mosh-*/src/*.rs')
+
+      - name: Secret scan (gitleaks)
+        run: |
+          python3 - <<'PY'
+          import subprocess, sys, urllib.request
+          url = "https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz"
+          subprocess.run(["curl", "-sSfL", url, "-o", "/tmp/gitleaks.tgz"], check=True)
+          subprocess.run(["tar", "-xzf", "/tmp/gitleaks.tgz", "-C", "/tmp", "gitleaks"], check=True)
+          # Scan the git history of this ref; a committed key must fail the build.
+          p = subprocess.run(["/tmp/gitleaks", "detect", "--no-banner", "--redact", "--config", ".gitleaks.toml"],
+                             capture_output=True, text=True)
+          print(p.stdout, flush=True)
+          print(p.stderr, file=sys.stderr, flush=True)
+          if p.returncode:
+              detail = (p.stdout + p.stderr)[-8000:].replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print("::error title=Secret scan failed::" + detail, flush=True)
+          sys.exit(p.returncode)
+          PY
+
+      - name: License and advisory audit (cargo-deny)
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check licenses bans sources advisories
+          manifest-path: Cargo.toml
+
+      - name: Enforce the per-file size limits
+        run: |
+          python3 - <<'PY'
+          import subprocess, sys
+          RUST_LIMIT, WEB_LIMIT = 400, 300
+          files = subprocess.run(["git", "ls-files", "*.rs", "*.ts", "*.tsx", "*.vue"],
+                                 capture_output=True, text=True).stdout.split()
+          bad = []
+          for f in files:
+              if not f.startswith(("crates/", "apps/")):
+                  continue
+              if f.endswith((".rs",)):
+                  limit, kind = RUST_LIMIT, "rust"
+              elif f.endswith((".ts", ".tsx", ".vue")):
+                  limit, kind = WEB_LIMIT, "ts/vue"
+              else:
+                  continue
+              with open(f, "rb") as fh:
+                  n = sum(1 for _ in fh)
+              if n > limit:
+                  bad.append((f, n, limit))
+          for f, n, limit in bad:
+              print(f"::error file={f},line={limit},title=File too large::{f} has {n} lines, limit is {limit}")
+          # Ratchet: the two known offenders are listed until their phase splits them.
+          GRANDFATHERED = {"apps/desk/src/ui.rs", "apps/desk/src/lib.rs", "crates/mosh-server/src/main.rs"}
+          hard = [b for b in bad if b[0] not in GRANDFATHERED]
+          print(f"size check: {len(bad)} over limit, {len(hard)} beyond the grandfather list")
+          sys.exit(1 if hard else 0)
+          PY
+
       - name: Verify layout paths resolve (embedded assets and test roots)
         run: ./scripts/check-paths.sh
 

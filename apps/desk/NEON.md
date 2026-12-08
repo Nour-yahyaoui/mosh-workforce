@@ -155,11 +155,11 @@ without interaction metadata. Existing non-Neon chat, Arena Wall, streaming and
 agent-download permission behavior remain separate.
 
 ```bash
-cargo test --manifest-path mosh-desk/Cargo.toml
-cargo build --release --manifest-path mosh-desk/Cargo.toml
+cargo test --manifest-path apps/desk/Cargo.toml
+cargo build --release --manifest-path apps/desk/Cargo.toml
 python3 -m pip install 'psycopg[binary]==3.3.9'
 NEON_TEST_ADMIN_URL='postgresql://test_user:test_password@127.0.0.1:5432/test_database' \
-  python3 mosh-desk/tests/neon-flow.py
+  python3 apps/desk/tests/neon-flow.py
 ```
 
 CI runs the real compiled desk against disposable PostgreSQL and an offline

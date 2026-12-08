@@ -89,9 +89,9 @@ No secret values or raw provider error bodies are exposed in routing logs/errors
 Offline verification (build first; no real Groq traffic):
 
 ```bash
-cargo test --manifest-path server/Cargo.toml
-cargo build --release --manifest-path server/Cargo.toml
-python3 server/tests/groq_failover.py
+cargo test --manifest-path crates/mosh-server/Cargo.toml
+cargo build --release --manifest-path crates/mosh-server/Cargo.toml
+python3 crates/mosh-server/tests/groq_failover.py
 ```
 
 The live binary regressions verify model-before-key order, the sixth key, shared
@@ -328,7 +328,7 @@ only persistence is off.
 `v*` tag (and can be run manually from the Actions tab):
 
 1. Builds the landing page (`web/` → `web/dist`) and the server
-   (`server/` → `server/target/release/mosh-brain`).
+   (`target/release/mosh-brain`).
 2. Stages a self-contained package (source + built web + server binary + a
    `PACKAGE.txt` manifest).
 3. Publishes `mosh-workforce-<tag>.tar.gz` and `.zip` to the GitHub release
