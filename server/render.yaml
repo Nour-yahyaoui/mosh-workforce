@@ -7,8 +7,9 @@ services:
     name: mosh-brain
     runtime: rust
     plan: free
-    buildCommand: cargo build --release
-    startCommand: ./target/release/mosh-brain
+    # Keep the repository root as Root Directory: server uses sibling mosh-desk.
+    buildCommand: cargo build --manifest-path server/Cargo.toml --release
+    startCommand: ./server/target/release/mosh-brain
     healthCheckPath: /api/health
     autoDeploy: true
     env:
@@ -23,7 +24,9 @@ services:
       GROQ_BASE_URL: https://api.groq.com/openai/v1/chat/completions
       PORT: "8080"
       BIND: 0.0.0.0
-      FILES_DIR: /app/files
+      # Free-plan files are ephemeral; configure a persistent disk for retention.
+      FILES_DIR: files
+      MOSH_REGISTRY_DIR: registry
       RUST_LOG: info
       # DATABASE_URL is injected automatically by the linked NeonDB add-on.
       # Account mode requires a working database and GitHub OAuth configuration.

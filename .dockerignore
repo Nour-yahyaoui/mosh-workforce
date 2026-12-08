@@ -22,3 +22,6 @@ dist
 mosh-desk/.mosh-desk/
 .cache/
 agents/
+**/.workspace/
+server/files/accounts/
+files/accounts/

@@ -26,3 +26,8 @@ mosh-desk/.mosh-desk/
 # Python test bytecode
 __pycache__/
 *.py[cod]
+
+# Private hosted workspaces (default: $FILES_DIR/.workspace)
+**/.workspace/
+/server/files/accounts/
+/files/accounts/

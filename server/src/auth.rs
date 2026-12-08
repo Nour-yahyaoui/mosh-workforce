@@ -148,7 +148,9 @@ async fn me(req:HttpRequest,auth:web::Data<Auth>)->HttpResponse {
 async fn logout(req:HttpRequest,auth:web::Data<Auth>)->HttpResponse {
     if !browser_write_allowed(&req){return HttpResponse::Forbidden().finish();}
     if let Some(account)=auth.identify(&req).await{
-        if let Some(state)=auth.accounts.lock().await.get(&account.id){state.workspace.neon.revoke_all().await;}
+        // Never hold the shared account-cache lock while closing database pools.
+        let workspace=auth.accounts.lock().await.get(&account.id).map(|state|state.workspace.clone());
+        if let Some(workspace)=workspace {workspace.neon.revoke_all().await;}
     }
     let token=req.headers().get("Authorization").and_then(|v|v.to_str().ok()).and_then(|s|s.strip_prefix("Bearer ")).map(str::to_owned).or_else(||req.cookie("mosh_account").map(|c|c.value().to_owned())).unwrap_or_default();
     if let Some(pool)=&auth.pool {if sqlx::query("DELETE FROM mosh_auth_sessions WHERE token_hash=$1").bind(hash(&token)).execute(pool).await.is_err(){return HttpResponse::ServiceUnavailable().finish();}}

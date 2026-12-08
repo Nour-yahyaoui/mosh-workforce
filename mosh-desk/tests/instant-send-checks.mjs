@@ -33,6 +33,14 @@ export async function verifyInstantSend(page) {
     releaseCreate();
     await page.waitForFunction(()=>STATE.activeChatId==='instant-regression');
     assert.equal(await page.locator('#messages .msg.user').count(),1,'creation does not duplicate the optimistic turn');
+    // A refresh can arrive after the server persisted the turn but before /send
+    // itself returns. The optimistic placeholders must reconcile, not duplicate.
+    await page.evaluate(()=>fetchDeskState());
+    assert.equal(await page.locator('.work-skeleton').count(),1);
+    chat.messages=[{id:99201,role:'user',text:'Show me immediately',ts:Date.now()},{id:99202,role:'assistant',text:'',status:'streaming',ts:Date.now()}];
+    await page.evaluate(()=>fetchDeskState());
+    assert.equal(await page.locator('#messages .msg.user').count(),1);
+    assert.equal(await page.locator('.work-skeleton').count(),1,'persisted assistant replaces the pending skeleton');
     await page.locator('#chat-input').press('Enter');
     releaseSend();
     await page.locator('#messages').filter({hasText:'Server result arrived.'}).waitFor();
