@@ -20,8 +20,9 @@ pub struct Auth {
     pub pool:Option<PgPool>,
     flows:Mutex<HashMap<String,Flow>>,
     handoffs:Mutex<HashMap<String,Handoff>>,
-    pub accounts:Mutex<HashMap<String,web::Data<crate::AppState>>>,
+    accounts:Mutex<HashMap<String,web::Data<crate::AppState>>>,
     client:reqwest::Client,
+    github:String,
 }
 impl Auth {
     pub async fn new(pool:Option<PgPool>)->std::io::Result<Self> {
@@ -38,7 +39,12 @@ impl Auth {
             validate_url(&std::env::var("GITHUB_REDIRECT_URI").unwrap_or_default()).map_err(std::io::Error::other)?;
         }
         let client=reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(20)).build().map_err(std::io::Error::other)?;
-        Ok(Self{pool,flows:Mutex::new(HashMap::new()),handoffs:Mutex::new(HashMap::new()),accounts:Mutex::new(HashMap::new()),client})
+        let github=std::env::var("MOSH_AUTH_TEST_GITHUB_URL").unwrap_or_else(|_|"https://github.com".into());
+        if github!="https://github.com" {
+            let url=validate_url(&github).map_err(std::io::Error::other)?;
+            if std::env::var("MOSH_AUTH_TEST_PROVIDER").as_deref()!=Ok("1") || !matches!(url.host_str(),Some("127.0.0.1"|"localhost")){return Err(std::io::Error::other("Test GitHub provider is restricted to explicitly enabled loopback tests"));}
+        }
+        Ok(Self{pool,github,flows:Mutex::new(HashMap::new()),handoffs:Mutex::new(HashMap::new()),accounts:Mutex::new(HashMap::new()),client})
     }
     pub async fn identify(&self, req:&HttpRequest)->Option<Account> {
         let token=req.headers().get("Authorization").and_then(|v|v.to_str().ok()).and_then(|s|s.strip_prefix("Bearer ")).map(str::to_owned)
@@ -67,7 +73,7 @@ fn cookie(name:&str,value:String,seconds:i64)->Cookie<'static> {
 }
 fn error(message:&str)->HttpResponse {HttpResponse::BadRequest().insert_header(("Cache-Control","no-store")).json(json!({"error":message}))}
 pub fn browser_write_allowed(req:&HttpRequest)->bool {
-    if req.headers().get("Authorization").is_some() {return true;}
+    if req.headers().get("Authorization").and_then(|v|v.to_str().ok()).is_some_and(|s|s.starts_with("Bearer ")) {return true;}
     if let Some(origin)=req.headers().get("Origin") {
         let host=req.headers().get("Host").and_then(|v|v.to_str().ok()).unwrap_or("");
         return origin.to_str().ok().and_then(|v|reqwest::Url::parse(v).ok()).is_some_and(|u|u.host_str().is_some_and(|h| match u.port(){Some(p)=>format!("{h}:{p}")==host,None=>h==host}));
@@ -89,7 +95,7 @@ async fn start(auth:web::Data<Auth>,q:web::Query<Start>)->HttpResponse {
     let mut flows=auth.flows.lock().await;flows.retain(|_,f|f.expires>Instant::now());
     if flows.len()>=2048{return error("Too many pending sign-ins; try again shortly");}
     flows.insert(state.clone(),Flow{expires:Instant::now()+Duration::from_secs(600),browser:hash(&browser),desk});drop(flows);
-    let mut url=reqwest::Url::parse("https://github.com/login/oauth/authorize").expect("static URL");
+    let mut url=reqwest::Url::parse(&format!("{}/login/oauth/authorize",auth.github)).expect("static URL");
     url.query_pairs_mut().append_pair("client_id",&std::env::var("GITHUB_CLIENT_ID").unwrap_or_default()).append_pair("redirect_uri",&std::env::var("GITHUB_REDIRECT_URI").unwrap_or_default()).append_pair("state",&state);
     HttpResponse::Found().cookie(cookie("mosh_oauth",browser,600)).insert_header(("Location",url.to_string())).insert_header(("Cache-Control","no-store")).insert_header(("Referrer-Policy","no-referrer")).finish()
 }
@@ -104,10 +110,10 @@ async fn callback(req:HttpRequest,auth:web::Data<Auth>,q:web::Query<Callback>)->
     if flow.expires<=Instant::now() || req.cookie("mosh_oauth").map(|c|hash(c.value()))!=Some(flow.browser) {return error("Sign-in browser/state mismatch");}
     let Some(code)=q.code.as_ref().filter(|v|!v.is_empty()&&v.len()<1024) else{return error("GitHub authorization was cancelled. Continue with GitHub to retry.");};
     let result=async {
-        let response=auth.client.post("https://github.com/login/oauth/access_token").header("Accept","application/json").form(&[("client_id",std::env::var("GITHUB_CLIENT_ID").unwrap_or_default()),("client_secret",std::env::var("GITHUB_CLIENT_SECRET").unwrap_or_default()),("code",code.clone()),("redirect_uri",std::env::var("GITHUB_REDIRECT_URI").unwrap_or_default())]).send().await.map_err(|_|"GitHub authorization unavailable")?;
+        let response=auth.client.post(format!("{}/login/oauth/access_token",auth.github)).header("Accept","application/json").form(&[("client_id",std::env::var("GITHUB_CLIENT_ID").unwrap_or_default()),("client_secret",std::env::var("GITHUB_CLIENT_SECRET").unwrap_or_default()),("code",code.clone()),("redirect_uri",std::env::var("GITHUB_REDIRECT_URI").unwrap_or_default())]).send().await.map_err(|_|"GitHub authorization unavailable")?;
         let value:serde_json::Value=response.error_for_status().map_err(|_|"GitHub rejected authorization")?.json().await.map_err(|_|"Invalid GitHub authorization response")?;
         let token=value["access_token"].as_str().ok_or("GitHub rejected authorization")?;
-        let user:GithubUser=auth.client.get("https://api.github.com/user").header("User-Agent","mosh-workforce").bearer_auth(token).send().await.map_err(|_|"GitHub identity unavailable")?.error_for_status().map_err(|_|"GitHub identity rejected")?.json().await.map_err(|_|"Invalid GitHub identity")?;
+        let user:GithubUser=auth.client.get(if auth.github=="https://github.com"{"https://api.github.com/user".to_owned()}else{format!("{}/user",auth.github)}).header("User-Agent","mosh-workforce").bearer_auth(token).send().await.map_err(|_|"GitHub identity unavailable")?.error_for_status().map_err(|_|"GitHub identity rejected")?.json().await.map_err(|_|"Invalid GitHub identity")?;
         if user.id<=0 || user.login.len()>100{return Err("Invalid GitHub account");}
         let (id,login)=sqlx::query_as::<_,(String,String)>("INSERT INTO mosh_accounts(id,github_id,login) VALUES($1,$2,$3) ON CONFLICT(github_id) DO UPDATE SET login=EXCLUDED.login RETURNING id,login").bind(Uuid::new_v4().to_string()).bind(user.id).bind(user.login).fetch_one(auth.pool.as_ref().ok_or("Account store unavailable")?).await.map_err(|_|"Could not save account")?;
         Ok(Account{id,login})

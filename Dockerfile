@@ -11,12 +11,13 @@
 ##
 
 # ---- Build stage ----
-FROM rust:1.83-slim AS builder
+FROM rust:stable-slim AS builder
 
 WORKDIR /build
 
 # Copy the server crate and build it.
 COPY server/ ./server/
+COPY shared/ ./shared/
 RUN cd server && cargo build --release
 
 # ---- Runtime stage ----

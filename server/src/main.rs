@@ -964,7 +964,7 @@ async fn main() -> std::io::Result<()> {
             .wrap(actix_web::middleware::from_fn(auth_gate))
             .app_data(wall.clone())
             .configure(wall::routes)
-            .wrap(Logger::default())
+            .wrap(Logger::new("%a %m %U %s %D"))
             .wrap(Cors::permissive())
             .service(index)
             .service(health)
@@ -992,7 +992,7 @@ async fn main() -> std::io::Result<()> {
     .await
 }
 
-async fn auth_gate(mut req:actix_web::dev::ServiceRequest,next:actix_web::middleware::Next<impl actix_web::body::MessageBody>)->Result<actix_web::dev::ServiceResponse<actix_web::body::BoxBody>,actix_web::Error>{
+async fn auth_gate(mut req:actix_web::dev::ServiceRequest,next:actix_web::middleware::Next<impl actix_web::body::MessageBody + 'static>)->Result<actix_web::dev::ServiceResponse<actix_web::body::BoxBody>,actix_web::Error>{
     let public=matches!(req.path(),"/"|"/api/health"|"/health") || req.path().starts_with("/auth/");
     if !auth::disabled() && req.path()=="/" {
         let auth=req.app_data::<web::Data<auth::Auth>>().expect("auth configured");

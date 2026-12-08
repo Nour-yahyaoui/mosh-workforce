@@ -1430,7 +1430,7 @@ mod tests {
     }
 }
 
-async fn auth_gate(mut req:actix_web::dev::ServiceRequest,next:actix_web::middleware::Next<impl actix_web::body::MessageBody>)->Result<actix_web::dev::ServiceResponse<actix_web::body::BoxBody>,actix_web::Error>{
+async fn auth_gate(mut req:actix_web::dev::ServiceRequest,next:actix_web::middleware::Next<impl actix_web::body::MessageBody + 'static>)->Result<actix_web::dev::ServiceResponse<actix_web::body::BoxBody>,actix_web::Error>{
     let public=matches!(req.path(),"/health"|"/api/desk/build") || req.path().starts_with("/auth/");
     if !auth::disabled() && !public{
         let auth=req.app_data::<web::Data<auth::Auth>>().expect("auth configured").clone();

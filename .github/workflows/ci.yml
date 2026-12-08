@@ -311,6 +311,9 @@ jobs:
                   sys.exit(result.returncode)
           PY
 
+      - name: GitHub-only account login and cross-account isolation (offline provider)
+        run: .cache/neon-tests/bin/python server/tests/accounts.py
+
       - name: Manual Arena Wall real brain and desk regression
         run: python3 server/tests/wall_flow.py
 

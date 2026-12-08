@@ -75,11 +75,11 @@ struct Callback{code:Option<String>,state:Option<String>}
 #[get("/auth/callback")]
 async fn callback(req:HttpRequest,auth:web::Data<Auth>,q:web::Query<Callback>)->HttpResponse{
     let Some(cookie)=req.cookie("mosh_desk_login")else{return failure("Login browser mismatch. Continue with GitHub again.");};
-    let Some(login)=auth.logins.lock().await.remove(&hash(cookie.value()))else{return failure("Login expired or already used");};
-    if login.expires<=Instant::now() || q.state.as_deref()!=Some(&login.state){return failure("Login state mismatch");}
+    let Some(pending_login)=auth.logins.lock().await.remove(&hash(cookie.value()))else{return failure("Login expired or already used");};
+    if pending_login.expires<=Instant::now() || q.state.as_deref()!=Some(&pending_login.state){return failure("Login state mismatch");}
     let Some(code)=q.code.as_ref().filter(|s|s.len()==64)else{return failure("Login was cancelled");};
     let result=async{
-        let value:Value=auth.client.post(format!("{}/auth/exchange",auth.brain)).json(&json!({"code":code,"verifier":login.verifier})).send().await.map_err(|_|"Account server unavailable")?.error_for_status().map_err(|_|"Login expired; retry with GitHub")?.json().await.map_err(|_|"Invalid login response")?;
+        let value:Value=auth.client.post(format!("{}/auth/exchange",auth.brain)).json(&json!({"code":code,"verifier":pending_login.verifier})).send().await.map_err(|_|"Account server unavailable")?.error_for_status().map_err(|_|"Login expired; retry with GitHub")?.json().await.map_err(|_|"Invalid login response")?;
         let token=value["token"].as_str().filter(|s|s.len()==64).ok_or("Invalid account session")?.to_owned();
         let account:Account=serde_json::from_value(value["account"].clone()).map_err(|_|"Invalid account identity")?;
         // Server UUID, never arbitrary filesystem paths.
@@ -87,7 +87,7 @@ async fn callback(req:HttpRequest,auth:web::Data<Auth>,q:web::Query<Callback>)->
         Ok((token,account))
     }.await;
     let (token,account)=match result{Ok(v)=>v,Err(e)=>return failure(e)};
-    let browser=random();auth.sessions.lock().await.insert(hash(&browser),Session{expires:Instant::now()+Duration::from_secs(604800),token,account});
+    let browser=random();let mut sessions=auth.sessions.lock().await;sessions.retain(|_,s|s.expires>Instant::now()&&s.account.id!=account.id);sessions.insert(hash(&browser),Session{expires:Instant::now()+Duration::from_secs(604800),token,account});
     HttpResponse::Found().cookie(auth.cookie("mosh_desk_account",browser,604800)).cookie(auth.cookie("mosh_desk_login",String::new(),0)).insert_header(("Location","/")).insert_header(("Cache-Control","no-store")).insert_header(("Referrer-Policy","no-referrer")).finish()
 }
 #[get("/auth/me")]

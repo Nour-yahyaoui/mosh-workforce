@@ -270,3 +270,19 @@ impl Db {
         self.memory.lock().await.remove(session_id);
     }
 }
+
+#[cfg(test)]
+mod account_tests{
+    use super::*;
+    #[tokio::test]
+    async fn account_namespace_isolates_all_session_operations(){
+        let base=Db::init(None).await;let a=base.scoped("account-a");let b=base.scoped("account-b");
+        let legacy=base.create_session("legacy").await;
+        let id=a.create_session("private").await;a.save_message(&id,"user","private content").await;
+        assert!(a.allowed(&id));assert!(!b.allowed(&id));assert!(!a.allowed(&legacy));
+        assert!(b.list_sessions().await.is_empty());assert!(b.get_messages(&id).await.is_empty());
+        b.save_message(&id,"user","attack").await;b.rename_session(&id,"attack").await;b.delete_session(&id).await;
+        let listed=a.list_sessions().await;assert_eq!(listed.len(),1);assert_eq!(listed[0].title,"private");assert_eq!(a.get_messages(&id).await.len(),1);
+        a.delete_session(&id).await;assert!(a.list_sessions().await.is_empty());
+    }
+}
