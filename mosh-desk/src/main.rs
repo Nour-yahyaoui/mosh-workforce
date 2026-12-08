@@ -4,6 +4,7 @@
 mod build_info;
 mod models;
 mod neon;
+mod neon_secrets;
 mod wall;
 mod neon_schema;
 mod neon_pg;

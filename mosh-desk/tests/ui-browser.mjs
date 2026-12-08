@@ -201,6 +201,11 @@ try {
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
   assert.deepEqual(errors, []);
   console.log('PASS: desktop/mobile themes, accessibility, persistence, system preference, tools, files, skills, chat/history, agent approval, compact/growing composer geometry, safe Markdown, exact clipboard copies, reading scroll preservation, and legacy message contrast (7:1 minimum).');
+} catch (error) {
+  // Surface browser assertions in check annotations even when signed log storage
+  // cannot be reached from a restricted developer environment.
+  if (process.env.GITHUB_ACTIONS) console.error('::error::' + String(error.stack || error).slice(-6000).replaceAll('%','%25').replaceAll('\r','%0D').replaceAll('\n','%0A'));
+  throw error;
 } finally {
   await browser.close();
   await new Promise((resolve) => fixture.server.close(resolve));

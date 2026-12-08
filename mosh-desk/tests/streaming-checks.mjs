@@ -22,7 +22,9 @@ export async function verifyStreamingExperience(page, directory) {
     return { top: box.top, bottom: box.bottom, height: box.height, viewport: innerHeight };
   });
   assert.equal(geometry.top, 0, 'transcript starts at the top edge; no reserved header rows');
-  assert(geometry.height > geometry.viewport * .86, JSON.stringify(geometry));
+  assert(geometry.height > geometry.viewport * .80, JSON.stringify(geometry));
+  assert.equal(await page.locator('#stream-toolbar').isVisible(),true,'working status remains visible while awaiting content');
+  assert.equal(await page.locator('.work-skeleton').count(),1);
   await page.locator('#mobile-list-btn').click();
   await page.locator('#chat-header-title').filter({ hasText: title }).waitFor();
   assert.equal(await page.locator('#chat-header-title').evaluate((el) => getComputedStyle(el).whiteSpace), 'normal');
@@ -110,7 +112,8 @@ export async function verifyStreamingExperience(page, directory) {
   await page.waitForFunction(() => window.__streamDone);
   assert.equal(await page.evaluate(() => STATE.chats[0].messages[1].text), text);
   assert.equal(await page.locator('#msg-9102 pre code').textContent(), 'fn main() { println!("hello"); }\n');
-  assert.equal(await page.locator('#stream-toolbar').isVisible(), false);
+  assert.equal(await page.locator('#stream-toolbar').getAttribute('data-state'),'done');
+  assert.match(await page.locator('#stream-status').textContent(),/✓ Step complete/);
   assert.equal(await page.locator('#msg-9102').getAttribute('aria-busy'), 'false');
   await page.unroute('**/api/desk/chats/stream-ui-test/stream');
 

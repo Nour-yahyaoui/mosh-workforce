@@ -173,7 +173,7 @@ try {
   assert.deepEqual(errors, []);
   console.log(`PASS: real Rust executable ${version.trim()}; HTTP/UI/export identity, no-cache headers, occupied-port warning, identical theme layouts, browser persistence, mobile screenshots, skill storage, chat forwarding, compact/full-height conversation layout, safe Markdown, clipboard copies, and scroll preservation.`);
 } catch (error) {
-  console.error(`::error title=Rust workspace UI verification::${error.message}`);
+  console.error('::error title=Rust workspace UI verification::' + String(error.stack || error).slice(-6000).replaceAll('%','%25').replaceAll('\r','%0D').replaceAll('\n','%0A'));
   console.error(stderr);
   throw error;
 } finally {

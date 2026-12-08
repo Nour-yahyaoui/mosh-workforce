@@ -170,3 +170,9 @@ node mosh-desk/tests/ui-fixture.mjs --preview
 ```
 
 This design-only preview binds to `0.0.0.0:3000`, uses sample data, and visibly identifies itself as a preview. It does **not** execute agents or call a real model. Use `make desk` for the real workspace.
+
+Neon sessions stay connected after execution for follow-up chat edits (fresh SQL
+approval is always required). The private prompt optionally saves/reuses a URL
+through an unlocked OS Secret Service keyring and `secret-tool`; unavailable
+keyrings fail closed, never to plaintext. See [NEON.md](NEON.md) for platform limits,
+forget/disconnect behavior, live progress, SQL colors and exact-source downloads.
