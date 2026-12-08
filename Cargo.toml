@@ -1,15 +1,21 @@
-[package]
-name = "mosh-brain"
-version = "0.3.1"
+[workspace]
+resolver = "2"
+members = ["apps/desk", "crates/mosh-server"]
+
+[workspace.package]
+version = "0.4.0"
 edition = "2021"
 rust-version = "1.79"
-description = "Mosh — Leader Brain. Actix-web server: streaming Groq chat + file streaming with the shared Mosh workspace."
 license = "MIT"
+authors = ["Nour-Yahyaoui"]
 
-[dependencies]
-mosh-desk = { path = "../mosh-desk" }
+# Shared dependency versions. Crates opt in with `{ workspace = true }`; this keeps
+# every member on one version of every library so `cargo test --workspace` builds once.
+[workspace.dependencies]
 actix-web = "4"
 actix-rt = "2"
+actix-cors = "0.7"
+actix-icons = "1.0"
 tokio = { version = "1", features = ["full"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream"] }
 futures-util = "0.3"
@@ -23,8 +29,9 @@ uuid = { version = "1", features = ["v4"] }
 log = "0.4"
 env_logger = "0.11"
 httpdate = "1"
-actix-cors = "0.7"
-actix-icons = "1.0"
+
+# Local crates.
+mosh-desk = { path = "apps/desk" }
 
 [profile.release]
 opt-level = 2

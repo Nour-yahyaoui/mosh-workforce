@@ -1,6 +1,6 @@
 // Compiled online brain workspace: real HTTP routes, local disk and brain stream.
 // Only the upstream model is mocked. Account-enabled isolation is tested separately
-// in server/tests/accounts.py with real Postgres and the offline OAuth provider.
+// in crates/mosh-server/tests/accounts.py with real Postgres and the offline OAuth provider.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -33,7 +33,7 @@ const port=probe.address().port;await new Promise((resolve)=>probe.close(resolve
 const base=`http://127.0.0.1:${port}`;
 const env={...process.env,MOSH_AUTH_DISABLED:'1',PORT:String(port),BIND:'127.0.0.1',DATABASE_URL:'',FILES_DIR:path.join(tmp,'files'),MOSH_WORKSPACE_DATA_DIR:path.join(tmp,'workspace'),MOSH_REGISTRY_DIR:path.join(root,'registry'),GROQ_BASE_URL:`http://127.0.0.1:${model.address().port}/chat`,GROQ_API_KEY_1:'offline-test-only',GROQ_MODELS:'',GROQ_MODEL:'offline-model'};
 try {
-  child=spawn(path.join(root,'server/target/release/mosh-brain'),[],{cwd:root,env,stdio:['ignore','pipe','pipe']});
+  child=spawn(path.join(root,'target/release/mosh-brain'),[],{cwd:root,env,stdio:['ignore','pipe','pipe']});
   child.stdout.on('data',(data)=>{log+=data;});child.stderr.on('data',(data)=>{log+=data;});
   let ready=false;
   for(let attempt=0;attempt<150;attempt++){

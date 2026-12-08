@@ -1,4 +1,4 @@
-# Keep the Docker build context small — server/, mosh-desk/, shared/ and registry/ build the image.
+# Keep the Docker build context small — crates/, apps/, shared/ and registry/ build the image.
 .git
 **/.git
 .github
@@ -19,9 +19,9 @@ dist
 
 # Private local account state and test artifacts
 .mosh-desk/
-mosh-desk/.mosh-desk/
+apps/desk/.mosh-desk/
 .cache/
 agents/
 **/.workspace/
-server/files/accounts/
+crates/mosh-server/files/accounts/
 files/accounts/

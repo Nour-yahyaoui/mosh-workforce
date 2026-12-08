@@ -45,7 +45,7 @@ def main():
     try:
         with tempfile.TemporaryDirectory() as tmp:
             env={**os.environ,'MOSH_AUTH_DISABLED':'0','GITHUB_CLIENT_ID':'offline-test','GITHUB_CLIENT_SECRET':'offline-test-secret','GITHUB_REDIRECT_URI':brain+'/auth/github/callback','MOSH_DESK_CALLBACK_URLS':desk+'/auth/callback','MOSH_AUTH_TEST_PROVIDER':'1','MOSH_AUTH_TEST_GITHUB_URL':'http://127.0.0.1:'+str(github.server_port),'BIND':'127.0.0.1','PORT':brain.rsplit(':',1)[1],'FILES_DIR':tmp+'/files','MOSH_BRAIN_URL':brain,'MOSH_DESK_PUBLIC_URL':desk,'MOSH_DESK_PORT':desk.rsplit(':',1)[1],'MOSH_DESK_DATA_DIR':tmp+'/desk','MOSH_AGENTS_DIR':tmp+'/legacy-agents','MOSH_REGISTRY_DIR':str(ROOT/'registry')}
-            for binary in ['server/target/release/mosh-brain','mosh-desk/target/release/mosh-desk']:
+            for binary in ['target/release/mosh-brain','target/release/mosh-desk']:
                 log=open(tmp+'/'+Path(binary).name+'.log','w')
                 processes.append(subprocess.Popen([str(ROOT/binary)],cwd=ROOT,env=env,stdout=log,stderr=subprocess.STDOUT))
             for base,health in [(brain,'/api/health'),(desk,'/health')]:

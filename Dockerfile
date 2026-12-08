@@ -16,11 +16,12 @@ FROM rust:stable-bookworm AS builder
 WORKDIR /build
 
 # Copy the server crate and build it.
-COPY server/ ./server/
+COPY Cargo.toml ./Cargo.toml
+COPY crates/ ./crates/
+COPY apps/ ./apps/
 COPY shared/ ./shared/
-COPY mosh-desk/ ./mosh-desk/
 COPY registry/ ./registry/
-RUN cd server && cargo build --release
+RUN cargo build --release -p mosh-brain
 
 # ---- Runtime stage ----
 FROM debian:bookworm-slim
@@ -36,7 +37,7 @@ RUN apt-get update \
 USER mosh
 WORKDIR /app
 
-COPY --from=builder /build/server/target/release/mosh-brain /usr/local/bin/mosh-brain
+COPY --from=builder /build/target/release/mosh-brain /usr/local/bin/mosh-brain
 COPY --from=builder /build/registry /app/registry
 
 # The server serves its embedded UI + API on this port.

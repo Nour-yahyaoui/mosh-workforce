@@ -1,5 +1,5 @@
 // npm install --prefix .cache/ui-tests playwright-core @sparticuz/chromium lucide-static
-// node mosh-desk/tests/ui-browser.mjs
+// node apps/desk/tests/ui-browser.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';

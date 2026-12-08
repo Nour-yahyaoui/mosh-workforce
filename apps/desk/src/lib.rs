@@ -41,12 +41,13 @@ pub struct AppState {
 }
 
 fn resolve_paths() -> (PathBuf, PathBuf, PathBuf) {
-    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    let repo_root = if cwd.file_name().and_then(|s| s.to_str()) == Some("mosh-desk") {
-        cwd.parent().map(PathBuf::from).unwrap_or(cwd)
-    } else {
-        cwd
-    };
+    // Resolve relative to the repository root (this crate lives at `<root>/apps/desk`),
+    // never to whatever directory the process happened to be started from.
+    let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(|app_dir| app_dir.parent())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
 
     let data_dir = std::env::var("MOSH_DESK_DATA_DIR")
         .ok()
@@ -1363,8 +1364,9 @@ mod tests {
         let agents_dir = tmp.join("agents");
         let registry_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .parent()
-            .unwrap()
-            .join("registry");
+            .and_then(|app_dir| app_dir.parent())
+            .map(|root| root.join("registry"))
+            .expect("repository root");
 
         let storage = DeskStorage::init(data_dir, agents_dir.clone(), registry_dir.clone())
             .await

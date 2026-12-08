@@ -52,7 +52,7 @@ def main():
         # Even accidental routing cannot reach a real model or production brain.
         env.update({'PORT': brain.rsplit(':',1)[1], 'BIND':'127.0.0.1', 'FILES_DIR':str(tmp/'files'), 'WALL_OWNER_KEY':key, 'GROQ_BASE_URL':'http://127.0.0.1:1/never-call-model', 'MOSH_DESK_PORT':desk.rsplit(':',1)[1], 'MOSH_BRAIN_URL':brain, 'MOSH_WALL_OWNER_KEY':key, 'MOSH_WALL_ALLOW_LOOPBACK':'1', 'MOSH_DESK_DATA_DIR':str(tmp/'data'), 'MOSH_AGENTS_DIR':str(tmp/'agents'), 'MOSH_REGISTRY_DIR':str(ROOT/'registry')})
         try:
-            for binary in ['server/target/release/mosh-brain', 'mosh-desk/target/release/mosh-desk']:
+            for binary in ['target/release/mosh-brain', 'target/release/mosh-desk']:
                 log = open(tmp / (Path(binary).name + '.log'), 'w')
                 processes.append(subprocess.Popen([str(ROOT/binary)], cwd=ROOT, env=env, stdout=log, stderr=log))
                 log.close()

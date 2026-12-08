@@ -1,6 +1,6 @@
 // Exercise the compiled, listening Rust application—not a reconstructed template.
-// Build first: cargo build --release --manifest-path mosh-desk/Cargo.toml
-// Then: node mosh-desk/tests/ui-live.mjs
+// Build first: cargo build --release -p mosh-desk
+// Then: node apps/desk/tests/ui-live.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -26,7 +26,7 @@ if (process.platform === 'linux' && chromiumModule.inflate) {
   await chromiumModule.inflate(path.resolve(path.dirname(require.resolve('@sparticuz/chromium')), '../bin/al2023.tar.br'));
   process.env.LD_LIBRARY_PATH = ['/tmp/al2023/lib', process.env.LD_LIBRARY_PATH].filter(Boolean).join(':');
 }
-const binary = path.resolve(process.env.MOSH_DESK_TEST_BINARY || path.join(root, 'mosh-desk/target/release/mosh-desk'));
+const binary = path.resolve(process.env.MOSH_DESK_TEST_BINARY || path.join(root, 'target/release/mosh-desk'));
 assert(fs.existsSync(binary), `Build the real Rust binary first: ${binary}`);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mosh-desk-live-ui-'));
 const screenshots = path.join(root, '.cache/ui-live-screenshots');

@@ -1,4 +1,4 @@
-// Wall UI contract only; server/tests/wall_flow.py checks the real broker/transport.
+// Wall UI contract only; crates/mosh-server/tests/wall_flow.py checks the real broker/transport.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 const require = createRequire(new URL('../../.cache/ui-tests/package.json', import.meta.url));

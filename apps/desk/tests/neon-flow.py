@@ -100,7 +100,7 @@ else:sys.exit(2)
             helper.chmod(0o700)
             env.update({"PATH":str(bindir)+os.pathsep+env.get("PATH",""),"MOSH_TEST_KEYRING_FILE":tmp+"/fake-keyring"})
             with open(tmp + "/desk.log", "w") as log:
-                process = subprocess.Popen([str(ROOT / "mosh-desk/target/release/mosh-desk")], env=env, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
+                process = subprocess.Popen([str(ROOT / "target/release/mosh-desk")], env=env, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
             for _ in range(100):
                 try:
                     urllib.request.urlopen(base + "/health", timeout=1).close(); break

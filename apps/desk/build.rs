@@ -5,9 +5,9 @@ fn main() {
     println!("cargo:rerun-if-changed=src/neon_ui.js");
     println!("cargo:rerun-if-changed=src/wall_ui.js");
     println!("cargo:rerun-if-changed=src/vendor/markdown-it-15.0.3.min.js");
-    println!("cargo:rerun-if-changed=../.git/HEAD");
-    println!("cargo:rerun-if-changed=../.git/refs/heads");
-    println!("cargo:rerun-if-changed=../.git/packed-refs");
+    println!("cargo:rerun-if-changed=../../.git/HEAD");
+    println!("cargo:rerun-if-changed=../../.git/refs/heads");
+    println!("cargo:rerun-if-changed=../../.git/packed-refs");
     println!("cargo:rerun-if-env-changed=MOSH_BUILD_REVISION");
 
     // Deterministic UI identity, not a security checksum. A changed embedded

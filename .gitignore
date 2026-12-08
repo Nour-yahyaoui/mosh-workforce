@@ -17,7 +17,7 @@ node_modules/
 /agents/*
 !/agents/README.md
 .mosh-desk/
-mosh-desk/.mosh-desk/
+apps/desk/.mosh-desk/
 
 
 # Local UI verification dependencies and browser artifacts
@@ -31,3 +31,8 @@ __pycache__/
 **/.workspace/
 /server/files/accounts/
 /files/accounts/
+
+# Local environment (never commit a filled-in .env)
+.env
+.env.local
+.env.*.local

@@ -1,32 +1,29 @@
 # Mosh — local run helpers
 #
-# `mosh-desk` (pure Rust, zero TypeScript) defaults to the public Render
-# `mosh-brain` instance (https://mosh-workforce.onrender.com), so `make desk`
-# works out of the box. To run everything locally, start `make server` (:8080)
-# and point `MOSH_BRAIN_URL=http://127.0.0.1:8080 make desk` (:3000).
+# `mosh-desk` (pure Rust, zero TypeScript) lives in `apps/desk`, the brain in
+# `crates/mosh-server`. Both are members of one Cargo workspace at the repo root.
+# To run everything locally, start `make server` (:8080) and point
+# `MOSH_BRAIN_URL=http://127.0.0.1:8080 make desk` (:3000).
 
 .PHONY: desk mosh-desk server build test clean
 
 # Build + run `mosh-desk` (Rust local console + `/agents` gateway on :3000).
 desk:
-	cd mosh-desk && cargo run
+	cargo run -p mosh-desk
 
 mosh-desk: desk
 
 # Build + run `mosh-brain` (Rust leader brain server on :8080).
 server:
-	cd server && cargo run
+	cargo run -p mosh-brain
 
 # Release build of both Rust crates (`mosh-brain` and `mosh-desk`).
 build:
-	cd server && cargo build --release
-	cd mosh-desk && cargo build --release
+	cargo build --release --workspace
 
 # Run Rust test suites.
 test:
-	cd server && cargo test
-	cd mosh-desk && cargo test
+	cargo test --workspace
 
 clean:
-	cd server && cargo clean
-	cd mosh-desk && cargo clean
+	cargo clean

@@ -55,7 +55,7 @@ jobs:
           tar \
             --exclude='./.git' \
             --exclude='./web/node_modules' \
-            --exclude='./server/target' \
+            --exclude='./target' \
             --exclude='./web/dist' \
             --exclude='./dist' \
             --exclude='./.github' \
@@ -64,7 +64,7 @@ jobs:
           # Overlay the built artifacts.
           mkdir -p "$STAGE/web/dist"
           cp -r web/dist/. "$STAGE/web/dist/"
-          cp server/target/release/mosh-brain "$STAGE/server/mosh-brain"
+          cp target/release/mosh-brain "$STAGE/server/mosh-brain"
 
           # Add a top-level manifest so the package is self-describing.
           printf '%s\n' \

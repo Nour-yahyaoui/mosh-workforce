@@ -1,5 +1,5 @@
 """Offline regression: real brain + desk binaries, controlled OpenAI-compatible SSE.
-Run after release builds: python3 server/tests/long_responses.py
+Run after release builds: python3 crates/mosh-server/tests/long_responses.py
 """
 import json
 import os
@@ -106,11 +106,11 @@ def main():
                    "MOSH_DESK_PORT": str(desk_port), "MOSH_BRAIN_URL": brain,
                    "MOSH_DESK_DATA_DIR": f"{tmp}/data", "MOSH_AGENTS_DIR": f"{tmp}/agents",
                    "FILES_DIR": f"{tmp}/files"}
-            for crate in ["server", "mosh-desk"]:
+            for crate in ["mosh-brain", "mosh-desk"]:
                 log = open(f"/tmp/{crate}-long-response.log", "w+")
                 logs.append(log)
-                binary = "mosh-brain" if crate == "server" else crate
-                processes.append(subprocess.Popen([str(ROOT / crate / "target/release" / binary)], env=env,
+                binary = crate
+                processes.append(subprocess.Popen([str(ROOT / "target/release" / binary)], env=env,
                                                    cwd=ROOT, stdout=log, stderr=subprocess.STDOUT))
             for base, health in [(brain, "/api/health"), (desk, "/health")]:
                 for _ in range(60):

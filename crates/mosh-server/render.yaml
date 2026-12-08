@@ -8,8 +8,8 @@ services:
     runtime: rust
     plan: free
     # Keep the repository root as Root Directory: server uses sibling mosh-desk.
-    buildCommand: cargo build --manifest-path server/Cargo.toml --release
-    startCommand: ./server/target/release/mosh-brain
+    buildCommand: cargo build --manifest-path crates/mosh-server/Cargo.toml --release -p mosh-brain
+    startCommand: ./target/release/mosh-brain
     healthCheckPath: /api/health
     autoDeploy: true
     env:

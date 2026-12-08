@@ -1,8 +1,8 @@
 name: CI
 
 # End-to-end Rust build, lint, unit test & live integration smoke test for:
-#   1. `server/`     (`mosh-brain` — Leader Brain + Postgres/NeonDB)
-#   2. `mosh-desk/`  (`mosh-desk`  — Local Rust Console + `/agents` gateway + skills + local memory)
+#   1. `crates/mosh-server/` (`mosh-brain` — Leader Brain + Postgres/NeonDB)
+#   2. `apps/desk/`  (`mosh-desk`  — local launcher, embedded UI, `/agents` gateway + skills + memory)
 
 on:
   push:
@@ -62,9 +62,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
-          workspaces: |
-            server
-            mosh-desk
+          workspaces: .
 
       - name: Wait for Postgres
         run: |
@@ -84,7 +82,7 @@ jobs:
           import subprocess,sys
           commands=[
               ["npm","install","--prefix",".cache/ui-tests","--no-audit","--no-fund","playwright-core@1.65.2","@sparticuz/chromium@158.0.1","lucide-static@1.88.0","axe-core@4.14.1"],
-              ["node","mosh-desk/tests/ui-browser.mjs"],
+              ["node","apps/desk/tests/ui-browser.mjs"],
           ]
           for command in commands:
               result=subprocess.run(command,capture_output=True,text=True)
@@ -96,17 +94,17 @@ jobs:
                   sys.exit(result.returncode)
           PY
 
-      - name: Lint mosh-brain & mosh-desk (clippy)
+      - name: Lint the workspace (clippy)
         run: |
           python3 - <<'PY'
           import json, subprocess, sys
 
           failed = False
-          for crate in ["server", "mosh-desk"]:
-              print(f"=== Running clippy for {crate} ===", flush=True)
+          # One workspace at the repo root; `-p` keeps the per-crate reporting below.
+          for package in ["mosh-brain", "mosh-desk"]:
+              print(f"=== Running clippy for {package} ===", flush=True)
               p = subprocess.run(
-                  ["cargo", "clippy", "--all-targets", "--all-features", "--message-format=json", "--", "-D", "warnings"],
-                  cwd=crate,
+                  ["cargo", "clippy", "-p", package, "--all-targets", "--all-features", "--message-format=json", "--", "-D", "warnings"],
                   capture_output=True,
                   text=True,
               )
@@ -124,42 +122,36 @@ jobs:
                       if level in ("error", "warning"):
                           spans = msg.get("spans") or []
                           primary = next((s for s in spans if s.get("is_primary")), spans[0] if spans else {})
-                          fname = f"{crate}/{primary.get('file_name', crate)}"
+                          fname = primary.get('file_name', package)
                           lno = primary.get("line_start", 1)
                           text = msg.get("message", "clippy diagnostic").replace("\n", " ")
-                          print(f"::error file={fname},line={lno},title={crate}::{text}", flush=True)
+                          print(f"::error file={fname},line={lno},title={package}::{text}", flush=True)
               if p.returncode != 0:
                   print(p.stderr, flush=True)
                   failed = True
           sys.exit(1 if failed else 0)
           PY
 
-      - name: Unit tests (mosh-brain)
-        working-directory: server
-        run: cargo test
+      - name: Unit tests (workspace)
+        run: cargo test --workspace
 
       - name: Build mosh-brain (exact Render build command)
-        run: cargo build --manifest-path server/Cargo.toml --release
-
-      - name: Unit tests (mosh-desk)
-        working-directory: mosh-desk
-        run: cargo test
+        run: cargo build --manifest-path crates/mosh-server/Cargo.toml --release -p mosh-brain
 
       - name: Build mosh-desk (release)
-        working-directory: mosh-desk
-        run: cargo build --release
+        run: cargo build --release -p mosh-desk
 
       - name: GitHub-only account login and cross-account isolation (offline provider)
         run: |
           python3 -m venv .cache/account-tests
           .cache/account-tests/bin/python -m pip install 'psycopg[binary]==3.3.9'
-          .cache/account-tests/bin/python server/tests/accounts.py
+          .cache/account-tests/bin/python crates/mosh-server/tests/accounts.py
 
       - name: Verify the real Rust workspace in Chromium
         run: |
           python3 - <<'PY'
           import subprocess,sys
-          result=subprocess.run(["node","mosh-desk/tests/ui-live.mjs"],capture_output=True,text=True)
+          result=subprocess.run(["node","apps/desk/tests/ui-live.mjs"],capture_output=True,text=True)
           print(result.stdout,flush=True)
           print(result.stderr,file=sys.stderr,flush=True)
           if result.returncode:
@@ -169,7 +161,7 @@ jobs:
           PY
 
       - name: Verify the online brain shared workspace in Chromium
-        run: node mosh-desk/tests/ui-hosted.mjs
+        run: node apps/desk/tests/ui-hosted.mjs
 
       - name: Upload real Rust workspace screenshots
         if: always()
@@ -184,7 +176,7 @@ jobs:
           set -euo pipefail
 
           # 1. Start mosh-brain on :8080
-          (cd server && ./target/release/mosh-brain) > /tmp/mosh-brain.log 2>&1 &
+          (cd crates/mosh-server && ../../target/release/mosh-brain) > /tmp/mosh-brain.log 2>&1 &
           BRAIN_PID=$!
 
           # 2. Start mosh-desk on :3000 with isolated /agents + data dir pointing at local mosh-brain
@@ -194,7 +186,7 @@ jobs:
           MOSH_DESK_DATA_DIR="$SMOKE_DIR/data" \
           MOSH_AGENTS_DIR="$SMOKE_DIR/agents" \
           MOSH_REGISTRY_DIR="$PWD/registry" \
-            ./mosh-desk/target/release/mosh-desk > /tmp/mosh-desk.log 2>&1 &
+            ./target/release/mosh-desk > /tmp/mosh-desk.log 2>&1 &
           DESK_PID=$!
 
           cleanup() {
@@ -329,7 +321,7 @@ jobs:
           for command in [
               [sys.executable, "-m", "venv", ".cache/neon-tests"],
               [".cache/neon-tests/bin/python", "-m", "pip", "install", "psycopg[binary]==3.3.9"],
-              [".cache/neon-tests/bin/python", "mosh-desk/tests/neon-flow.py"],
+              [".cache/neon-tests/bin/python", "apps/desk/tests/neon-flow.py"],
           ]:
               result = subprocess.run(command, capture_output=True, text=True)
               print(result.stdout, flush=True)
@@ -341,13 +333,13 @@ jobs:
           PY
 
       - name: Manual Arena Wall real brain and desk regression
-        run: python3 server/tests/wall_flow.py
+        run: python3 crates/mosh-server/tests/wall_flow.py
 
       - name: Groq model-first and six-key failover regressions (offline provider)
-        run: python3 server/tests/groq_failover.py
+        run: python3 crates/mosh-server/tests/groq_failover.py
 
       - name: Long response and interrupted stream regressions (offline mock model)
-        run: python3 server/tests/long_responses.py
+        run: python3 crates/mosh-server/tests/long_responses.py
 
       - name: Upload logs on failure
         if: failure()

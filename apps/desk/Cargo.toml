@@ -1,0 +1,23 @@
+[package]
+name = "mosh-desk"
+description = "Mosh Desk — local launcher, embedded workspace UI, /agents gateway, skills and local memory."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+# Shared HTML/JS/CSS rendering only. The HTTP server lives in `mosh-server`, so the
+# embedded UI can be reused without pulling in Actix.
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+log = { workspace = true }
+sha2 = { workspace = true }
+sqlx = { workspace = true }
+reqwest = { workspace = true }
+tokio = { workspace = true }
+futures-util = { workspace = true }
+async-stream = { workspace = true }

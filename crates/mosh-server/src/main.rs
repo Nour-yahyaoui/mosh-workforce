@@ -918,7 +918,7 @@ async fn main() -> std::io::Result<()> {
     let agent = agent::SupportAgent::new(agent::WhatsAppConfig::from_env());
     let research = agent::ResearchAgent::new();
     let workspace_root=std::env::var("MOSH_WORKSPACE_DATA_DIR").map(PathBuf::from).unwrap_or_else(|_|files_dir.join(".workspace"));
-    let workspace_registry=std::env::var("MOSH_REGISTRY_DIR").map(PathBuf::from).unwrap_or_else(|_|PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../registry"));
+    let workspace_registry=std::env::var("MOSH_REGISTRY_DIR").map(PathBuf::from).unwrap_or_else(|_|PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../registry"));
     let workspace_brain=format!("http://127.0.0.1:{port}");
     let workspace=mosh_desk::new_workspace(workspace_root.join("development"),workspace_registry.clone(),&workspace_brain,port).await?;
     let state = web::Data::new(AppState {
@@ -1008,7 +1008,7 @@ async fn auth_gate(mut req:actix_web::dev::ServiceRequest,next:actix_web::middle
     let public=matches!(req.path(),"/"|"/api/health"|"/health") || req.path().starts_with("/auth/");
     if !auth::disabled() && req.path()=="/" {
         let auth=req.app_data::<web::Data<auth::Auth>>().expect("auth configured");
-        if auth.identify(req.request()).await.is_none(){return Ok(req.into_response(HttpResponse::Ok().insert_header(("Cache-Control","no-store")).content_type("text/html; charset=utf-8").body(include_str!("../../shared/login.html").replace("__LOGIN_URL__","/auth/github"))));}
+        if auth.identify(req.request()).await.is_none(){return Ok(req.into_response(HttpResponse::Ok().insert_header(("Cache-Control","no-store")).content_type("text/html; charset=utf-8").body(include_str!("../../../shared/login.html").replace("__LOGIN_URL__","/auth/github"))));}
     }
     if !auth::disabled() && (!public || req.path()=="/") {
         let auth=req.app_data::<web::Data<auth::Auth>>().expect("auth configured").clone();

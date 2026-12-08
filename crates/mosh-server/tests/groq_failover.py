@@ -1,5 +1,5 @@
 """Offline model-first/key-second regressions against the real release binary.
-No real Groq requests or credentials: python3 server/tests/groq_failover.py
+No real Groq requests or credentials: python3 crates/mosh-server/tests/groq_failover.py
 """
 import json
 import os
@@ -114,7 +114,7 @@ def run(scenario):
             if scenario == "explicit_models":
                 env["GROQ_MODELS"] = "test-custom-model"
             with log_path.open("w") as log:
-                proc = subprocess.Popen([str(ROOT / "server/target/release/mosh-brain")], env=env, cwd=ROOT,
+                proc = subprocess.Popen([str(ROOT / "target/release/mosh-brain")], env=env, cwd=ROOT,
                                         stdout=log, stderr=subprocess.STDOUT)
             for _ in range(100):
                 if proc.poll() is not None:
