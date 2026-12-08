@@ -7,7 +7,8 @@
 use std::sync::{Mutex, MutexGuard};
 
 /// Lock `mutex`, recovering the inner value if an earlier holder panicked.
-pub fn lock<T>(mutex: &Mutex<T>, what: &str) -> MutexGuard<'_, T> {
+/// The guard borrows the mutex, not the label, so the lifetime is tied to `mutex` only.
+pub fn lock<'a, T>(mutex: &'a Mutex<T>, what: &str) -> MutexGuard<'a, T> {
     mutex.lock().unwrap_or_else(|poisoned| {
         log::error!("{what} mutex was poisoned by an earlier panic; recovering");
         poisoned.into_inner()
