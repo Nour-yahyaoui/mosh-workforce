@@ -3,12 +3,20 @@
 import assert from 'node:assert/strict';
 export async function verifyInstantSend(page) {
   await page.evaluate(() => {
-    window.__instantOriginal={chats:STATE.chats,activeChatId:STATE.activeChatId,skills:STATE.pendingSkills};
+    window.__instantOriginal={chats:STATE.chats,activeChatId:STATE.activeChatId,skills:STATE.pendingSkills,send:sendMessage};
+    // Observe completion of the actual Enter handler, including its final state
+    // refresh. STATE.busy intentionally becomes false before that refresh ends.
+    sendMessage=(...args)=>{
+      const track=!STATE.busy && !!$('chat-input').value.trim();
+      const completion=window.__instantOriginal.send(...args);
+      if(track)window.__instantDone=completion;
+      return completion;
+    };
     STATE.activeChatId=null;STATE.pendingSkills=[];switchTab('chat');renderActiveChat();
   });
   let releaseCreate, releaseSend, sent=0;
   const createGate=new Promise((resolve)=>{releaseCreate=resolve;});
-  const sendGate=new Promise((resolve)=>{releaseSend=resolve;});
+  let sendGate=new Promise((resolve)=>{releaseSend=resolve;});
   const chat={id:'instant-regression',title:'Optimistic turn',messages:[],session_id:'test-session'};
   const state=async(route)=>route.fulfill({json:{state:{chats:[chat],user:'Nour',brain_url:'',activity:[],usage:{}},local_agents:[]}});
   await page.route('**/api/desk/state',state);
@@ -44,10 +52,21 @@ export async function verifyInstantSend(page) {
     await page.locator('#chat-input').press('Enter');
     releaseSend();
     await page.locator('#messages').filter({hasText:'Server result arrived.'}).waitFor();
-    await page.waitForFunction(()=>!STATE.busy);
+    await page.evaluate(()=>window.__instantDone);
     assert.equal(sent,1,'no double Enter request');
     assert.equal(await page.locator('.delivery-state').count(),0);
     assert.equal(await page.locator('.work-skeleton').count(),0);
+    chat.messages.unshift({id:99100,role:'assistant',text:'Earlier history.\n\n'.repeat(200),status:'done',ts:Date.now()});
+    await page.evaluate(()=>fetchDeskState());
+    await page.locator('#messages').evaluate((el)=>{el.scrollTop=0;});
+    sendGate=new Promise((resolve)=>{releaseSend=resolve;});
+    await page.locator('#chat-input').fill('Show me immediately');
+    await page.locator('#chat-input').press('Enter');
+    await page.locator('.delivery-state').filter({hasText:'Sending'}).waitFor();
+    assert.equal(await page.locator('#messages .msg.user').count(),2,'existing chat also shows the new turn before acknowledgement');
+    assert.equal(await page.locator('#messages').evaluate((el)=>el.scrollHeight-el.scrollTop-el.clientHeight<5),true,'explicitly sending a turn reveals it even when previously reading history');
+    releaseSend();await page.evaluate(()=>window.__instantDone);
+    assert.equal(sent,2);
   } finally {
     releaseCreate();releaseSend();
     await page.unroute('**/api/desk/chats',create);
@@ -68,18 +87,18 @@ export async function verifyInstantSend(page) {
     await page.evaluate(()=>{STATE.activeChatId=null;renderActiveChat();});
     await page.locator('#chat-input').fill('Recover this message');
     await page.locator('#chat-input').press('Enter');
-    await page.waitForFunction(()=>!STATE.busy);
+    await page.evaluate(()=>window.__instantDone);
     await page.locator('#messages').filter({hasText:'Delivery was not confirmed'}).waitFor();
     assert.equal(await page.locator('#chat-input').inputValue(),'Recover this message');
     await page.locator('#chat-input').press('Enter');
-    await page.waitForFunction(()=>!STATE.busy);
+    await page.evaluate(()=>window.__instantDone);
     assert.equal(tries,2,'retry of a temporary chat must attempt creation again');
   } finally {
     await page.unroute('**/api/desk/chats',fail);
     await page.evaluate(()=>{
       const saved=window.__instantOriginal;
       STATE.chats=saved.chats;STATE.activeChatId=saved.activeChatId;STATE.pendingSkills=saved.skills;
-      pendingTurns.clear();renderChatList();renderActiveChat();$('chat-input').value='';resizeChatInput();
+      sendMessage=saved.send;pendingTurns.clear();renderChatList();renderActiveChat();$('chat-input').value='';resizeChatInput();
     });
   }
 }
@@ -90,14 +109,15 @@ export async function verifyLatestPrompt(page) {
     STATE.activeChatId='latest-test';setLatestPromptEnabled(true);resetLatestPrompt('latest-test');
     switchTab('chat');renderActiveChat();
   });
-  await page.waitForTimeout(80);
+  const paint=()=>page.evaluate(()=>new Promise((resolve)=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  await paint();
   const append=async()=>{
     await page.evaluate(()=>{const box=$('messages');box.scrollTop=0;updateLatestPrompt();STATE.chats[0].messages[0].text+='\n\nNew content below.';renderActiveChat();});
-    await page.waitForTimeout(80);
+    await paint();
   };
   try {
     await append();
-    assert.equal(await page.locator('#latest-message-notice').isVisible(),true);
+    await page.locator('#latest-message-notice').waitFor({state:'visible'});
     const before=await page.locator('#messages').evaluate((el)=>el.scrollTop);
     assert.equal(before,0,'new content never drags a reader away from the top');
     await page.locator('#dismiss-latest-prompt').click();

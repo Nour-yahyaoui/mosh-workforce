@@ -1577,7 +1577,7 @@ document.addEventListener('selectionchange', () => {
     renderActiveChat();
   }
 });
-function renderActiveChat() {
+function renderActiveChat(forceLatest = false) {
   const chat = STATE.chats.find((c) => c.id === STATE.activeChatId);
   $('chat-header-title').textContent = chat ? chat.title || 'New chat' : 'Mosh Desk';
   $('chat-header-sub').textContent = chat ? `${chatDisplayMessages(chat).length} turns · ${document.documentElement.dataset.workspaceHost==='brain'?'hosted':'local'} memory` : '';
@@ -1586,7 +1586,7 @@ function renderActiveChat() {
 
   const box = $('messages');
   const previousScroll = box.scrollTop;
-  const followLatest = renderedChatId !== chat?.id || box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  const followLatest = forceLatest || renderedChatId !== chat?.id || box.scrollHeight - box.scrollTop - box.clientHeight < 80;
   renderedChatId = chat?.id || null;
   const isHome = !chat || !chatDisplayMessages(chat).length;
   document.querySelector('.main').classList.toggle('conversation-active', !isHome);
@@ -1708,7 +1708,7 @@ async function sendMessage() {
     assistant:{id:turnId+'-reply',role:'assistant',author:'Mosh',text:'',status:'streaming',ts:Date.now(),skills:[]}};
   pendingTurns.set(chatId,pending);resetLatestPrompt(chatId);
   beginChatWork(chatId,'Sending your message — preparing a response…');
-  switchTab('chat');renderChatList();renderActiveChat();
+  switchTab('chat');renderChatList();renderActiveChat(true);jumpToLatest();
   try {
     if (temporary) {
       const response=await fetch('/api/desk/chats',{method:'POST'});
