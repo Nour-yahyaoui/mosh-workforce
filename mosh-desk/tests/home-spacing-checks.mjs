@@ -40,4 +40,11 @@ export async function verifyHomeSpacing(page, directory) {
   }
   await page.setViewportSize({width:1568,height:882});
   await page.evaluate((preference) => applyTheme(preference, false), previous);
+  // The next caller may run an axe contrast audit immediately. Restoring the
+  // attribute alone does not mean the inherited foreground transition finished.
+  await page.waitForFunction(() => {
+    const dark=document.documentElement.dataset.theme==='dark';
+    const body=getComputedStyle(document.body);
+    return body.backgroundColor===(dark?'rgb(5, 5, 5)':'rgb(255, 255, 255)') && body.color===(dark?'rgb(255, 255, 255)':'rgb(5, 5, 5)');
+  });
 }

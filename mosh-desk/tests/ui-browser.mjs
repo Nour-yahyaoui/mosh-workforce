@@ -30,7 +30,7 @@ const browser = await chromium.launch({ executablePath: await Chromium.executabl
 const errors = [];
 fs.mkdirSync('.cache/ui-screenshots', { recursive: true });
 try {
-  const page = await browser.newPage({ viewport: { width: 1568, height: 882 }, colorScheme: 'dark' });
+  const page = await browser.newPage({ viewport: { width: 1568, height: 882 }, colorScheme: 'dark', reducedMotion: 'reduce' });
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(base);
   await page.locator('#greeting-name').filter({ hasText: 'Nour' }).waitFor();
