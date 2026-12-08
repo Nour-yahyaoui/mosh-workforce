@@ -9,6 +9,7 @@ import path from 'node:path';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { verifyOrchestrationCards } from './orchestration-checks.mjs';
 import { verifyConversation } from './conversation-checks.mjs';
 import { verifyStreamingExperience } from './streaming-checks.mjs';
 import { verifyNeonUi } from './neon-ui-checks.mjs';
@@ -153,6 +154,7 @@ try {
   assert.equal(state.skills[0].name, 'brand.md');
   assert.equal(await desktop.locator('.home-welcome').isVisible(), false);
 
+  await verifyOrchestrationCards(desktop);
   await verifyConversation(desktop, screenshots);
   await verifyStreamingExperience(desktop, screenshots);
   await verifyNeonUi(desktop, screenshots);

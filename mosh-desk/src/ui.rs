@@ -1378,6 +1378,7 @@ async function handleSkillFileInput(files) {
 }
 
 function renderOrchestrationCard(msg, run) {
+  const isReady = run.stage === 'ready';
   const stageLabels = {
     proposal: 'Permission Required',
     downloading: 'Downloading from GitHub',
