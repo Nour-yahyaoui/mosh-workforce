@@ -165,7 +165,7 @@ else:sys.exit(2)
             assert status == 200 and migration["run"]["phase"] == "ready", migration
             assert "keep-existing-row" in json.dumps(CALLS), "only consented row samples reach model context"
             draft=migration["run"]
-            old_approval={**action,"hash":draft["hash"],"approval_id":draft["approval_id"],"confirmation":"APPLY "+draft["hash"][:12],"execution_approved":True}
+            old_approval={**action,"hash":draft["hash"],"approval_id":draft["approval_id"],"confirmation":"APPLY "+draft["hash"][:12],"execution_approved":True,"production_ack":True}
             # A normal chat revision invalidates the previous exact approval.
             status, turn=request(base,f"/api/desk/chats/{chat['id']}/send",{"message":"Please revise the notes proposal"})
             assert status == 200 and turn["mode"] == "neon" and turn["neon_plan"] == action["id"], turn
@@ -173,7 +173,7 @@ else:sys.exit(2)
             status, migration=request(base,"/api/desk/neon/plan",{**action,"requirements":"Confirm optional notes and index on name"})
             draft=migration["run"]
             assert request(base,"/api/desk/neon/execute",old_approval)[0] == 409, "identical SQL must still require a fresh approval revision"
-            status, migrated=request(base,"/api/desk/neon/execute",{**action,"hash":draft["hash"],"approval_id":draft["approval_id"],"confirmation":"APPLY "+draft["hash"][:12],"execution_approved":True})
+            status, migrated=request(base,"/api/desk/neon/execute",{**action,"hash":draft["hash"],"approval_id":draft["approval_id"],"confirmation":"APPLY "+draft["hash"][:12],"execution_approved":True,"production_ack":True})
             assert status == 200 and migrated["run"]["phase"] == "committed", migrated
             assert admin.execute("SELECT is_nullable FROM information_schema.columns WHERE table_schema=%s AND table_name='projects' AND column_name='notes'",(namespace,)).fetchone() == ("YES",)
             assert admin.execute(sql.SQL("SELECT name,notes FROM {}.projects").format(sql.Identifier(namespace))).fetchall() == [("keep-existing-row",None)]
