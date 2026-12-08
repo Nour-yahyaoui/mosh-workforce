@@ -3,6 +3,8 @@
 
 use serde_json::{json, Value};
 
+use crate::agent;
+use crate::tools;
 use crate::AppState;
 
 /// Build the agents status block (used by /api/status and /api/agents/status).

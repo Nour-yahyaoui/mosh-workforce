@@ -188,7 +188,7 @@ pub async fn open(
     messages: &[ChatMsg],
     stream: bool,
 ) -> Result<reqwest::Response, String> {
-    groq_pool::request_completion(
+    crate::brain::request_completion(
         &account.pool,
         &account.chat_url(),
         messages,
@@ -334,7 +334,7 @@ mod tests {
         let text = registry.describe().to_string();
         assert!(!text.contains("secret-key"), "a key value must never be described");
         assert!(text.contains("coding-router-preview"));
-        assert!(text.contains(""coding_falls_back_to_thinking":false"));
+        assert!(text.contains(r#""coding_falls_back_to_thinking":false"#));
     }
 
     #[test]
