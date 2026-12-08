@@ -4,7 +4,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 export function renderEmbeddedUi() {
   const source = fs.readFileSync(path.join(root, 'apps/desk/src/ui.rs'), 'utf8');
   const raw = (name) => {

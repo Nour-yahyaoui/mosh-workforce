@@ -13,7 +13,7 @@ import { verifyStreamingExperience } from './streaming-checks.mjs';
 import { verifyNeonUi } from './neon-ui-checks.mjs';
 import { verifyWallUi } from './wall-ui-checks.mjs';
 import { verifyHomeSpacing } from './home-spacing-checks.mjs';
-const require = createRequire(new URL('../../.cache/ui-tests/package.json', import.meta.url));
+const require = createRequire(new URL('../../../.cache/ui-tests/package.json', import.meta.url));
 const { chromium } = require('playwright-core');
 const ChromiumModule = require('@sparticuz/chromium');
 const Chromium = ChromiumModule.default || ChromiumModule;
@@ -172,7 +172,7 @@ try {
   }
   // Regression for the mobile deployed prototype: CSS only, no new TS.
   const legacy = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  const legacyCss = fs.readFileSync(new URL('../../console/src/app/globals.css', import.meta.url), 'utf8');
+  const legacyCss = fs.readFileSync(new URL('../../../console/src/app/globals.css', import.meta.url), 'utf8');
   const contrast = (a, b) => {
     const luminance = (color) => {
       const rgb = color.match(/\d+/g).slice(0, 3).map((n) => Number(n) / 255).map((n) => n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4);

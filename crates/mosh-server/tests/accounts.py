@@ -5,7 +5,7 @@ import http.cookiejar,json,os,socket,subprocess,tempfile,threading,time,urllib.r
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 import psycopg
-ROOT=Path(__file__).resolve().parents[2]
+ROOT=Path(__file__).resolve().parents[3]
 def port():
     with socket.socket() as s:s.bind(('127.0.0.1',0));return s.getsockname()[1]
 WHO=8100000000+int(uuid.uuid4().hex[:7],16)

@@ -17,7 +17,7 @@ import { verifyStreamingExperience } from './streaming-checks.mjs';
 import { verifyNeonUi } from './neon-ui-checks.mjs';
 import { verifyWallUi } from './wall-ui-checks.mjs';
 import { verifyHomeSpacing } from './home-spacing-checks.mjs';
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const require = createRequire(path.join(root, '.cache/ui-tests/package.json'));
 const { chromium } = require('playwright-core');
 const chromiumModule = require('@sparticuz/chromium');

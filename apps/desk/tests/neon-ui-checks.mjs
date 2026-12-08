@@ -1,7 +1,7 @@
 // Chat-first Neon UI contract; neon-flow.py separately uses real Postgres.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-const require = createRequire(new URL('../../.cache/ui-tests/package.json', import.meta.url));
+const require = createRequire(new URL('../../../.cache/ui-tests/package.json', import.meta.url));
 export async function verifyNeonUi(page, directory) {
   const calls=[];
   let counter=9800, plans=0, run=null;
