@@ -78,6 +78,14 @@ imports and CI cover them from the start; each phase fills one in.
 
 ## Development
 
+### Model tiers
+
+Two roles, two providers: planning runs on **Groq** (`GROQ_API_KEY_1`), heavy work — code,
+diffs, refactors — runs on **Arena** (`ARENA_API_KEY_1`). Coding falls back to thinking when
+no Arena key is set; planning never falls back to the expensive tier. Verify a key without
+spending anything with `POST /api/providers/test`, or see **Settings → Model tiers**.
+Details and the cost rules: [`docs/PROVIDERS.md`](docs/PROVIDERS.md).
+
 ### The interface
 
 The workspace UI is real source, not a string inside Rust: `apps/desk/src/ui/index.html`,
