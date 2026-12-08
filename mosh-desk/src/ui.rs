@@ -787,7 +787,6 @@ dialog::backdrop { background: #0008; backdrop-filter: blur(4px); }.dialog-head 
 .neon-dialog [hidden] { display: none !important; }.neon-dialog h3 { font-size: 19px; line-height: 1.5; margin: 20px 0 12px; }.neon-dialog p { line-height: 1.65; }.neon-dialog code { overflow-wrap: anywhere; }
 .neon-eyebrow { color: var(--muted); font-size: 10px; letter-spacing: 1.5px; }.neon-intro { color: var(--muted); margin: 14px 0 22px; }
 .neon-plug { background: #14753f; color: #fff; border-color: #14753f; }.neon-plug:hover { background: #105c32; border-color: #105c32; }.neon-plug svg { width: 18px; height: 18px; }
-.neon-consent { background: var(--surface-2); border: 1px solid var(--border); padding: 20px; border-radius: 14px; margin: 20px 0; }.neon-consent label { display: flex; align-items: flex-start; gap: 12px; font-size: 13px; line-height: 1.7; margin-bottom: 12px; }.neon-consent input[type="checkbox"] { width: 18px; height: 18px; flex: 0 0 18px; margin-top: 3px; accent-color: #14753f; }
 .neon-warning { border-left: 3px solid #a86800; padding-left: 12px; line-height: 1.7; font-size: 13px; }.neon-warning:empty { display: none; }.neon-progress { color: var(--muted); padding: 16px; border: 1px dashed var(--border-light); border-radius: 12px; font-size: 13px; }
 @media(max-width:760px) { .neon-dialog { padding: 18px; }.neon-dialog .dialog-actions { flex-wrap: wrap; }.neon-dialog .btn { max-width: 100%; white-space: normal; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
@@ -1207,7 +1206,8 @@ window.selectChat = function(id) {
 
 window.deleteChatById = async function(ev, id) {
   ev.stopPropagation();
-  await fetch('/api/desk/chats/' + encodeURIComponent(id), { method: 'DELETE' });
+  const deleted = await fetch('/api/desk/chats/' + encodeURIComponent(id), { method: 'DELETE' });
+  if (!deleted.ok) { const data = await deleted.json(); notify(data.error || 'Could not delete this chat'); return; }
   STATE.chats = STATE.chats.filter((c) => c.id !== id);
   if (STATE.activeChatId === id) {
     STATE.activeChatId = STATE.chats[0]?.id || null;

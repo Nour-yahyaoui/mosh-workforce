@@ -46,10 +46,10 @@ class Brain(BaseHTTPRequestHandler):
         self.send_response(status); self.send_header("Content-Type", "application/json"); self.end_headers()
         self.wfile.write(json.dumps(result).encode())
 
-def request(base, path, body, origin=None):
+def request(base, path, body, origin=None, method=None):
     headers = {"Content-Type": "application/json", "X-Mosh-Neon-Intent": "user-granted"}
     if origin: headers["Origin"] = origin
-    req = urllib.request.Request(base + path, data=json.dumps(body).encode(), headers=headers)
+    req = urllib.request.Request(base + path, data=json.dumps(body).encode(), headers=headers, method=method)
     try:
         with urllib.request.urlopen(req, timeout=180) as res: return res.status, json.loads(res.read())
     except urllib.error.HTTPError as error:
@@ -187,6 +187,11 @@ def main():
                     assert status == 409 and "Schema changed" in result["error"], result
                     assert request(base, "/api/desk/neon/revoke", action)[0] == 200
                     assert not admin.execute("SELECT 1 FROM information_schema.tables WHERE table_schema=%s", (ns,)).fetchall()
+            status, disposable_chat=request(base,"/api/desk/chats",{})
+            status, disposable=request(base,"/api/desk/neon/grant",{**grant,"chat_id":disposable_chat["id"],"purpose":"testing"})
+            disposable_action={"id":disposable["run"]["id"],"capability":disposable["capability"]}
+            assert request(base,f"/api/desk/chats/{disposable_chat['id']}",{},method="DELETE")[0] == 200
+            assert request(base,"/api/desk/neon/plan",disposable_action)[0] == 404, "deleting a chat revokes its DB capability"
             for file in Path(tmp).rglob("*"):
                 if file.is_file():
                     content = file.read_bytes()

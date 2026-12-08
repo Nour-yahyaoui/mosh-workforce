@@ -22,7 +22,7 @@ fn same_origin(req: &HttpRequest) -> bool {
     req.headers().get("Origin").map_or(true, |origin| {
         origin.to_str().ok().and_then(|s| reqwest::Url::parse(s).ok()).is_some_and(|url| {
             let authority = match url.port() { Some(port) => format!("{}:{port}", url.host_str().unwrap_or("")), None => url.host_str().unwrap_or("").to_owned() };
-            authority == req.connection_info().host() && matches!(url.scheme(), "http" | "https")
+            req.headers().get("Host").and_then(|h|h.to_str().ok()) == Some(authority.as_str()) && matches!(url.scheme(), "http" | "https")
         })
     }) && req.headers().get("X-Mosh-Neon-Intent").and_then(|v| v.to_str().ok()) == Some("user-granted")
 }
@@ -374,6 +374,11 @@ pub fn routes(config: &mut web::ServiceConfig) { config.service(grant).service(p
 mod tests {
     use super::*;
     #[test]
+    fn forwarded_host_cannot_spoof_browser_origin() {
+        let request=actix_web::test::TestRequest::post().insert_header(("Host","localhost:3000")).insert_header(("Origin","https://evil.example")).insert_header(("X-Forwarded-Host","evil.example")).insert_header(("X-Mosh-Neon-Intent","user-granted")).to_http_request();
+        assert!(!same_origin(&request));
+    }
+    #[test]
     fn rejects_non_neon_hosts_and_connection_option_injection() {
         for url in ["postgres://user:secret@evil.example/db", "postgres://user:secret@fake.neon.tech.evil/db", "postgres://user:secret@db.neon.tech/db?sslmode=disable", "postgres://user:secret@db.neon.tech/db?options=evil", "postgres://user@db.neon.tech/db"] {
             assert!(connection_options(url).is_err());
@@ -456,4 +461,17 @@ async fn inspect_rows(req: HttpRequest, app: web::Data<AppState>, body: web::Jso
         Ok(json!({"inspected":true}))
     }.await;
     response(result)
+}
+
+/// Deleting a chat must not leave a usable database capability or resurrect its
+/// memory when an outstanding planner/inspection response returns.
+pub async fn revoke_for_chat(app: &AppState, chat_id: &str) -> bool {
+    let removed={
+        let mut runs=app.neon.runs.lock().await;
+        if runs.values().any(|r|r.view.chat_id==chat_id && r.view.phase=="executing") { return false; }
+        let ids=runs.iter().filter(|(_,r)|r.view.chat_id==chat_id).map(|(id,_)|id.clone()).collect::<Vec<_>>();
+        ids.into_iter().filter_map(|id|runs.remove(&id)).collect::<Vec<_>>()
+    };
+    for run in removed { run.pool.close().await; }
+    true
 }

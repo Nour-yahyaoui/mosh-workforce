@@ -46,7 +46,9 @@ is the private connection-string input.
 
 The database thread remains scoped to its original chat. **Disconnect database**
 revokes access and returns that thread to normal chat. Switching chats does not
-move its connection or give another chat its capability. Follow-up planning uses
+move its connection or give another chat its capability. Deleting a chat revokes
+its idle/planning/inspection connection; deletion is blocked while its approved
+SQL is already executing. Follow-up planning uses
 the local installed `/agents/neon_db` gateway, not a GitHub download or a separate
 cloud SQL executor. The bundled package is enabled only by Plug in consent.
 

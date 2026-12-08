@@ -306,6 +306,7 @@ async fn create_chat_route(app: web::Data<AppState>) -> HttpResponse {
 #[delete("/api/desk/chats/{id}")]
 async fn delete_chat_route(app: web::Data<AppState>, id: web::Path<String>) -> HttpResponse {
     let chat_id = id.into_inner();
+    if !neon::revoke_for_chat(&app,&chat_id).await { return HttpResponse::Conflict().json(json!({"error":"SQL is executing in this chat. Wait for its result before deleting the conversation."})); }
     if let Some(remote_sid) = app.storage.delete_chat(&chat_id).await {
         let snap = app.storage.snapshot().await;
         if let Ok(client) = reqwest::Client::builder()
