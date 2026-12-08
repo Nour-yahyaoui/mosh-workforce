@@ -88,8 +88,12 @@ pub fn route_chat(state: &AppState, role: Role) -> Result<(Role, Settings), Stri
         .providers
         .route_for(role)
         .ok_or_else(|| match role {
-            Role::Thinking => "No thinking provider is configured (set GROQ_API_KEY_1).".to_string(),
-            Role::Coding => "No coding provider is configured (set ARENA_API_KEY_1).".to_string(),
+            Role::Thinking => {
+                "No thinking provider is configured (set GROQ_API_KEY).".to_string()
+            }
+            Role::Coding => {
+                "No coding provider is configured (set ARENA_API_KEY).".to_string()
+            }
         })?;
     Ok((served_by, Settings::for_role(served_by)))
 }

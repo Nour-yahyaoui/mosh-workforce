@@ -79,7 +79,8 @@ impl Policy {
         Policy {
             free_daily_requests: read("MOSH_FREE_DAILY_REQUESTS")
                 .unwrap_or(defaults.free_daily_requests),
-            pro_daily_requests: read("MOSH_PRO_DAILY_REQUESTS").unwrap_or(defaults.pro_daily_requests),
+            pro_daily_requests: read("MOSH_PRO_DAILY_REQUESTS")
+                .unwrap_or(defaults.pro_daily_requests),
         }
     }
 

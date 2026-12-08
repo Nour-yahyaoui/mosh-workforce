@@ -22,7 +22,8 @@ pub fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     let era = if year >= 0 { year } else { year - 399 } / 400;
     let year_of_era = year - era * 400;
     let month = i64::from(month);
-    let day_of_year = (153 * (if month > 2 { month - 3 } else { month + 9 }) + 2) / 5 + i64::from(day) - 1;
+    let day_of_year =
+        (153 * (if month > 2 { month - 3 } else { month + 9 }) + 2) / 5 + i64::from(day) - 1;
     let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
     era * 146_097 + day_of_era - 719_468
 }
@@ -32,12 +33,17 @@ pub fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let days = days + 719_468;
     let era = if days >= 0 { days } else { days - 146_096 } / 146_097;
     let day_of_era = days - era * 146_097;
-    let year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let year_of_era =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
     let year = year_of_era + era * 400;
     let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
     let month_prime = (5 * day_of_year + 2) / 153;
     let day = (day_of_year - (153 * month_prime + 2) / 5 + 1) as u32;
-    let month = if month_prime < 10 { month_prime + 3 } else { month_prime - 9 } as u32;
+    let month = if month_prime < 10 {
+        month_prime + 3
+    } else {
+        month_prime - 9
+    } as u32;
     (if month <= 2 { year + 1 } else { year }, month, day)
 }
 
@@ -78,9 +84,21 @@ mod tests {
 
     #[test]
     fn leap_days_are_handled_on_both_sides_of_the_march_shift() {
-        assert_eq!(days_from_civil(2024, 2, 29) + 1, days_from_civil(2024, 3, 1));
-        assert_eq!(days_from_civil(2100, 2, 28) + 1, days_from_civil(2100, 3, 1), "2100 is not a leap year");
-        assert_eq!(days_from_civil(2000, 2, 28) + 1, days_from_civil(2000, 2, 29), "2000 is");
+        assert_eq!(
+            days_from_civil(2024, 2, 29) + 1,
+            days_from_civil(2024, 3, 1)
+        );
+        assert_eq!(
+            days_from_civil(2100, 2, 28) + 1,
+            days_from_civil(2100, 3, 1),
+            "2100 is not a leap year"
+        );
+        assert_eq!(
+            days_from_civil(2000, 2, 28) + 1,
+            days_from_civil(2000, 2, 29),
+            "2000 is a leap year"
+        );
+        assert_eq!(civil_from_days(-1), (1969, 12, 31));
     }
 
     #[test]
@@ -89,8 +107,7 @@ mod tests {
         let utc = days_from_civil(2026, 12, 8) * SECONDS_PER_DAY + 23 * 3600 + 30 * 60;
         assert_eq!(local_date(utc), "2026-12-09");
         // 22:30Z is still the same local day.
-        let earlier = utc - 3600;
-        assert_eq!(local_date(earlier), "2026-12-08");
+        assert_eq!(local_date(utc - 3600), "2026-12-08");
     }
 
     #[test]

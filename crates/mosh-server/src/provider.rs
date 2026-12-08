@@ -243,13 +243,19 @@ fn brain_max_tokens() -> u32 {
 pub fn is_key_exhausted(code: &str) -> bool {
     matches!(
         code,
-        "insufficient_credits" | "out_of_credits" | "invalid_or_inactive_api_key" | "paid_credits_required"
+        "insufficient_credits"
+            | "out_of_credits"
+            | "invalid_or_inactive_api_key"
+            | "paid_credits_required"
     )
 }
 
 /// Arena failure codes that are the request's fault, not the account's.
 pub fn is_request_problem(code: &str) -> bool {
-    matches!(code, "billing_unbounded_request" | "model_not_allowed" | "insufficient_credits_for_request")
+    matches!(
+        code,
+        "billing_unbounded_request" | "model_not_allowed" | "insufficient_credits_for_request"
+    )
 }
 
 #[cfg(test)]
