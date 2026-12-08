@@ -80,10 +80,21 @@ jobs:
 
       - name: Verify mosh-desk browser interactions and accessibility
         run: |
-          npm install --prefix .cache/ui-tests --no-audit --no-fund \
-            playwright-core@1.65.2 @sparticuz/chromium@158.0.1 \
-            lucide-static@1.88.0 axe-core@4.14.1
-          node mosh-desk/tests/ui-browser.mjs
+          python3 - <<'PY'
+          import subprocess,sys
+          commands=[
+              ["npm","install","--prefix",".cache/ui-tests","--no-audit","--no-fund","playwright-core@1.65.2","@sparticuz/chromium@158.0.1","lucide-static@1.88.0","axe-core@4.14.1"],
+              ["node","mosh-desk/tests/ui-browser.mjs"],
+          ]
+          for command in commands:
+              result=subprocess.run(command,capture_output=True,text=True)
+              print(result.stdout,flush=True)
+              print(result.stderr,file=sys.stderr,flush=True)
+              if result.returncode:
+                  detail=(result.stdout+result.stderr)[-12000:].replace("%","%25").replace("\r","%0D").replace("\n","%0A")
+                  print("::error title=Workspace browser setup or regression::"+detail,flush=True)
+                  sys.exit(result.returncode)
+          PY
 
       - name: Lint mosh-brain & mosh-desk (clippy)
         run: |
