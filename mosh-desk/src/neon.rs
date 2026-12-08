@@ -455,8 +455,8 @@ pub async fn chat_turn(req: &HttpRequest, app: &AppState, chat_id: &str, text: &
 async fn inspect_rows(req: HttpRequest, app: web::Data<AppState>, body: web::Json<Action>) -> HttpResponse {
     let result=async {
         if !same_origin(&req) || !body.read_rows_approved { return Err(failure(StatusCode::FORBIDDEN,"Explicit permission to read and share sample rows is required")); }
-        let run=app.neon.access(&body).await?;
-        if !matches!(run.view.phase.as_str(),"connected"|"ready"|"blocked") { return Err(failure(StatusCode::CONFLICT,"Wait for the current operation")); }
+        let mut run=app.neon.access(&body).await?;
+        if !matches!(run.view.phase.as_str(),"connected"|"ready"|"blocked"|"committed"|"verification_required") { return Err(failure(StatusCode::CONFLICT,"Wait for the current operation")); }
         let (schema,table)=body.sample_table.split_once('.').ok_or_else(||failure(StatusCode::BAD_REQUEST,"Use schema.table for an inspected table"))?;
         // Reading a sample invalidates a prior approval: the next plan must use
         // the new evidence, and no hidden data fetch can execute DDL.
@@ -466,12 +466,18 @@ async fn inspect_rows(req: HttpRequest, app: web::Data<AppState>, body: web::Jso
             if current.view.phase!=run.view.phase { return Err(failure(StatusCode::CONFLICT,"Workflow changed")); }
             current.view.phase="inspecting".into();current.view.sql=None;current.view.hash=None;current.view.approval_id=None;current.statements.clear();
         }
-        let sample=crate::neon_pg::sample(&run.pool,&run.catalog,schema,table).await;
+        // A previous transaction may have created this table. Refresh the
+        // catalog before validating the requested sample, without reconnecting.
+        let sample=match crate::neon_pg::inspect(&run.pool).await {
+            Ok((_,catalog))=>{run.catalog=catalog;crate::neon_pg::sample(&run.pool,&run.catalog,schema,table).await},
+            Err(error)=>Err(error),
+        };
         {
             let mut runs=app.neon.runs.lock().await;
             let current=runs.get_mut(&body.id).ok_or_else(||failure(StatusCode::GONE,"Access was revoked while reading; no sample was shared"))?;
             if current.expires<=Instant::now() { return Err(failure(StatusCode::GONE,"Access expired while reading")); }
             current.view.phase="connected".into();
+            current.metadata=serde_json::to_string(&run.catalog).unwrap_or_default();current.catalog=run.catalog.clone();
         }
         let (sql,rows)=sample.map_err(|e|failure(StatusCode::BAD_REQUEST,&e))?;
         let text=format!("With your permission, `pgsql.inspect` read up to five rows from `{schema}.{table}` (each displayed row is capped at 2,000 characters). {}\n\nRead-only SQL actually run:\n\n```sql\n{sql}\n```\n\nSample rows shared with this chat/AI:\n\n```text\n{}\n```\n\nWhat would you like to change? No data or schema writes were made.",if rows.is_empty(){"The table is empty."}else{"These are a bounded sample, not the full contents."},rows.join("\n"));

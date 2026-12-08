@@ -154,7 +154,8 @@ else:sys.exit(2)
             assert action["id"] == committed["run"]["id"]
             assert "keep-existing-row" not in json.dumps(CALLS), "schema inspection must not read row values"
             assert request(base,"/api/desk/neon/inspect",{**action,"sample_table":namespace+".projects"})[0] == 403
-            assert request(base,"/api/desk/neon/inspect",{**action,"sample_table":namespace+".projects","read_rows_approved":True})[0] == 200
+            sample_status,sample_result=request(base,"/api/desk/neon/inspect",{**action,"sample_table":namespace+".projects","read_rows_approved":True})
+            assert sample_status == 200,sample_result
             MODE="question"
             status, conversation=request(base,"/api/desk/neon/plan",{**action,"requirements":"Can we discuss access first?"})
             assert status == 200 and conversation["run"]["phase"] == "connected" and conversation["run"]["sql"] is None, conversation
