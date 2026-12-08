@@ -136,7 +136,20 @@ jobs:
           PY
 
       - name: Unit tests (workspace)
-        run: cargo test --workspace
+        run: |
+          python3 - <<'PY'
+          import subprocess, sys
+          p = subprocess.run(["cargo", "test", "--workspace"], capture_output=True, text=True)
+          print(p.stdout, flush=True)
+          print(p.stderr, file=sys.stderr, flush=True)
+          if p.returncode:
+              # Surface the failing test names and assertion text in the check annotation.
+              lines = (p.stdout + p.stderr).splitlines()
+              keep = [l for l in lines if any(k in l for k in ("panicked", "FAILED", "failures:", "assertion", "test result:", "error[", "---- "))]
+              detail = "\n".join(keep[-80:]).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print("::error title=Workspace unit tests failed::" + detail, flush=True)
+          sys.exit(p.returncode)
+          PY
 
       - name: Build mosh-brain (exact Render build command)
         run: cargo build --manifest-path crates/mosh-server/Cargo.toml --release -p mosh-brain
