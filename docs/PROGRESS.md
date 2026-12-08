@@ -46,6 +46,34 @@ Arena** — the expensive tier is opt-in, never a silent default. An unknown `ro
   proves the key is live, and reports the models the account may actually call.
 - Desk: **Settings → Model tiers**, proxied through `/api/desk/brain-proxy/providers`.
 
+## Free daily grant (not in the original plan, added on request)
+
+Every user gets a free daily grant of heavy work, and a paid plan above it. Full detail in
+[QUOTA.md](QUOTA.md); the decisions that matter here:
+
+- **Unit is the request, not tokens.** `max_tokens` is required by the provider, so a single
+  request has a known ceiling; the length of an answer is not known until it is over. Counting
+  requests keeps the arithmetic exact and the worst case bounded: `allowance × max_tokens` per
+  user per day.
+- **Free = 3 heavy requests/day, Pro = 50**, reset at local midnight in Africa/Tunis (UTC+1,
+  no DST), overridable with `MOSH_FREE_DAILY_REQUESTS` / `MOSH_PRO_DAILY_REQUESTS`. Planning
+  and reasoning are unlimited either way.
+- **A grant is claimed, never counted-then-used.** One conditional `INSERT … ON CONFLICT
+  … WHERE used < limit RETURNING used` is the whole rule; a returned row is the proof of a
+  grant, which a read-then-write cannot promise under concurrency.
+- **Spent on the attempt, not on success** — a request that fails mid-stream was still billed.
+- **Refusal is `429` + `Retry-After` + `code: daily_grant_exhausted`**, so the client can say
+  "tomorrow" instead of "error". Metering that cannot answer refuses heavy work rather than
+  running it unmetered against a shared pot.
+- **`Plan::Pro` is unreachable until `BILLING_ENABLED=true`.** There is no payment method on
+  the account, so the free path has to stand on its own; the paid tier is opt-in later, never
+  a paywall on first use.
+
+Where it lives: policy and day arithmetic in `crates/mosh-quota` (calendar + limits), the
+claim and the refusal in `crates/mosh-server/src/quota.rs`, the gate before any coding-tier
+request in `main.rs`, the read-only view at `GET /api/quota`, and its desk mirror at
+`GET /api/desk/brain-proxy/quota`.
+
 ## Open questions blocking later work
 
 - **Q-0001** — rebuild in place (default taken) or a fresh repository?
