@@ -7,6 +7,25 @@ Status key: **OPEN** (needs an answer) · **ANSWERED** (decision recorded, link 
 
 ---
 
+## Q-0004 — Two manifest lines added to wire `mosh-i18n` into the desk (OPEN)
+
+Task D.1 needs the desk page to embed the catalogue (`ui.rs` calls
+`mosh_i18n::bundle_json()`), so the branch adds two dependency lines outside Session D's
+source lane — flagged here rather than edited silently:
+
+- `apps/desk/Cargo.toml`: `mosh-i18n = { workspace = true }`
+- root `Cargo.toml`: `mosh-i18n = { path = "crates/mosh-i18n" }` in `[workspace.dependencies]`
+
+Additive only; no existing line changes, so any conflict is at most "keep both". The
+alternative was to duplicate the catalogue inside `app.js` and hold it honest with a Rust
+test — rejected because every future translated string would then be written twice.
+
+**What I need (one of):**
+1. "fine" — keep both lines, or
+2. "don't touch the manifests" — I rewire the screen to a duplicated JS table instead.
+
+---
+
 ## Q-0003 — Generate and commit `Cargo.lock`? (OPEN)
 
 This environment cannot reach crates.io or `static.rust-lang.org`, so I cannot resolve the
