@@ -292,7 +292,12 @@ mod tests {
         assert!(!mosh_security::secret::equals(&hash("short"),&challenge));
     }
     /// A stand-in for the environment, so the decision is testable without one.
-    fn env(pairs:&[(&'static str,&'static str)])->impl Fn(&str)->Option<String>+'_ {
+    ///
+    /// The slice is `'a` rather than the closure capture's own lifetime: `impl Trait + 'a` ties
+    /// the returned closure to the *borrow*, not to the temporary it was built from. Getting that
+    /// wrong is a "missing lifetime specifier" at the signature, which is the compiler being
+    /// kinder than it has to be.
+    fn env<'a>(pairs:&'a [(&'a str,&'a str)])->impl Fn(&str)->Option<String>+'a {
         move |name|pairs.iter().find(|(k,_)|*k==name).map(|(_,v)|v.to_string())
     }
 
