@@ -62,7 +62,7 @@ pub async fn apply(
     };
 
     if req.path() == LIMITED_PATH && req.method() == actix_web::http::Method::POST {
-        if let Some(refusal) = limit_hit(&boundary, &req) {
+        if let Some(refusal) = limit_hit(&boundary, &req)? {
             return Ok(req.into_response(refusal));
         }
     }
@@ -95,17 +95,24 @@ pub async fn apply(
 }
 
 /// Record one request against the caller, or refuse it.
-fn limit_hit(boundary: &Boundary, req: &ServiceRequest) -> Option<HttpResponse> {
+///
+/// `Ok(None)` is a granted request; `Ok(Some(response))` is the refusal to return as-is. The
+/// `Result` exists so the caller can use `?` rather than an `if let` clippy rewrites — and so a
+/// future locking step that can fail has somewhere to report it.
+fn limit_hit(
+    boundary: &Boundary,
+    req: &ServiceRequest,
+) -> Result<Option<HttpResponse>, actix_web::Error> {
     let mut limiter = crate::lock::lock(&boundary.limiter, "chat rate limit");
     if limiter.limit().is_none() {
-        return None;
+        return Ok(None);
     }
     let peer = req.peer_addr().map(|address| address.ip().to_string());
     let forwarded = req.headers().get("x-forwarded-for").and_then(|value| value.to_str().ok());
     let caller = client_ip(peer.as_deref(), forwarded, boundary.runtime.trusted_proxy);
     match limiter.check(&caller, std::time::Instant::now()) {
-        Ok(()) => None,
-        Err(refused) => Some(
+        Ok(()) => Ok(None),
+        Err(refused) => Ok(Some(
             HttpResponse::TooManyRequests()
                 .insert_header(("Retry-After", refused.retry_after.to_string()))
                 .insert_header(("X-RateLimit-Limit", refused.limit.to_string()))
@@ -114,7 +121,7 @@ fn limit_hit(boundary: &Boundary, req: &ServiceRequest) -> Option<HttpResponse> 
                     "code": REFUSAL_CODE,
                     "retry_after": refused.retry_after,
                 })),
-        ),
+        )),
     }
 }
 
