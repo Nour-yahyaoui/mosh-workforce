@@ -167,15 +167,20 @@ fn framing_sniffing_and_base_rewriting_are_refused() {
 
 #[test]
 fn transport_security_is_promised_only_over_https() {
-    let plain = header_value(
-        &headers(&Policy { connect: &origins(""), scripts: Scripts::Inline, secure: Secure::Off }),
-        "Strict-Transport-Security",
-    );
+    let plain_list = headers(&Policy {
+        connect: &origins(""),
+        scripts: Scripts::Inline,
+        secure: Secure::Off,
+    });
+    let plain = header_value(&plain_list, "Strict-Transport-Security");
     assert_eq!(plain, None, "HSTS on http://localhost would break the next local app");
-    let tls = header_value(
-        &headers(&Policy { connect: &origins(""), scripts: Scripts::Inline, secure: Secure::On }),
-        "Strict-Transport-Security",
-    );
+
+    let tls_list = headers(&Policy {
+        connect: &origins(""),
+        scripts: Scripts::Inline,
+        secure: Secure::On,
+    });
+    let tls = header_value(&tls_list, "Strict-Transport-Security");
     assert!(tls.expect("sent over https").contains("max-age=31536000"));
 }
 

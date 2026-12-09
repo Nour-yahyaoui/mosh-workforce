@@ -66,6 +66,9 @@ impl fmt::Display for Refusal {
 
 impl std::error::Error for Refusal {}
 
+/// The resolved decision. Printable, because both a `log::info!` line and a failing assertion
+/// want to show it; `Origins` prints as a list rather than a struct dump.
+#[derive(Debug)]
 pub struct Runtime {
     pub profile: Profile,
     pub origins: crate::Origins,
