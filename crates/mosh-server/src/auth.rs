@@ -72,6 +72,32 @@ fn validate_url(raw:&str)->Result<reqwest::Url,String> {
     if (url.scheme()!="https" && !(local&&url.scheme()=="http")) || !url.username().is_empty() || url.password().is_some() || url.fragment().is_some() || url.query().is_some() {return Err("Authentication URLs require HTTPS (HTTP only on loopback), no credentials/query/fragment".into());}
     Ok(url)
 }
+/// Is this desk callback one the operator listed? `Ok(())` means yes; `Err` is what to tell the
+/// caller, in words that name the fix.
+///
+/// The list is an exact, comma-separated allowlist. Nothing is inferred from a prefix, a Host
+/// header or a pattern, because this value is where the browser is sent with a login code in it.
+///
+/// Two failures are distinguishable and used to look identical: the variable was never set, which
+/// refuses *every* desk login and is a deployment mistake, and the value is set but does not
+/// contain this callback, which is a mismatch worth printing both sides of.
+pub fn desk_callback(return_to:&str,var:impl Fn(&str)->Option<String>)->Result<(),String> {
+    if let Err(problem)=validate_url(return_to) {
+        return Err(format!("The desk's callback address is not acceptable: {problem}"));
+    }
+    let Some(configured)=var("MOSH_DESK_CALLBACK_URLS") else {
+        log::error!("desk sign-in refused: MOSH_DESK_CALLBACK_URLS is not set, so no desk callback is allowed");
+        return Err("Desk sign-in is not configured on this server: MOSH_DESK_CALLBACK_URLS is unset, so no desk callback is allowed. Set it to this address and redeploy.".to_string());
+    };
+    if configured.split(',').any(|entry| entry.trim()==return_to) {
+        return Ok(());
+    }
+    // Not a secret: it is the address the browser is already on. Printing both sides turns a
+    // silent refusal into an obvious one -- usually a loopback spelling, or a port.
+    log::warn!("desk sign-in refused: {return_to:?} is not in MOSH_DESK_CALLBACK_URLS ({configured:?})");
+    Err(format!("Desk callback is not allowlisted by the server. It allows {configured:?}, not {return_to:?}."))
+}
+
 fn cookie(name:&str,value:String,seconds:i64)->Cookie<'static> {
     let secure=std::env::var("GITHUB_REDIRECT_URI").unwrap_or_default().starts_with("https://");
     Cookie::build(name.to_owned(),value).path("/").http_only(true).same_site(SameSite::Lax).secure(secure).max_age(actix_web::cookie::time::Duration::seconds(seconds)).finish()
@@ -115,9 +141,15 @@ struct Start {return_to:Option<String>,challenge:Option<String>,desk_state:Optio
 async fn start(auth:web::Data<Auth>,q:web::Query<Start>)->HttpResponse {
     if disabled(){return error("Sign-in is disabled only for development");}
     let desk=if let Some(return_to)=&q.return_to {
-        if validate_url(return_to).is_err() || !std::env::var("MOSH_DESK_CALLBACK_URLS").unwrap_or_default().split(',').any(|s|s.trim()==return_to) {return error("Desk callback is not allowlisted by the server");}
+        // Every refusal below says *which* check failed, and logs it. A 400 with a status code
+        // and nothing else is how this took three conversations: the operator could see that the
+        // login failed and not one word about why.
+        if let Err(reason)=desk_callback(return_to,|name|std::env::var(name).ok()){return error(&reason);}
         let challenge=q.challenge.clone().unwrap_or_default();let state=q.desk_state.clone().unwrap_or_default();
-        if challenge.len()!=64 || !challenge.bytes().all(|b|b.is_ascii_hexdigit()) || state.len()!=64 || !state.bytes().all(|b|b.is_ascii_hexdigit()) {return error("Invalid desk handoff binding");}
+        if challenge.len()!=64 || !challenge.bytes().all(|b|b.is_ascii_hexdigit()) || state.len()!=64 || !state.bytes().all(|b|b.is_ascii_hexdigit()) {
+            log::warn!("desk sign-in refused: challenge or desk_state is not 64 hex characters");
+            return error("Invalid desk handoff binding");
+        }
         Some((return_to.clone(),challenge,state))
     }else{None};
     let state=random();let browser=random();
@@ -258,5 +290,62 @@ mod tests {
         // A wrong-length verifier is refused before any comparison happens; a 64-character
         // requirement is what keeps that check from being the leak instead.
         assert!(!mosh_security::secret::equals(&hash("short"),&challenge));
+    }
+    /// A stand-in for the environment, so the decision is testable without one.
+    fn env(pairs:&[(&'static str,&'static str)])->impl Fn(&str)->Option<String>+'_ {
+        move |name|pairs.iter().find(|(k,_)|*k==name).map(|(_,v)|v.to_string())
+    }
+
+    #[test]
+    fn an_allowlisted_desk_callback_is_accepted(){
+        let ok=desk_callback("http://localhost:3000/auth/callback",env(&[("MOSH_DESK_CALLBACK_URLS","http://localhost:3000/auth/callback")]));
+        assert!(ok.is_ok(),"{ok:?}");
+    }
+
+    #[test]
+    fn both_loopback_spellings_are_accepted_when_both_are_listed(){
+        let vars=[("MOSH_DESK_CALLBACK_URLS","http://localhost:3000/auth/callback,http://127.0.0.1:3000/auth/callback")];
+        assert!(desk_callback("http://localhost:3000/auth/callback",env(&vars)).is_ok());
+        assert!(desk_callback("http://127.0.0.1:3000/auth/callback",env(&vars)).is_ok());
+        // Whitespace around an entry is not part of it.
+        let padded=[("MOSH_DESK_CALLBACK_URLS"," http://localhost:3000/auth/callback , http://127.0.0.1:3000/auth/callback ")];
+        assert!(desk_callback("http://127.0.0.1:3000/auth/callback",env(&padded)).is_ok());
+    }
+
+    #[test]
+    fn an_unset_variable_says_so_rather_than_blaming_the_address(){
+        // This is the failure that refuses every desk login at once, and it used to be
+        // indistinguishable from a mismatch. The message has to name the variable.
+        let refused=desk_callback("http://localhost:3000/auth/callback",env(&[])).expect_err("unset");
+        assert!(refused.contains("MOSH_DESK_CALLBACK_URLS"),"{refused}");
+        assert!(refused.contains("not configured"),"{refused}");
+    }
+
+    #[test]
+    fn a_mismatch_prints_both_sides(){
+        // The usual cause is a spelling or a port, so showing what is configured and what was
+        // asked for is the whole diagnosis.
+        let refused=desk_callback("http://localhost:3001/auth/callback",env(&[("MOSH_DESK_CALLBACK_URLS","http://localhost:3000/auth/callback")])).expect_err("mismatch");
+        assert!(refused.contains("3001"),"{refused}");
+        assert!(refused.contains("3000"),"{refused}");
+    }
+
+    #[test]
+    fn the_allowlist_is_exact_and_cannot_be_widened_by_a_prefix(){
+        // A prefix match here would let an attacker have a login code delivered to their origin.
+        let vars=[("MOSH_DESK_CALLBACK_URLS","http://localhost:3000/auth/callback")];
+        for wrong in ["http://localhost:3000/auth/callback/evil","http://localhost:3000/auth/callback?x=1","http://evil.example/auth/callback","https://localhost:3000/auth/callback"]{
+            assert!(desk_callback(wrong,env(&vars)).is_err(),"{wrong} was accepted");
+        }
+    }
+
+    #[test]
+    fn an_address_that_is_not_https_or_loopback_http_is_refused_before_the_list(){
+        // A public plaintext callback would carry the login code in the clear, so it never
+        // reaches the allowlist check.
+        for wrong in ["http://desk.example/auth/callback","file:///etc/passwd","http://u:p@localhost:3000/auth/callback"]{
+            let refused=desk_callback(wrong,env(&[("MOSH_DESK_CALLBACK_URLS",wrong)])).expect_err(wrong);
+            assert!(refused.contains("not acceptable"),"{wrong}: {refused}");
+        }
     }
 }
