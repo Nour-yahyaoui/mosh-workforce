@@ -74,6 +74,7 @@ fn path_for(data_dir: &Path) -> PathBuf {
 
 /// The prefix tells the reader how the bytes after it are protected.
 const PLAIN: &str = "plain:";
+#[cfg(windows)]
 const DPAPI: &str = "dpapi:";
 
 /// Sealing on Linux/macOS.

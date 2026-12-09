@@ -13,10 +13,10 @@
 pub enum Reason {
     /// The brain answered, but returned nothing usable — usually no provider key on its side.
     NoModel,
-    /// The brain could not be reached at all.
+    /// The brain could not be reached, or did not answer before the client's 45s timeout.
+    /// A timeout is not distinguished from a refused connection on purpose: both mean the same
+    /// thing to the person waiting, and a variant nothing can produce is a lie.
     Unreachable,
-    /// The brain took too long.
-    TimedOut,
 }
 
 impl Reason {
@@ -26,7 +26,6 @@ impl Reason {
                 "The planning model returned nothing. Its provider key is most likely missing."
             }
             Reason::Unreachable => "Mosh could not reach the brain service.",
-            Reason::TimedOut => "The model did not answer in time.",
         }
     }
 }
@@ -98,10 +97,8 @@ mod tests {
     fn names_the_reason() {
         let a = report("x", &[], Reason::NoModel);
         let b = report("x", &[], Reason::Unreachable);
-        let c = report("x", &[], Reason::TimedOut);
         assert!(a.contains("provider key"));
         assert!(b.contains("could not reach"));
-        assert!(c.contains("did not answer in time"));
         assert_ne!(a, b);
     }
 
