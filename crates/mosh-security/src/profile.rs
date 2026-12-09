@@ -175,10 +175,9 @@ pub fn same_origin(origin: &Origin, request_host: &str) -> bool {
     }
     // An absent port means "the default for this scheme", not "any port". `https://desk.example`
     // and `desk.example:443` are one origin; `https://desk.example:8443` is a different one.
-    match port {
-        Some(port) => origin.port().unwrap_or_else(|| default_port(origin.scheme())) == port,
-        None => origin.port() == default_port(origin.scheme()),
-    }
+    let implied = default_port(origin.scheme());
+    let requested = port.or(implied);
+    origin.port().or(implied) == requested
 }
 
 /// The port a scheme implies when a URL leaves it out.
