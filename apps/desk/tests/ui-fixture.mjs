@@ -5,6 +5,22 @@ import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+// The i18n bundle ui.rs builds at runtime from crates/mosh-i18n. The fixture reads
+// the same tables out of the source so the page under test carries the real
+// catalogue — one line per ("key", "value") pair is what makes this parse possible.
+export function readI18nBundle() {
+  const source = fs.readFileSync(path.join(root, 'crates/mosh-i18n/src/catalogue.rs'), 'utf8');
+  const table = (name) => {
+    const match = source.match(new RegExp(`static ${name}: &\\[\\(&str, &str\\)\\] = &\\[([\\s\\S]*?)\\];`));
+    if (!match) throw new Error(`Missing mosh-i18n table ${name}`);
+    return Object.fromEntries([...match[1].matchAll(/\(\s*"([^"]+)"\s*,\s*"([^"]*)"\s*\)/g)].map((entry) => [entry[1], entry[2]]));
+  };
+  return {
+    catalogue: { en: table('EN'), fr: table('FR'), ar: table('AR'), derja: table('DERJA') },
+    direction: { en: 'ltr', fr: 'ltr', ar: 'rtl', derja: 'rtl' },
+  };
+}
+
 export function renderEmbeddedUi() {
   const source = fs.readFileSync(path.join(root, 'apps/desk/src/ui.rs'), 'utf8');
   // Large UI assets live in `src/ui/` and are embedded with include_str!; the rest are
@@ -28,7 +44,7 @@ export function renderEmbeddedUi() {
   };
   const list = source.match(/const ICONS_LIST:[\s\S]*?= &\[([\s\S]*?)\];/)[1];
   const icons = Object.fromEntries([...list.matchAll(/"([\w-]+)"/g)].map((m) => [m[1], icon(m[1])]));
-  let html = raw('HTML_TEMPLATE').replaceAll('__UI_FINGERPRINT__', 'fixture-not-a-binary').replaceAll('__SOURCE_REVISION__', 'fixture-not-a-binary').replaceAll('__APP_VERSION__', 'fixture').replaceAll('__MARK__', raw('MARK')).replace('__STYLE__', raw('STYLE')).replace('__MARKDOWN_VENDOR__', () => fs.readFileSync(path.join(root, 'apps/desk/src/vendor/markdown-it-15.0.3.min.js'), 'utf8')).replace('__SCRIPT__', () => raw('SCRIPT')).replace('__NEON_SCRIPT__', () => fs.readFileSync(path.join(root, 'apps/desk/src/neon_ui.js'), 'utf8')).replace('__WALL_SCRIPT__', () => fs.readFileSync(path.join(root, 'apps/desk/src/wall_ui.js'), 'utf8')).replace('__ICONS_JSON__', JSON.stringify(icons));
+  let html = raw('HTML_TEMPLATE').replaceAll('__UI_FINGERPRINT__', 'fixture-not-a-binary').replaceAll('__SOURCE_REVISION__', 'fixture-not-a-binary').replaceAll('__APP_VERSION__', 'fixture').replaceAll('__MARK__', raw('MARK')).replace('__STYLE__', raw('STYLE')).replace('__MARKDOWN_VENDOR__', () => fs.readFileSync(path.join(root, 'apps/desk/src/vendor/markdown-it-15.0.3.min.js'), 'utf8')).replace('__SCRIPT__', () => raw('SCRIPT')).replace('__NEON_SCRIPT__', () => fs.readFileSync(path.join(root, 'apps/desk/src/neon_ui.js'), 'utf8')).replace('__WALL_SCRIPT__', () => fs.readFileSync(path.join(root, 'apps/desk/src/wall_ui.js'), 'utf8')).replace('__ICONS_JSON__', JSON.stringify(icons)).replace('__I18N_JSON__', () => JSON.stringify(readI18nBundle()));
   for (const m of source.matchAll(/\.replace\("(__IC_\w+__)", &ic(?:_or)?\("([\w-]+)"/g)) html = html.replaceAll(m[1], icon(m[2]));
   if (/__[A-Z_]+__/.test(html)) throw new Error('Unresolved template replacement');
   return html;

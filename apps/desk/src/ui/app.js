@@ -1531,6 +1531,30 @@ compWrap.addEventListener('drop', (e) => {
   if (e.dataTransfer?.files?.length) handleSkillFileInput(e.dataTransfer.files);
 });
 
+// ---- i18n (crates/mosh-i18n → ui.rs → index.html) --------------------------
+// The catalogue arrives as `const I18N = {catalogue, direction}`; ui.rs builds it
+// from the same tables the Rust API reads, so screen and crate cannot drift apart.
+// Language comes from the browser, exactly like Lang::from_tag: "ar-TN" is Arabic.
+function uiLanguage(lang = navigator.language) {
+  const base = String(lang || 'en').split(/[-_]/)[0].toLowerCase();
+  return ['ar', 'fr', 'en', 'derja'].includes(base) ? base : 'en';
+}
+
+function uiText(key, lang = navigator.language) {
+  const catalogue = I18N?.catalogue || {};
+  return catalogue[uiLanguage(lang)]?.[key] ?? catalogue.en?.[key] ?? key;
+}
+
+function uiTextFmt(key, vars, lang = navigator.language) {
+  let text = uiText(key, lang);
+  for (const [name, value] of Object.entries(vars)) text = text.replaceAll(`{${name}}`, String(value));
+  return text;
+}
+
+function uiDirection(lang = navigator.language) {
+  return I18N?.direction?.[uiLanguage(lang)] || 'ltr';
+}
+
 // ---- Tier control ---------------------------------------------------------
 // The message goes to "planning" or "coding". Coding is heavy work (code, diffs,
 // refactors) and is metered per day; the meter is shown before it runs out, not after.
@@ -1538,26 +1562,26 @@ function tierSelected() {
   return $('tier-toggle')?.getAttribute('aria-pressed') === 'true';
 }
 
-function renderTierToggle() {
+function renderTierToggle(lang = navigator.language) {
   const toggle = $('tier-toggle'), label = $('tier-label');
   if (!toggle || !label) return;
   const coding = tierSelected();
   toggle.setAttribute('aria-pressed', coding ? 'true' : 'false');
-  toggle.title = coding
-    ? 'Heavy work: uses one of your daily coding requests'
-    : 'Planning and reasoning: unlimited';
-  label.textContent = coding ? 'Coding' : 'Planning';
+  toggle.title = coding ? uiText('tier.heavy_title', lang) : uiText('tier.planning_title', lang);
+  label.textContent = coding ? uiText('tier.coding_label', lang) : uiText('tier.planning_label', lang);
+  label.dir = uiDirection(lang);
 }
 
-function renderTierMeter(quota) {
+function renderTierMeter(quota, lang = navigator.language) {
   const wrap = $('tier-meter'), fill = $('tier-meter-fill'), text = $('tier-meter-text');
   if (!wrap || !fill || !text || !quota) return;
   wrap.hidden = false;
   fill.style.width = Math.max(0, Math.min(100, quota.percent_used || 0)) + '%';
   const left = quota.remaining ?? 0;
   text.textContent = left > 0
-    ? `${left} of ${quota.allowance} coding requests left today`
-    : `No coding requests left — resets at midnight (${quota.resets_at})`;
+    ? uiTextFmt('tier.requests_left', { left, allowance: quota.allowance }, lang)
+    : uiTextFmt('tier.no_requests_left', { resets_at: quota.resets_at }, lang);
+  text.dir = uiDirection(lang);
   wrap.classList.toggle('spent', left <= 0);
 }
 
@@ -1579,7 +1603,7 @@ $('tier-toggle')?.addEventListener('click', () => {
   $('tier-toggle').setAttribute('aria-pressed', next ? 'true' : 'false');
   renderTierToggle();
   if (next) loadQuota();
-  notify(next ? 'Coding tier on: heavy work, one daily request each time.' : 'Planning tier on: unlimited reasoning.');
+  notify(next ? uiText('tier.coding_on') : uiText('tier.planning_on'));
 });
 checkBrainHealth();
 setInterval(checkBrainHealth, 30000);

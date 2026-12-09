@@ -110,6 +110,7 @@ pub fn index() -> String {
         .replace("__NEON_SCRIPT__", include_str!("neon_ui.js"))
         .replace("__WALL_SCRIPT__", include_str!("wall_ui.js"))
         .replace("__ICONS_JSON__", &build_icons_json())
+        .replace("__I18N_JSON__", &mosh_i18n::bundle_json())
         .replace("__IC_BRAIN__", &ic("brain"))
         .replace("__IC_CHAT__", &ic("message-circle"))
         .replace("__IC_USERS__", &ic("users"))
@@ -130,7 +131,7 @@ mod tests {
     #[test]
     fn renders_monochrome_workspace_without_unresolved_placeholders() {
         let html = super::index();
-        for placeholder in ["__MARK__", "__STYLE__", "__SCRIPT__", "__ICONS_JSON__", "__IC_HOME__", "__IC_CUBE__", "__UI_FINGERPRINT__", "__SOURCE_REVISION__", "__APP_VERSION__", "__MARKDOWN_VENDOR__"] {
+        for placeholder in ["__MARK__", "__STYLE__", "__SCRIPT__", "__ICONS_JSON__", "__I18N_JSON__", "__IC_HOME__", "__IC_CUBE__", "__UI_FINGERPRINT__", "__SOURCE_REVISION__", "__APP_VERSION__", "__MARKDOWN_VENDOR__"] {
             assert!(!html.contains(placeholder), "unresolved {placeholder}");
         }
         assert!(html.contains("mosh-desk — Your AI workspace"));
