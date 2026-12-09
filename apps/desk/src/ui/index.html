@@ -95,6 +95,24 @@
           <button class="quick-action" data-tab="files">__IC_FOLDER__<span>Open project</span></button>
         </div>
       </div>
+
+      <!-- The preview panel: a produced page opens here, beside the conversation. -->
+      <aside class="preview-panel" id="preview-panel" aria-label="File preview" hidden>
+        <div class="preview-head">
+          <div class="preview-titles">
+            <span class="preview-title" id="preview-title">Preview</span>
+            <span class="preview-meta" id="preview-meta"></span>
+          </div>
+          <div class="preview-head-actions">
+            <button type="button" class="icon-btn" id="preview-wide" aria-label="Expand preview" aria-pressed="false" title="Expand">__IC_MAXIMIZE__</button>
+            <button type="button" class="icon-btn" id="preview-close" aria-label="Close preview" title="Close">__IC_CLOSE__</button>
+          </div>
+        </div>
+        <div class="preview-body" id="preview-body">
+          <iframe class="preview-frame" id="preview-frame" title="Preview" sandbox="allow-scripts allow-forms allow-modals" hidden></iframe>
+          <div class="preview-empty" id="preview-empty"></div>
+        </div>
+      </aside>
     </section>
 
     <!-- AGENTS VIEW -->
@@ -301,6 +319,7 @@
 const ICONS = __ICONS_JSON__;
 const I18N = __I18N_JSON__;
 __SCRIPT__
+__OUTPUT_SCRIPT__
 __NEON_SCRIPT__
 __WALL_SCRIPT__
 </script>

@@ -40,11 +40,14 @@ export function renderEmbeddedUi() {
   const icon = (name) => {
     if (custom[name]) return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${custom[name]}</svg>`;
     const location = path.join(root, '.cache/ui-tests/node_modules/lucide-static/icons', name + '.svg');
-    return fs.existsSync(location) ? fs.readFileSync(location, 'utf8').replace(/<!--.*?-->/gs, '') : '';
+    // A missing icon used to render as nothing at all, which looked like a layout bug in the
+    // screenshots rather than a missing dev dependency. Say so instead.
+    if (!fs.existsSync(location)) throw new Error(`Icon "${name}" is not vendored: run npm install lucide-static in .cache/ui-tests`);
+    return fs.readFileSync(location, 'utf8').replace(/<!--.*?-->/gs, '');
   };
   const list = source.match(/const ICONS_LIST:[\s\S]*?= &\[([\s\S]*?)\];/)[1];
   const icons = Object.fromEntries([...list.matchAll(/"([\w-]+)"/g)].map((m) => [m[1], icon(m[1])]));
-  let html = raw('HTML_TEMPLATE').replaceAll('__UI_FINGERPRINT__', 'fixture-not-a-binary').replaceAll('__SOURCE_REVISION__', 'fixture-not-a-binary').replaceAll('__APP_VERSION__', 'fixture').replaceAll('__MARK__', raw('MARK')).replace('__STYLE__', raw('STYLE')).replace('__MARKDOWN_VENDOR__', () => fs.readFileSync(path.join(root, 'apps/desk/src/vendor/markdown-it-15.0.3.min.js'), 'utf8')).replace('__SCRIPT__', () => raw('SCRIPT')).replace('__NEON_SCRIPT__', () => fs.readFileSync(path.join(root, 'apps/desk/src/neon_ui.js'), 'utf8')).replace('__WALL_SCRIPT__', () => fs.readFileSync(path.join(root, 'apps/desk/src/wall_ui.js'), 'utf8')).replace('__ICONS_JSON__', JSON.stringify(icons)).replace('__I18N_JSON__', () => JSON.stringify(readI18nBundle()));
+  let html = raw('HTML_TEMPLATE').replaceAll('__UI_FINGERPRINT__', 'fixture-not-a-binary').replaceAll('__SOURCE_REVISION__', 'fixture-not-a-binary').replaceAll('__APP_VERSION__', 'fixture').replaceAll('__MARK__', raw('MARK')).replace('__STYLE__', raw('STYLE')).replace('__MARKDOWN_VENDOR__', () => fs.readFileSync(path.join(root, 'apps/desk/src/vendor/markdown-it-15.0.3.min.js'), 'utf8')).replace('__SCRIPT__', () => raw('SCRIPT')).replace('__OUTPUT_SCRIPT__', () => fs.readFileSync(path.join(root, 'apps/desk/src/ui/output.js'), 'utf8')).replace('__NEON_SCRIPT__', () => fs.readFileSync(path.join(root, 'apps/desk/src/neon_ui.js'), 'utf8')).replace('__WALL_SCRIPT__', () => fs.readFileSync(path.join(root, 'apps/desk/src/wall_ui.js'), 'utf8')).replace('__ICONS_JSON__', JSON.stringify(icons)).replace('__I18N_JSON__', () => JSON.stringify(readI18nBundle()));
   for (const m of source.matchAll(/\.replace\("(__IC_\w+__)", &ic(?:_or)?\("([\w-]+)"/g)) html = html.replaceAll(m[1], icon(m[2]));
   if (/__[A-Z_]+__/.test(html)) throw new Error('Unresolved template replacement');
   return html;

@@ -97,7 +97,8 @@ function highlightCode(source, language) {
 markdown.renderer.rules.fence = (tokens, idx) => {
   const token = tokens[idx];
   const language = token.info.trim().split(/\s+/)[0] || 'text';
-  return `<div class="code-block"><div class="code-block-header"><span>${esc(language)}</span><div class="code-actions"><button type="button" class="msg-copy-btn" data-download-code="${esc(language)}" aria-label="Download code as a file">Download file</button><button type="button" class="msg-copy-btn" data-copy-code aria-label="Copy code">Copy code</button></div></div><pre tabindex="0" aria-label="${esc(language)} code"><code>${highlightCode(token.content, language)}</code></pre></div>`;
+  const label = typeof fenceLabel === 'function' ? fenceLabel(language) : esc(language);
+  return `<div class="code-block"><div class="code-block-header"><span class="code-lang">${esc(label)}</span><div class="code-actions"><button type="button" class="msg-copy-btn" data-copy-code aria-label="Copy code">Copy</button><button type="button" class="msg-copy-btn" data-download-code="${esc(language)}" aria-label="Save as a file">Save as file</button></div></div><pre tabindex="0" aria-label="${esc(label)} code"><code>${highlightCode(token.content, language)}</code></pre></div>`;
 };
 // Indented code gets the same copy affordance as fenced code, including while
 // a model is still streaming an unfinished fence.
@@ -159,139 +160,15 @@ async function copyChatContent(button, text) {
 //     -> mosh-desk (/agents local gateway) <-> mosh-brain (diamond/circle)
 //     -> Sequential local /agents/<id> capsules (one-by-one mechanics)
 //     -> Bezier merge curves -> Merge Junction (⊕) -> Merged Deliverable
-function renderIntegrationSvg(run) {
-  const agents = run.agents || [];
-  const n = Math.max(agents.length, 1);
-  const height = Math.max(185, 62 + n * 44);
-  const midY = Math.round(height / 2);
-  const skillCount = (run.skills || []).length;
-  const memCount = run.memory_turns_count || 0;
-  const isRunning = run.stage === 'downloading' || run.stage === 'running' || run.stage === 'merging';
-  const isReady = run.stage === 'ready';
-
-  const agentY = (i) => {
-    if (n === 1) return midY;
-    const span = Math.min(height - 64, (n - 1) * 44);
-    const start = midY - span / 2;
-    return Math.round(start + (i * span) / (n - 1));
-  };
-
-  let paths = '';
-  let agentShapes = '';
-
-  // Input -> Desk (/agents) connectors
-  const skillStroke = skillCount > 0 ? 'var(--text)' : 'var(--border-light)';
-  paths += `<path d="M 94,${midY - 28} C 118,${midY - 28} 118,${midY + 6} 142,${midY + 6}" fill="none" stroke="${skillStroke}" stroke-width="1.7" ${skillCount > 0 && isRunning ? 'class="svg-flow-active"' : ''}/>`;
-  paths += `<path d="M 94,${midY + 34} C 118,${midY + 34} 118,${midY + 16} 142,${midY + 16}" fill="none" stroke="var(--text)" stroke-width="1.7" ${isRunning ? 'class="svg-flow-active"' : ''}/>`;
-
-  // Desk (/agents) <-> Mosh Brain vertical link
-  paths += `<line x1="196" y1="54" x2="196" y2="${midY - 12}" stroke="var(--text)" stroke-width="1.8" stroke-dasharray="4 3" ${isRunning ? 'class="svg-flow-active"' : ''}/>`;
-
-  agents.forEach((ag, i) => {
-    const y = agentY(i);
-    const st = ag.status || 'pending';
-    let stroke = 'var(--border-light)';
-    let fill = 'var(--surface)';
-    let dot = 'var(--faint)';
-    let badge = ag.installed_now ? '/agents ✓' : 'GH ↓';
-    if (st === 'downloading') { stroke = 'var(--muted)'; dot = 'var(--muted)'; badge = 'GitHub ↓'; }
-    else if (st === 'ready_local') { stroke = 'var(--text)'; dot = 'var(--text)'; badge = '/agents ✓'; }
-    else if (st === 'running') { stroke = 'var(--text)'; fill = 'var(--surface-2)'; dot = 'var(--text)'; badge = ag.active_phase || 'running'; }
-    else if (st === 'done') { stroke = 'var(--text)'; fill = 'var(--surface-2)'; dot = 'var(--text)'; badge = 'merged ✓'; }
-    else if (st === 'error') { stroke = 'var(--text)'; dot = 'var(--text)'; badge = 'error'; }
-
-    const edgeActive = st === 'running' || st === 'downloading';
-    // Gateway /agents <-> Agent capsule
-    paths += `<path d="M 250,${midY + 10} C 280,${midY + 10} 280,${y} 308,${y}" fill="none" stroke="${stroke}" stroke-width="1.7" ${edgeActive ? 'class="svg-flow-active"' : ''}/>`;
-
-    // Sequential step arrow from agent i -> i+1
-    if (i + 1 < agents.length) {
-      const yNext = agentY(i + 1);
-      paths += `<line x1="382" y1="${y + 16}" x2="382" y2="${yNext - 16}" stroke="var(--border-light)" stroke-width="1.3" stroke-dasharray="2 2"/>`;
-    }
-
-    // Agent capsule -> Merge junction Bezier
-    const mergeStroke = st === 'done' || isReady ? 'var(--text)' : st === 'running' ? 'var(--text)' : 'var(--border)';
-    paths += `<path d="M 456,${y} C 495,${y} 495,${midY + 10} 528,${midY + 10}" fill="none" stroke="${mergeStroke}" stroke-width="1.8" ${st === 'running' || run.stage === 'merging' ? 'class="svg-flow-active"' : ''}/>`;
-
-    agentShapes += `
-      <g transform="translate(308, ${y - 16})">
-        <rect width="148" height="32" rx="8" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>
-        <circle cx="13" cy="16" r="4.5" fill="${dot}"/>
-        <text x="24" y="14" fill="var(--text)" font-size="10" font-weight="700" font-family="sans-serif">${i + 1}. ${esc(ag.id)}</text>
-        <text x="24" y="25" fill="var(--muted)" font-size="8.5" font-family="monospace">${esc(badge)}</text>
-      </g>`;
-  });
-
-  // Skill direct merge arc into Merge node when skills are attached
-  if (skillCount > 0) {
-    paths += `<path d="M 56,${midY - 44} C 220,6 440,6 544,${midY - 6}" fill="none" stroke="var(--muted)" stroke-width="1.3" stroke-dasharray="3 3"/>`;
-  }
-
-  const mergeColor = isReady ? 'var(--text)' : run.stage === 'merging' ? 'var(--text)' : 'var(--border-light)';
-  const outStroke = isReady ? 'var(--text)' : 'var(--border)';
-  const artCount = (run.artifacts || []).length;
-
-  return `
-  <svg viewBox="0 0 680 ${height}" role="img" aria-label="Mosh Desk integration and merge diagram">
-    ${paths}
-
-    <!-- Skill Hexagon Shape -->
-    <g transform="translate(18, ${midY - 46})">
-      <polygon points="14,0 62,0 76,18 62,36 14,36 0,18" fill="var(--surface)" stroke="${skillStroke}" stroke-width="1.5"/>
-      <text x="38" y="16" text-anchor="middle" fill="var(--text)" font-size="9" font-weight="700" font-family="sans-serif">SKILLS</text>
-      <text x="38" y="27" text-anchor="middle" fill="var(--muted)" font-size="8.5" font-family="monospace">${skillCount} file${skillCount === 1 ? '' : 's'}</text>
-    </g>
-
-    <!-- Local Memory Cylinder/Stack Shape -->
-    <g transform="translate(18, ${midY + 16})">
-      <rect x="2" y="6" width="72" height="28" rx="6" fill="var(--surface)" stroke="var(--text)" stroke-width="1.4"/>
-      <ellipse cx="38" cy="6" rx="36" ry="5" fill="var(--surface-2)" stroke="var(--text)" stroke-width="1.2"/>
-      <text x="38" y="21" text-anchor="middle" fill="var(--text)" font-size="8.5" font-weight="700" font-family="sans-serif">MEMORY</text>
-      <text x="38" y="30" text-anchor="middle" fill="var(--muted)" font-size="8" font-family="monospace">${memCount} saved</text>
-    </g>
-
-    <!-- Mosh Brain Diamond/Node -->
-    <g transform="translate(138, 12)">
-      <rect width="116" height="40" rx="20" fill="var(--surface-2)" stroke="var(--text)" stroke-width="1.6"/>
-      <polygon points="22,12 30,20 22,28 14,20" fill="var(--text)"/>
-      <text x="37" y="19" fill="var(--text)" font-size="10" font-weight="800" font-family="sans-serif">MOSH BRAIN</text>
-      <text x="37" y="30" fill="var(--muted)" font-size="8" font-family="monospace">planner + LLM</text>
-    </g>
-
-    <!-- Local mosh-desk /agents Gateway Hub -->
-    <g transform="translate(142, ${midY - 12})">
-      <rect width="108" height="44" rx="10" fill="var(--surface-2)" stroke="var(--text)" stroke-width="1.7"/>
-      <text x="54" y="18" text-anchor="middle" fill="var(--text)" font-size="9.5" font-weight="800" font-family="sans-serif">MOSH-DESK</text>
-      <text x="54" y="31" text-anchor="middle" fill="var(--text)" font-size="8.5" font-family="monospace">POST /agents</text>
-    </g>
-
-    <!-- Sequential Local /agents Capsules -->
-    ${agentShapes}
-
-    <!-- Merge Junction Shape (Concentric Ring + Inner Diamond) -->
-    <g transform="translate(544, ${midY + 10})">
-      <circle r="16" fill="var(--surface)" stroke="${mergeColor}" stroke-width="2"/>
-      <polygon points="0,-7 7,0 0,7 -7,0" fill="${mergeColor}"/>
-      <text x="0" y="28" text-anchor="middle" fill="var(--muted)" font-size="8" font-family="monospace">MERGE</text>
-    </g>
-
-    <line x1="560" y1="${midY + 10}" x2="588" y2="${midY + 10}" stroke="${outStroke}" stroke-width="2"/>
-
-    <!-- Final Merged Deliverable Shape -->
-    <g transform="translate(588, ${midY - 12})">
-      <rect width="78" height="44" rx="9" fill="${isReady ? 'var(--surface-2)' : 'var(--surface)'}" stroke="${outStroke}" stroke-width="1.6"/>
-      <text x="39" y="19" text-anchor="middle" fill="${isReady ? 'var(--text)' : 'var(--text)'}" font-size="9.5" font-weight="800" font-family="sans-serif">${isReady ? 'MERGED ✓' : 'OUTPUT'}</text>
-      <text x="39" y="31" text-anchor="middle" fill="var(--muted)" font-size="8" font-family="monospace">${artCount} file${artCount === 1 ? '' : 's'}</text>
-    </g>
-  </svg>`;
-}
-
-// Presentation is independent from transport: keep every received character,
-// reveal at a readable cadence, and bound the final animation tail to four seconds.
+// Pace of the streaming reveal, and the streams currently arriving. These sat right above this
+// function and were taken out by accident when the old SVG topology renderer was deleted.
 let streamSpeed = 'calm';
-try { const saved = localStorage.getItem('mosh-desk-stream-speed'); if (['calm', 'balanced', 'instant'].includes(saved)) streamSpeed = saved; } catch {}
+try {
+  const saved = localStorage.getItem('mosh-desk-stream-speed');
+  if (['calm', 'balanced', 'instant'].includes(saved)) streamSpeed = saved;
+} catch {}
 const liveStreams = new Map();
+
 function createStreamPresenter(onPaint, getRate = () => 60, initial = '') {
   let received = initial, visible = initial, characters = [], cursor = 0, timer = null;
   let ended = false, settled = false, immediate = false, deadline = null, lastTick = performance.now();
@@ -640,163 +517,10 @@ async function handleSkillFileInput(files) {
   renderPendingSkills();
 }
 
-function renderOrchestrationCard(msg, run) {
-  const isReady = run.stage === 'ready';
-  const stageLabels = {
-    proposal: 'Permission Required',
-    downloading: 'Downloading from GitHub',
-    running: 'Running via /agents',
-    merging: 'Merging Outputs',
-    ready: 'Merged & Ready',
-    cancelled: 'Cancelled',
-    error: 'Error',
-  };
-  const badgeText =
-    run.stage === 'proposal' && !run.needs_download_permission
-      ? 'Ready in /agents · Confirm Run'
-      : stageLabels[run.stage] || run.stage;
-
-  const missingList = (run.missing_agents || []).map((m) => `<code>/agents/${esc(m)}</code>`).join(', ');
-  const skillNames = (run.skills || []).map((s) => `<code>${esc(s.name)}</code>`).join(', ');
-
-  let permissionHtml = '';
-  if (run.stage === 'proposal') {
-    if (run.needs_download_permission) {
-      permissionHtml = `
-        <div class="perm-banner">
-          <b>GitHub Download Permission Needed:</b> Mosh Brain selected <b>${run.agents.length} agent(s)</b>${skillNames ? ` + skill(s) ${skillNames}` : ''}.
-          Missing from your local <code>/agents</code> folder: ${missingList}.<br/>
-          Grant permission to download them from <code>github.com/Nour-yahyaoui/mosh-workforce</code> into <code>/agents</code> and execute them one by one via <code>${esc(run.gateway_url)}</code>?
-          <div class="row" style="margin-top:10px">
-            <button class="btn" onclick="approveRun('${esc(msg.chatId || STATE.activeChatId)}', '${esc(run.id)}')">${ICONS['check'] || ''} Permit Download &amp; Run</button>
-            <button class="btn danger" onclick="cancelRun('${esc(msg.chatId || STATE.activeChatId)}', '${esc(run.id)}')">Cancel</button>
-          </div>
-        </div>`;
-    } else {
-      permissionHtml = `
-        <div class="perm-banner ready-local">
-          All <b>${run.agents.length} selected agent(s)</b> already exist in local <code>/agents</code>.
-          Each agent will run sequentially and send requests solely to <code>${esc(run.gateway_url)}</code> with saved local memory${skillNames ? ` + skill(s) ${skillNames}` : ''}.
-          <div class="row" style="margin-top:10px">
-            <button class="btn" onclick="approveRun('${esc(msg.chatId || STATE.activeChatId)}', '${esc(run.id)}')">${ICONS['play'] || ''} Run Agents One by One</button>
-            <button class="btn danger" onclick="cancelRun('${esc(msg.chatId || STATE.activeChatId)}', '${esc(run.id)}')">Cancel</button>
-          </div>
-        </div>`;
-    }
-  }
-
-  const agentCards = (run.agents || [])
-    .map((ag, idx) => {
-      const mechs = (ag.mechanics || [])
-        .map((m) => `<span class="mech-pill ${ag.active_phase === m.phase ? 'active' : ''}">${esc(m.phase)}</span>`)
-        .join('');
-      const locBadge = ag.installed_now
-        ? `<span class="tag ok">/agents/${esc(ag.id)} ✓</span>`
-        : `<span class="tag warn">GitHub ↓</span>`;
-      return `
-        <div class="orch-agent-box ${esc(ag.status)}">
-          <div class="orch-agent-top">
-            <span>${idx + 1}. ${ag.status === 'done' ? '✓ ' : ''}${esc(ag.name)}</span>
-            <span style="margin-left:auto">${locBadge}</span>
-          </div>
-          <div class="orch-agent-task">${esc(ag.task)}</div>
-          <div class="orch-mechanics">${mechs}</div>
-        </div>`;
-    })
-    .join('');
-
-  const logsHtml =
-    (run.logs || []).length > 0
-      ? `<div class="build-log">${run.logs
-          .map(
-            (l) =>
-              `<div class="log-line log-${esc(l.kind)}"><span class="log-kind">${esc(l.stage)}</span><span>${esc(l.text)}</span></div>`
-          )
-          .join('')}</div>`
-      : '';
-
-  const agentAccordions = (run.agents || [])
-    .filter((ag) => ag.output && ag.output.trim())
-    .map(
-      (ag, idx) => `
-      <details class="agent-output-acc" ${idx === run.agents.length - 1 ? 'open' : ''}>
-        <summary>
-          <span class="tag accent">Step ${idx + 1}</span>
-          <span>${esc(ag.name)} (<code>/agents/${esc(ag.id)}</code> → <code>POST /agents</code>)</span>
-        </summary>
-        <div class="acc-body">${renderMarkdown(ag.output)}</div>
-      </details>`
-    )
-    .join('');
-
-  const htmlArtifact = (run.artifacts || []).find((a) => a.lang === 'html');
-  const artifactsHtml =
-    (run.artifacts || []).length > 0
-      ? `<div class="artifacts-bar">
-          <b style="font-size:12px">Merged Workspace Files:</b>
-          ${run.artifacts
-            .map(
-              (a) =>
-                `<button class="btn sm ghost" onclick="openArtifactInFiles('workspace:${esc(a.name)}')">${ICONS['file-text'] || ''} ${esc(a.name)}</button>`
-            )
-            .join('')}
-          ${
-            htmlArtifact
-              ? `<button class="btn sm" onclick="toggleHtmlPreview('${esc(run.id)}', 'workspace:${esc(htmlArtifact.name)}')">${ICONS['eye'] || ''} Live Shop / UI Preview</button>`
-              : ''
-          }
-        </div>
-        <div id="preview-slot-${esc(run.id)}"></div>`
-      : '';
-
-  return `
-    <div class="orch-card" id="orch-${esc(run.id)}">
-      <div class="orch-head">
-        <div class="orch-head-top">
-          <span class="stage-badge stage-${esc(run.stage)}">${isReady ? '✓ ' : ''}${esc(badgeText)}</span>
-          <span class="tag accent">Gateway: POST /agents</span>
-          ${(run.skills || []).length ? `<span class="tag ok">${run.skills.length} skill(s)</span>` : ''}
-          <span class="tag" style="margin-left:auto;font-family:var(--mono)">${run.progress || 0}%</span>
-        </div>
-        <div class="progress"><div class="progress-bar" style="width:${run.progress || 0}%"></div></div>
-      </div>
-
-      <div class="svg-topology-wrap">
-        ${renderIntegrationSvg(run)}
-      </div>
-
-      <div class="orch-body">
-        <div class="orch-plan-grid">${agentCards}</div>
-        ${permissionHtml}
-        ${logsHtml}
-        ${artifactsHtml}
-        ${agentAccordions}
-      </div>
-    </div>`;
-}
-
-window.toggleHtmlPreview = async function(runId, fileKey) {
-  const slot = $('preview-slot-' + runId);
-  if (!slot) return;
-  if (slot.innerHTML.trim()) {
-    slot.innerHTML = '';
-    return;
-  }
-  const r = await fetch('/api/desk/local-file?key=' + encodeURIComponent(fileKey));
-  if (!r.ok) return;
-  const j = await r.json();
-  const iframe = document.createElement('iframe');
-  iframe.className = 'artifact-preview-frame';
-  iframe.setAttribute('sandbox', 'allow-scripts');
-  iframe.srcdoc = j.content || '';
-  slot.appendChild(iframe);
-};
-
-window.openArtifactInFiles = async function(fileKey) {
-  switchTab('files');
-  await loadFilesTab(fileKey);
-};
-
+// The orchestration card used to sit here: a stage badge, an SVG topology, a grid of agent
+// boxes with mechanics pills, a gateway URL, and a "Permit Download & Run" banner. It answered a
+// question nobody asked -- which agents exist -- instead of the one they did: what came out.
+// The chat renders `renderRun` from output.js now, and a page previews in the panel beside it.
 let renderedChatId = null;
 let deferredConversationPaint = false;
 document.addEventListener('selectionchange', () => {
@@ -838,7 +562,7 @@ function renderActiveChat(forceLatest = false) {
               <span class="role-pill">MOSH-DESK · ORCHESTRATOR</span>
               <span>${fmtTime(m.ts)}</span>
             </div>
-            ${renderOrchestrationCard({ chatId: chat.id, id: m.id }, m.run)}
+            ${renderRun({ chatId: chat.id, id: m.id }, m.run)}
           </div>`;
       }
       const live = liveStreams.get(chat.id + ':' + m.id);
