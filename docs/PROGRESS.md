@@ -3,6 +3,10 @@
 Phase status for the rebuild plan. A phase is only ticked when its "Done when" holds and
 CI is green on the branch.
 
+**Working with more than one session?** Read [SESSIONS.md](SESSIONS.md) first: it maps the
+phases to what is actually built, splits the code into four lanes with one owner each, and
+describes the branch → review → merge loop.
+
 | Task | What | Status |
 |---|---|---|
 | 1.1 | Cargo workspace; `server/` → `crates/mosh-server`, `mosh-desk/` → `apps/desk` | **done** (CI green `ff1c6f7`) |
