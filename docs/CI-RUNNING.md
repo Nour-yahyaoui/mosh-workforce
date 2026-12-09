@@ -1,4 +1,9 @@
-# Getting CI to run again
+# CI: what was wrong and what changed
+
+> **Resolved 2026-12-09.** The repository was made public, which gives unlimited Actions
+> minutes, and the pipeline has been green end to end since. The rest of this file is kept
+> because the reasoning still applies to any private repository on a blocked account, and
+> because the "what not to do" section is not specific to that incident.
 
 CI is the only Rust compiler this project has. When it cannot start, `main` has no
 verification at all — not a red build, an *absent* one, which is worse because a red build is

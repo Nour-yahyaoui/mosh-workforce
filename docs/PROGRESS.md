@@ -104,20 +104,33 @@ claim and the refusal in `crates/mosh-server/src/quota.rs`, the gate before any 
 request in `main.rs`, the read-only view at `GET /api/quota`, and its desk mirror at
 `GET /api/desk/brain-proxy/quota`.
 
-## CI cannot start (blocking, 2026-12-09)
+## CI runs again (2026-12-09)
 
-Every workflow run fails in about two seconds with *"the job was not started because recent
-account payments have failed or your spending limit needs to be increased."* The repository is
-private, private repositories are billed, and the account is blocked — so **nothing is
-compiled and `main` has no verification at all**. The options (settle billing, publish the repo
-for unlimited free minutes, or run the gate on a machine with a toolchain) are written up with
-the evidence in [CI-RUNNING.md](CI-RUNNING.md).
+The account block is gone: the repository was made public, and public repositories get
+unlimited Actions minutes, so there is nothing to bill. The pipeline is **green end to end**
+for the first time in this project's history — clippy, 147 workspace tests, both release
+binaries, the browser suites, account isolation against Postgres, the Neon review flow,
+the Groq failover regressions, and the end-to-end smoke test.
 
-Consequence worth stating plainly: the last commit that reached a compiler was `62e3f78`, which
-failed on one `DPAPI` reference. That is fixed, but the fix is unverified. `main` at `1208be3`
-has never been built.
+What that first real build found, which no amount of local checking had:
 
-## Open questions blocking later work
+- the desk could not be compiled at all in seven different ways, including a naming rule from
+  phase 6.1 that was wired to nothing;
+- a cross-origin write was accepted, because the loopback exemption in the new Host check had
+  been reused for the Origin check (fixed the same day, with tests that tie the two together);
+- two unit tests were measuring the wrong string and one was asserting a key that a security
+  change had correctly removed;
+- a run's `merged_summary` was built and then discarded, so a failed run answered by echoing
+  the question;
+- the live suite's preview test asserted against a file nothing had written, using a key
+  prefix the real reader does not accept;
+- the smoke test uploaded a skill and then asserted the file list was empty.
+
+`Cargo.lock` is now produced by CI (Q-0003): the `CI` workflow uploads the resolution it built
+and tested, and `lockfile.yml` commits it. It takes effect on `main`, because `workflow_run`
+only fires for workflows that live on the default branch.
+
+## Open questions blocking later work## Open questions blocking later work
 
 - ~~**Q-0001**~~ — answered: rebuild in place.
 - ~~**Q-0002**~~ — answered: the stale branches were deleted.

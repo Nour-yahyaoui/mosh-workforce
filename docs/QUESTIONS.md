@@ -7,7 +7,7 @@ Status key: **OPEN** (needs an answer) · **ANSWERED** (decision recorded, link 
 
 ---
 
-## Q-0006 — How should we unblock CI? (OPEN, blocking everything)
+## Q-0006 — How should we unblock CI? (ANSWERED — the repository is public)
 
 Every run fails in two seconds before any step executes: *"recent account payments have failed
 or your spending limit needs to be increased."* The repository is private and private Actions
@@ -75,7 +75,7 @@ duplicated JS table exists.
 
 ---
 
-## Q-0003 — Generate and commit `Cargo.lock`? (OPEN, blocked by Q-0006)
+## Q-0003 — Generate and commit `Cargo.lock`? (ANSWERED — CI generates, `lockfile.yml` commits)
 
 This environment cannot reach crates.io or `static.rust-lang.org`, so I cannot resolve the
 dependency graph here. Without a lockfile, every CI run resolves fresh, which makes the
