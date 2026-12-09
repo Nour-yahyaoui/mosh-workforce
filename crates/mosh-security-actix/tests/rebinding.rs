@@ -18,7 +18,9 @@ fn boundary(bind: &str, port: u16, declared: &str) -> web::Data<Boundary> {
         bind: bind.to_string(),
         port,
         auth_disabled: false,
-        origins: Origins::parse("https://mosh.example").expect("origin"),
+        // A declaration carries the parse result, not a parsed list: an operator typo is
+        // reported by the refusal rather than by this test unwrapping it.
+        origins: Origins::parse("https://mosh.example"),
         trusted_proxy: false,
     })
     .expect("a safe declaration");
