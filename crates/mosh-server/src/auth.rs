@@ -95,7 +95,7 @@ pub fn browser_write_allowed(req:&HttpRequest, hosts:&mosh_security::Hosts)->boo
     if let Some(origin)=req.headers().get("Origin") {
         return origin.to_str().ok()
             .and_then(mosh_security::Hosts::origin_host)
-            .is_some_and(|host| hosts.permits(Some(&host)));
+            .is_some_and(|host| hosts.permits_origin(Some(&host)));
     }
     // No Origin header at all: a same-origin navigation the browser labelled as such.
     req.headers().get("Sec-Fetch-Site").and_then(|v|v.to_str().ok())==Some("same-origin")

@@ -107,6 +107,29 @@ impl Hosts {
         self.allowed.iter().any(|name| name == &candidate)
     }
 
+    /// Is this the host of a page that this server is willing to accept a write from?
+    ///
+    /// **Strict, always** — the loopback exemption in [`Hosts::permits`] does not apply here, and
+    /// the difference is load-bearing. The two questions are not the same one:
+    ///
+    /// - [`Hosts::permits`] asks "was this request addressed to me?", and a loopback bind may
+    ///   answer "close enough" because an unreachable port is not worth a spelling argument.
+    /// - This asks "is the page that sent this a page I serve?", and a browser on the operator's
+    ///   machine can be showing *any* page. `Origin: https://evil.example` from a loopback-bound
+    ///   server is a malicious tab posting to a local service — the oldest CSRF there is.
+    ///
+    /// DNS rebinding is the same attack with a different first step: the attacker's name resolves
+    /// to this machine, the browser connects to `127.0.0.1`, and the `Host` header names the
+    /// attacker. Tolerating that `Host` is only safe *because* this function still refuses the
+    /// attacker's `Origin`. Remove one and the other stops holding.
+    pub fn permits_origin(&self, origin_host: Option<&str>) -> bool {
+        let Some(raw) = origin_host else {
+            return false;
+        };
+        let candidate = normalise(raw);
+        !candidate.is_empty() && self.allowed.iter().any(|name| name == &candidate)
+    }
+
     /// The host of an `Origin` header, reduced for comparison, or `None` when it is not a URL.
     ///
     /// This is what a cross-origin write check should compare against [`Hosts::permits`]

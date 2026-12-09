@@ -139,3 +139,33 @@ fn the_permitted_names_are_listed_for_the_log_line() {
         sorted
     });
 }
+
+// ------------------------------------------------ the origin check is not the Host check
+
+#[test]
+fn a_loopback_bind_still_refuses_a_foreign_origin() {
+    // This is the regression that shipped for one round and would have re-opened CSRF on every
+    // local install. `permits` tolerates any name on a loopback bind because the port is
+    // unreachable from the network; `permits_origin` must not, because the browser showing the
+    // evil page is on the operator's own machine and *can* reach 127.0.0.1.
+    //
+    // A server that accepted the first answer for the second question allowed
+    // `POST /api/desk/chats` with `Origin: https://evil.example` — a 200, and a new chat.
+    let hosts = Hosts::new("127.0.0.1", 3000, "");
+    assert!(hosts.permits(Some("anything.at.all")), "the Host exemption is expected");
+    assert!(!hosts.permits_origin(Some("evil.example")), "but a foreign page may not write");
+    assert!(!hosts.permits_origin(Some("evil.example:3000")));
+    assert!(!hosts.permits_origin(None));
+    // The desk's own pages still may.
+    assert!(hosts.permits_origin(Some("localhost:3000")));
+    assert!(hosts.permits_origin(Some("127.0.0.1:3000")));
+}
+
+#[test]
+fn a_rebound_name_is_refused_as_an_origin_on_a_public_bind_too() {
+    // The second half of the rebinding attack: even if the Host were tolerated, the Origin
+    // names the attacker and must be refused.
+    let hosts = public_hosts("mosh.example");
+    assert!(!hosts.permits_origin(Some("rebind.evil:8080")));
+    assert!(hosts.permits_origin(Some("mosh.example:8080")));
+}
