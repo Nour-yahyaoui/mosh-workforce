@@ -29,13 +29,14 @@ COPY crates/mosh-llm/Cargo.toml ./crates/mosh-llm/Cargo.toml
 COPY crates/mosh-memory/Cargo.toml ./crates/mosh-memory/Cargo.toml
 COPY crates/mosh-quota/Cargo.toml ./crates/mosh-quota/Cargo.toml
 COPY crates/mosh-sandbox/Cargo.toml ./crates/mosh-sandbox/Cargo.toml
+COPY crates/mosh-security/Cargo.toml ./crates/mosh-security/Cargo.toml
 COPY crates/mosh-server/Cargo.toml ./crates/mosh-server/Cargo.toml
 COPY crates/mosh-store/Cargo.toml ./crates/mosh-store/Cargo.toml
 COPY crates/mosh-tools/Cargo.toml ./crates/mosh-tools/Cargo.toml
 COPY crates/mosh-types/Cargo.toml ./crates/mosh-types/Cargo.toml
 # cargo-chef needs a source file to exist for each target; stubs are replaced later.
 RUN mkdir -p apps/desk/src crates/mosh-server/src \
-    && for c in agent billing i18n llm memory quota sandbox store tools types; do mkdir -p crates/mosh-$c/src; echo '' > crates/mosh-$c/src/lib.rs; done \
+    && for c in agent billing i18n llm memory quota sandbox security store tools types; do mkdir -p crates/mosh-$c/src; echo '' > crates/mosh-$c/src/lib.rs; done \
     && echo 'fn main() {}' > apps/desk/src/main.rs \
     && echo '' > apps/desk/src/lib.rs \
     && echo 'fn main() {}' > crates/mosh-server/src/main.rs \
