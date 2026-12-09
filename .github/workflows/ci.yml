@@ -19,9 +19,14 @@ jobs:
     runs-on: ubuntu-latest
 
     env:
+      # The integration suite deliberately runs the old anonymous mode, so it binds loopback:
+      # a public bind with authentication off is refused at startup (mosh-security, ADR 0009).
       MOSH_AUTH_DISABLED: "1"
       PORT: "8080"
-      BIND: 0.0.0.0
+      BIND: 127.0.0.1
+      # No cross-origin browser request is needed by this job. An empty list is strict, which is
+      # what we want the default to be.
+      MOSH_ALLOWED_ORIGINS: ""
       FILES_DIR: files
       RUST_LOG: info
       DATABASE_URL: postgres://mosh:mosh@127.0.0.1:5432/mosh?sslmode=disable

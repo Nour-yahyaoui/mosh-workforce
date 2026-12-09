@@ -156,11 +156,10 @@ pub async fn quota_status(
     req: actix_web::HttpRequest,
     state: web::Data<AppState>,
 ) -> HttpResponse {
-    let owner = crate::quota::owner_for(
-        header(&req, "x-mosh-account").as_deref(),
-        &header(&req, "x-mosh-visitor").unwrap_or_else(|| "anonymous".to_string()),
-    );
-    let plan = mosh_quota::Plan::parse(header(&req, "x-mosh-plan").as_deref());
+    // The meter reads the same identity the spend was charged to, or it reports someone else's
+    // remainder: the resolved account first, and the desk's claim only when there is none.
+    let owner = crate::chat_sse::chargeable_owner(&req).await;
+    let plan = crate::quota::current_plan();
     let status = state.meter.status(&owner, plan).await;
     HttpResponse::Ok()
         .insert_header(("Cache-Control", "no-store"))

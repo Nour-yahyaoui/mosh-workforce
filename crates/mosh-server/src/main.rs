@@ -9,6 +9,7 @@
 //! - `auth`         — the request gate, OAuth, and account-scoped workspaces.
 //! - `provider_routes` — provider and quota status.
 //! - `files`, `agent_routes`, `channels`, `wall` — files, agents/tools, WhatsApp, Arena Wall.
+//! - `boundary`     — CORS on an exact allow-list, security headers, per-client limit on chat.
 //!
 //! Money rule for anyone touching `chat_sse::chat`: a heavy request claims a daily grant
 //! *before* any provider is called, and a refusal is rendered by `quota::refusal`.
@@ -17,6 +18,7 @@ mod agent;
 mod agent_routes;
 mod agents;
 mod auth;
+mod boundary;
 mod brain;
 mod channels;
 mod chat_sse;
@@ -38,11 +40,12 @@ use actix_web::middleware::Logger;
 use actix_web::{get, web, App, HttpResponse, HttpServer};
 use serde::Deserialize;
 use serde_json::json;
-use actix_cors::Cors;
 
 pub struct AppState {
     /// Every configured provider, by role. Chat resolves its provider through this.
     pub providers: provider::Registry,
+    /// CORS, security headers and the per-client limit; read again by `chat_sse`.
+    pub boundary: web::Data<boundary::Boundary>,
     /// The free daily grant for heavy work.
     pub meter: quota::Meter,
     pub pool: std::sync::Arc<brain::KeyPool>,
@@ -156,8 +159,40 @@ async fn main() -> std::io::Result<()> {
     let workspace=mosh_desk::new_workspace(workspace_root.join("development"),workspace_registry.clone(),&workspace_brain,port).await?;
     let quota_policy = mosh_quota::Policy::from_env(|name| std::env::var(name).ok());
     let meter = quota::Meter::new(quota_policy, db.clone());
+    // Where this process is allowed to exist. A public bind with authentication switched off,
+    // or a plaintext origin on a public host, is refused here rather than served.
+    let runtime = mosh_security::Runtime::from_env(|name| std::env::var(name).ok())
+        .map_err(std::io::Error::other)?;
+    let limiter = mosh_security::RateLimit::from_env(|name| std::env::var(name).ok())
+        .map_err(std::io::Error::other)?;
+    for warning in runtime.warnings() {
+        log::warn!("{warning}");
+    }
+    if limiter.limit().is_none() {
+        log::warn!("MOSH_CHAT_RATE_LIMIT=off — POST /api/chat is unthrottled by client");
+    }
+    let boundary = web::Data::new(boundary::Boundary {
+        runtime,
+        limiter: std::sync::Mutex::new(limiter),
+        scripts: mosh_security::headers::Scripts::Inline,
+    });
+    let chat_limit = boundary
+        .limiter
+        .lock()
+        .ok()
+        .and_then(|limiter| limiter.limit())
+        .map(|limit| format!("{} per {}s", limit.requests, limit.window.as_secs()))
+        .unwrap_or_else(|| "off".to_string());
+    log::info!(
+        "Security boundary — profile {}, {} allowed origin(s), chat limit {}",
+        boundary.runtime.profile,
+        boundary.runtime.origins.origins().len(),
+        chat_limit
+    );
+
     let state = web::Data::new(AppState {
         providers,
+        boundary: boundary.clone(),
         meter,
         pool: std::sync::Arc::new(brain::KeyPool::new(keys, models)),
         model,
@@ -222,10 +257,13 @@ async fn main() -> std::io::Result<()> {
             .app_data(auth.clone())
             .configure(auth::routes)
             .wrap(actix_web::middleware::from_fn(auth::gate))
+            .app_data(boundary.clone())
             .app_data(wall.clone())
             .configure(wall::routes)
             .wrap(Logger::new("%a %U %s %D"))
-            .wrap(Cors::permissive())
+            // Outermost of the three: every response, including one the gate refuses, carries
+            // the security headers, and a flood is stopped before it reaches the gate.
+            .wrap(actix_web::middleware::from_fn(boundary::apply))
             .service(index)
             .service(health)
             .service(status)

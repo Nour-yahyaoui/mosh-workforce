@@ -16,7 +16,9 @@ describes the branch → review → merge loop.
 | 1.5 | Remove every `unwrap()`/`expect()` outside tests; `MoshError` with `thiserror` + `ResponseError` | **done** (25 → 1 documented invariant; `MoshError` in `mosh-types`) |
 | 1.6 | CI: fmt, clippy, tests, `cargo deny`, gitleaks, existing JS tests | **done** (deny advisory until a lockfile exists — ADR 0008) |
 | 1.7 | Dockerfile with a dependency cache layer (`cargo-chef`) | **done** (4 stages + a CI structural check; no image can be built here) |
-| 1.8 | `docs/DECISIONS.md`, `docs/QUESTIONS.md` | **done** (ADR 0001–0008, Q-0001–0003) |
+| 1.8 | `docs/DECISIONS.md`, `docs/QUESTIONS.md` | **done** (ADR 0001–0009, Q-0001–0003) |
+| 2.1 | Security policy as a tested crate: origin allow-list, response headers, rate limit, runtime mode | **done** — `mosh-security`: 32 rules across `tests/boundary.rs` and `tests/limits.rs`, ADR 0009 |
+| 2.2 | Wire the policy into the brain: CORS allow-list replaces `Cors::permissive()`, headers on every response, per-client limit on `/api/chat`, unsafe start refused | **done** — `boundary` middleware; the grant now belongs to the resolved account, not to a header (see `QUOTA.md`) |
 
 ## How the work is split now
 

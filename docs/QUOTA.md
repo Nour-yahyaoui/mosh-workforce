@@ -54,9 +54,19 @@ A grant belongs to a person, not a process:
 - no sign-in → `visitor:{browser fingerprint}`
 
 So one anonymous visitor cannot drain everyone else's share, and signing in does not hand a
-stranger someone else's remainder. The client passes `x-mosh-account`, `x-mosh-visitor` and
-`x-mosh-plan`; `/api/quota` reads them too, so the number a user sees is the number that
-governs their next request.
+stranger someone else's remainder.
+
+**The identity is resolved, not claimed.** With accounts enabled the owner is the account the
+gate authenticated from the bearer token, and the `x-mosh-account` header is ignored entirely —
+otherwise a signed-in visitor could spend another account's grant, or invent a fresh owner name
+per request and never run out. Only in account-less mode (the local desk) is the
+`x-mosh-visitor` header used, and it identifies one conversation.
+
+**The plan is not a header either.** It comes from `BILLING_ENABLED` (off by default, so free)
+via one function, `quota::current_plan`, used by both `/api/chat` and `/api/quota`. The
+`x-mosh-plan` header the desk used to send is gone: a client that can ask for `pro` is a client
+that has already upgraded itself. `/api/quota` and `/api/chat` compute the owner the same way,
+which is why the meter a user sees is the meter that governs their next request.
 
 ## Concurrency: a grant is claimed, never counted-then-used
 
