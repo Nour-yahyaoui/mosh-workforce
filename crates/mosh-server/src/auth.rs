@@ -4,6 +4,8 @@ use std::{collections::HashMap, sync::Arc, time::{Duration, Instant}};
 use actix_web::{cookie::{Cookie, SameSite}, get, post, web, HttpRequest, HttpResponse};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+
+use crate::AppState;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use tokio::sync::Mutex;
