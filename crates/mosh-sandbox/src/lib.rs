@@ -87,15 +87,27 @@ impl Jail {
         let path = Path::new(requested);
         let absolute = path.is_absolute();
         let mut candidate = if absolute { PathBuf::new() } else { self.root.clone() };
+        // Depth below the root for a relative path. A `..` at depth zero leaves the jail
+        // even when the resulting path does not exist yet, so it must be refused here
+        // rather than reported later as an unavailable path.
+        let mut depth: usize = 0;
         for component in path.components() {
             match component {
                 Component::CurDir => {}
-                Component::Normal(part) => candidate.push(part),
+                Component::Normal(part) => {
+                    candidate.push(part);
+                    depth += 1;
+                }
                 Component::ParentDir => {
-                    if !candidate.pop() {
+                    let escaped = if absolute { !candidate.pop() } else { depth == 0 };
+                    if escaped {
                         return Err(MoshError::Forbidden(format!(
                             "path escapes the jail: {requested}"
                         )));
+                    }
+                    if !absolute {
+                        candidate.pop();
+                        depth -= 1;
                     }
                 }
                 Component::RootDir => {
