@@ -511,9 +511,15 @@ jobs:
               # agent could answer. The desk must say so and write nothing. It used to fill the
               # gap with a hardcoded storefront, which is how a desk with no model still appeared
               # to ship a shop -- the lie this asserts against.
+              # `/api/desk/all-files` lists everything the desk can serve: files the brain already
+              # holds, skills this test uploaded, and anything an agent produced this run. Only the
+              # last is what this asserts about, so the first two are subtracted by prefix -- the
+              # same prefixes the list itself uses. A `workspace:` entry is a produced file and
+              # must not exist; that was the storefront lie.
               _, files_raw = req("http://127.0.0.1:3000/api/desk/all-files")
               files_list = json.loads(files_raw)["files"]
-              assert not files_list, f"a desk with no model wrote files: {files_list}"
+              produced = [f for f in files_list if f.startswith("workspace:")]
+              assert not produced, f"a desk with no model wrote files: {produced}"
 
               _, state_raw = req("http://127.0.0.1:3000/api/desk/state")
               desk_chats = json.loads(state_raw)["state"]["chats"]
