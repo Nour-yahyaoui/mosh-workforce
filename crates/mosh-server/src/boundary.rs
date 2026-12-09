@@ -6,7 +6,7 @@
 
 use mosh_security::headers::Scripts;
 
-pub use mosh_security_actix::{apply, Boundary};
+pub use mosh_security_actix::{apply, Boundary, PathLimits};
 
 /// Request headers the brain's clients send. `authorization` carries the bearer token; the
 /// `x-mosh-` headers identify the account and visitor a grant belongs to.
@@ -14,6 +14,8 @@ pub const ALLOWED_HEADERS: &str =
     "authorization, content-type, x-mosh-account, x-mosh-visitor, x-mosh-neon-intent";
 
 /// The only route that calls a model and spends a daily grant.
+///
+/// Patterns are matched by [`PathLimits`], so a future `/api/chat/{id}` would still count.
 pub const LIMITED: &[&str] = &["/api/chat"];
 
 /// Build the boundary from the environment, refusing an unsafe start.
@@ -46,7 +48,7 @@ pub fn from_env() -> std::io::Result<Boundary> {
         limiter: std::sync::Mutex::new(limiter),
         // The brain renders the desk's workspace page, which is one inline script.
         scripts: Scripts::Inline,
-        limited: LIMITED,
+        limited: PathLimits::new(LIMITED),
         allowed_headers: ALLOWED_HEADERS,
     })
 }

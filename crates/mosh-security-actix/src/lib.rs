@@ -32,11 +32,66 @@ pub struct Boundary {
     pub limiter: std::sync::Mutex<RateLimit>,
     /// Whether the pages this server renders need inline script.
     pub scripts: Scripts,
-    /// The subset of `paths` that may spend money and is therefore rate limited.
-    pub limited: &'static [&'static str],
+    /// Paths that may spend money and are therefore rate limited. Matched with
+    /// [`PathLimits::matches`], which understands `{param}` segments, because the desk's spending
+    /// routes carry a chat or run id and `req.path()` holds the id, not a placeholder.
+    pub limited: PathLimits,
     /// Cross-origin request headers a browser may send. `authorization` belongs here for any
     /// server that authenticates with a bearer token in a header.
     pub allowed_headers: &'static str,
+}
+
+/// A list of path patterns; `{name}` matches exactly one path segment.
+///
+/// The brain's routes are fixed strings (`/api/chat`), the desk's carry ids
+/// (`/api/desk/chats/{id}/send`). An exact-string comparison would silently match nothing and
+/// leave the spending routes unthrottled — a limit that never fires reads exactly like a limit
+/// that is working, which is why this is a type and not a convention.
+#[derive(Clone, Copy, Debug)]
+pub struct PathLimits(&'static [&'static str]);
+
+impl PathLimits {
+    /// Treat these patterns as limited.
+    pub const fn new(patterns: &'static [&'static str]) -> Self {
+        Self(patterns)
+    }
+
+    /// The patterns themselves, for logging and tests.
+    pub const fn patterns(&self) -> &'static [&'static str] {
+        self.0
+    }
+
+    /// Whether `path` matches any pattern. Whole segments only: `/api/chat` does not match
+    /// `/api/chatter`, and a pattern ending in `{id}` does not match a deeper path.
+    pub fn matches(&self, path: &str) -> bool {
+        self.0.iter().any(|pattern| pattern_matches(pattern, path))
+    }
+}
+
+/// `pattern` against `path`, segment by segment. `{name}` is one segment, anything else is
+/// literal. A trailing slash is ignored on both, so `/api/chat/` matches `/api/chat`.
+fn pattern_matches(pattern: &str, path: &str) -> bool {
+    let trim = |value: &str| value.trim_end_matches('/').to_string();
+    let (pattern, path) = (trim(pattern), trim(path));
+    let mut want = pattern.split('/');
+    let mut got = path.split('/');
+    loop {
+        match (want.next(), got.next()) {
+            (None, None) => return true,
+            (Some(""), Some("")) => continue,
+            (Some(part), Some(segment)) if is_placeholder(part) => {
+                if segment.is_empty() {
+                    return false;
+                }
+            }
+            (Some(part), Some(segment)) if part == segment => {}
+            _ => return false,
+        }
+    }
+}
+
+fn is_placeholder(segment: &str) -> bool {
+    segment.starts_with('{') && segment.ends_with('}') && segment.len() > 2
 }
 
 /// The methods both servers serve, plus the preflight method.
@@ -60,9 +115,7 @@ pub async fn apply(
         ));
     };
 
-    if req.method() == actix_web::http::Method::POST
-        && boundary.limited.iter().any(|path| req.path() == *path)
-    {
+    if req.method() == actix_web::http::Method::POST && boundary.limited.matches(req.path()) {
         if let Some(refusal) = limit_hit(&boundary, &req)? {
             return Ok(req.into_response(refusal));
         }
@@ -207,6 +260,49 @@ mod tests {
         assert_eq!(preflight_headers(BRAIN_HEADERS, Some("authorization, x-evil")), "");
         assert!(!requested_headers_allowed(BRAIN_HEADERS, "content-type, x-forwarded-for"));
         assert!(requested_headers_allowed(BRAIN_HEADERS, "Authorization, X-Mosh-Account"));
+    }
+
+    #[test]
+    fn a_limited_path_with_an_id_is_still_limited() {
+        let desk = PathLimits::new(&[
+            "/api/desk/chats/{id}/send",
+            "/api/desk/chats/{id}/stream",
+            "/api/desk/runs/{id}/execute",
+        ]);
+        // The routes as a browser calls them: the id is in the path, not a placeholder.
+        for path in [
+            "/api/desk/chats/7f3a/send",
+            "/api/desk/chats/7f3a/stream",
+            "/api/desk/runs/1/execute",
+            "/api/desk/chats/7f3a/send/",
+        ] {
+            assert!(desk.matches(path), "{path} spends money and must be limited");
+        }
+        // Everything that only looks like a spending route stays untouched.
+        for path in [
+            "/api/desk/chats/7f3a",
+            "/api/desk/chats/7f3a/send/now",
+            "/api/desk/chats//send",
+            "/api/desk/chats",
+            "/api/desk/runs/1/execute/",
+            "/health",
+        ] {
+            let expected = path == "/api/desk/runs/1/execute/";
+            assert_eq!(desk.matches(path), expected, "unexpected verdict for {path}");
+        }
+    }
+
+    #[test]
+    fn a_fixed_path_matches_only_itself_and_an_empty_list_matches_nothing() {
+        let brain = PathLimits::new(&["/api/chat"]);
+        assert!(brain.matches("/api/chat"));
+        assert!(brain.matches("/api/chat/"));
+        assert!(!brain.matches("/api/chatter"), "a prefix is not a match");
+        assert!(!brain.matches("/api/chat/42"), "a deeper path is not a match");
+        assert!(!brain.matches("/"));
+        // The failure this type exists to prevent: a limit that matches nothing.
+        assert!(!PathLimits::new(&[]).matches("/api/chat"));
+        assert_eq!(brain.patterns(), &["/api/chat"]);
     }
 
     #[test]

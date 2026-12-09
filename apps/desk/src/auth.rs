@@ -25,9 +25,13 @@ pub struct Auth{
     client:reqwest::Client,
 }
 impl Auth{
-    pub fn new()->std::io::Result<Self>{
+    /// `origin` is the address this desk answers on, worked out once by the caller from the bind
+    /// it actually listened on. It is not re-derived here from a default: a desk started on
+    /// another port, or on a wildcard bind, would otherwise compare the browser's real origin
+    /// against localhost:3000 and refuse the account's own writes.
+    pub fn new(origin:String)->std::io::Result<Self>{
         let brain=std::env::var("MOSH_BRAIN_URL").unwrap_or_else(|_|"https://mosh-workforce.onrender.com".into()).trim_end_matches('/').to_owned();
-        let origin=std::env::var("MOSH_DESK_PUBLIC_URL").unwrap_or_else(|_|"http://localhost:3000".into()).trim_end_matches('/').to_owned();
+        let origin=origin.trim_end_matches('/').to_owned();
         if !disabled(){for raw in [&brain,&origin]{let url=reqwest::Url::parse(raw).map_err(std::io::Error::other)?;if (url.scheme()!="https" && !(url.scheme()=="http"&&matches!(url.host_str(),Some("localhost"|"127.0.0.1")))) || !url.username().is_empty() || url.password().is_some() || url.query().is_some() || url.fragment().is_some(){return Err(std::io::Error::other("Auth URLs require HTTPS, or HTTP loopback only, and no credentials/query/fragment"));}}}
         let client=reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(15)).build().map_err(std::io::Error::other)?;
         Ok(Self{logins:Mutex::new(HashMap::new()),sessions:Mutex::new(HashMap::new()),accounts:Mutex::new(HashMap::new()),brain,origin,client})
