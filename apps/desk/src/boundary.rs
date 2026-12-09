@@ -195,11 +195,15 @@ mod tests {
         // A wildcard bind is reachable as localhost, and that is the name a person types.
         assert_eq!(own_origin("0.0.0.0", 3000), "http://localhost:3000");
         assert_eq!(own_origin("::", 3000), "http://localhost:3000");
-        assert_eq!(own_origin("127.0.0.1", 3001), "http://127.0.0.1:3001");
+        // Loopback is advertised as `localhost` on every spelling, because that is the name the
+        // documentation tells people to type -- and a browser files the sign-in cookie per host,
+        // so advertising the literal `127.0.0.1` while the docs say `localhost` is a login that
+        // fails at the last step.
+        assert_eq!(own_origin("127.0.0.1", 3001), "http://localhost:3001");
         assert_eq!(own_origin("192.168.1.20", 3000), "http://192.168.1.20:3000");
         // The desk's own origin must pass the very check that will judge its writes.
         let origins = mosh_security::Origins::parse(&own_origin("127.0.0.1", 3000));
-        assert!(origins.expect("a valid origin").permits(Some("http://127.0.0.1:3000")));
+        assert!(origins.expect("a valid origin").permits(Some("http://localhost:3000")));
     }
 
     #[test]
