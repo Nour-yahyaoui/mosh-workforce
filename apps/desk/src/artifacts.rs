@@ -75,7 +75,7 @@ pub fn from_answer(answer: &str, task: &str, agent: &str) -> Vec<Produced> {
     let mut fences = blocks(answer);
     // A page sorts first: when a model returns html, css and js for one small site, the page is
     // the thing a person opens, and the preview should default to it.
-    fences.sort_by_key(|block| !Kind::from_fence(&block.tag).map(Kind::is_page).unwrap_or(false));
+    fences.sort_by_key(|block| !Kind::from_fence(&block.tag).map(|(kind, _)| kind.is_page()).unwrap_or(false));
 
     for (index, block) in fences.iter().enumerate() {
         let Some((kind, ext)) = Kind::from_fence(&block.tag) else {

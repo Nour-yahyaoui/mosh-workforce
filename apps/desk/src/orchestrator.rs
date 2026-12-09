@@ -416,7 +416,7 @@ pub async fn handle_local_agent_gateway(
     }
 
     let answer =
-        call_mosh_brain_for_agent(storage, &manifest.brain_id, &manifest.id, &req.task, &ctx).await;
+        call_mosh_brain_for_agent(storage, &manifest.brain_id, &req.task, &ctx).await;
 
     // A stand-in report is not work: it must not reach the chat as an agent's output, and it
     // must never be mined for code. It is returned to the caller to be said plainly, once.
@@ -514,7 +514,6 @@ type AgentAnswer = Result<String, crate::offline::Reason>;
 async fn call_mosh_brain_for_agent(
     storage: &DeskStorage,
     brain_id: &str,
-    agent_id: &str,
     task: &str,
     context: &str,
 ) -> AgentAnswer {
