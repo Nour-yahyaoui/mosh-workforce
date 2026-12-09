@@ -182,6 +182,12 @@ export async function verifyOrchestrationCards(page, options = {}) {
     assert.match(await page.locator('#preview-empty').innerText(), /could not be read|no se pudo|نقراوه|نقرأ/i);
     await page.evaluate(() => closePreview());
   } finally {
+    // Remove the file this test wrote. A test that leaves a produced file in the data directory
+    // is indistinguishable from a desk that wrote one when no model answered — which is exactly
+    // what the end-to-end smoke test asserts against, in the same run, on the same disk.
+    if (dataDir) {
+      fs.rmSync(path.join(dataDir, 'workspaces', chat.id), { recursive: true, force: true });
+    }
     await releaseState();
     await page.evaluate(async (saved) => {
       STATE.activeChatId = saved.chatId;
