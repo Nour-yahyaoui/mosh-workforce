@@ -316,7 +316,17 @@ BILLING_ENABLED=false
 DATABASE_URL=postgres://...      # cloud; local mode will use SQLite
 MOSH_BRAIN_URL=http://127.0.0.1:8080
 MOSH_DESK_PORT=3000  MOSH_DESK_DATA_DIR=.mosh-desk  MOSH_AGENTS_DIR=agents
+MOSH_DESK_BIND=127.0.0.1          # default; 0.0.0.0 has to be asked for, and then the desk
+                                 # is Profile::Hosted: MOSH_AUTH_DISABLED=1 is refused
+MOSH_DESK_PUBLIC_URL=https://desk.example  # behind a proxy; also the origin the account
+                                 # gate compares a write's Origin against
 ```
+
+**The desk has the brain's boundary.** Both servers run one middleware
+(`mosh-security-actix`): the same preflight answer, the same header set, the same per-client
+limit. What each server declares is only its own limited paths and its own allowed headers — the
+desk's list deliberately has no `authorization`, because its page never holds a brain token.
+The desk's own origin is always allowed, so it can accept its own writes.
 
 Cost facts that shape design: an Arena key is a **one-time promotional pot with an expiry**,
 not a monthly allowance — order keys by expiry and spend the soonest-expiring first. Rate
