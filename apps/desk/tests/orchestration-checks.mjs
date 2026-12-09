@@ -158,7 +158,10 @@ export async function verifyOrchestrationCards(page, options = {}) {
       fs.mkdirSync(pageDir, { recursive: true });
       fs.writeFileSync(path.join(pageDir, 'pricing-page.html'),
         '<!doctype html><html><body><h1>A pricing page</h1></body></html>');
-      await page.evaluate((key) => openPreview(key, 'pricing-page.html'), `${chat.id}/pricing-page.html`);
+      // The real reader takes a key with a source prefix, which is what an artifact chip
+      // builds (`workspace:<chat>/<file>`). The mocked fixture answered any string, so a key
+      // without the prefix looked correct here and 404'd against the binary.
+      await page.evaluate((key) => openPreview(key, 'pricing-page.html'), `workspace:${chat.id}/pricing-page.html`);
       await page.waitForFunction(() => !document.getElementById('preview-panel').hidden, null, { timeout: 5000 });
       const preview = await page.evaluate(() => ({
         title: document.getElementById('preview-title').textContent,
