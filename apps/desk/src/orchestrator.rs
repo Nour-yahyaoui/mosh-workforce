@@ -415,8 +415,7 @@ pub async fn handle_local_agent_gateway(
     }
 
     let answer =
-        call_mosh_brain_for_agent(storage, &manifest.brain_id, &manifest.id, &req.task, &ctx, &skills)
-            .await;
+        call_mosh_brain_for_agent(storage, &manifest.brain_id, &manifest.id, &req.task, &ctx).await;
 
     // A stand-in report is not work: it must not reach the chat as an agent's output, and it
     // must never be mined for code. It is returned to the caller to be said plainly, once.
@@ -516,7 +515,6 @@ async fn call_mosh_brain_for_agent(
     agent_id: &str,
     task: &str,
     context: &str,
-    skills: &[SkillFile],
 ) -> AgentAnswer {
     let snap = storage.snapshot().await;
     let base = snap.brain_url.trim_end_matches('/');

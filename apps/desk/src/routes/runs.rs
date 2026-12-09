@@ -214,6 +214,14 @@ pub(crate) async fn execute_run_route(app: web::Data<AppState>, id: web::Path<St
                 Err(err) => {
                     run.agents[i].status = "error".to_string();
                     run.stage = "error".to_string();
+                    app.storage
+                        .audit(
+                            "agent.run",
+                            crate::storage::Outcome::Failed,
+                            &ag_id,
+                            &err,
+                        )
+                        .await;
                     let lid_err = app.storage.next_id().await;
                     orchestrator::append_run_log(&mut run, lid_err, &ag_id, "warn", &err);
                     sync_run_to_storage(&app.storage, &run).await;
