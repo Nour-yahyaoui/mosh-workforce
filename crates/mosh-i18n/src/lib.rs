@@ -136,8 +136,8 @@ pub fn format_tnd(millimes: i64) -> String {
 mod tests {
     use super::*;
 
-    fn sorted_keys(table: &[(&str, &str)]) -> Vec<&str> {
-        let mut found: Vec<&str> = table.iter().map(|entry| entry.0).collect();
+    fn sorted_keys(table: &[(&str, &str)]) -> Vec<String> {
+        let mut found: Vec<String> = table.iter().map(|entry| entry.0.to_string()).collect();
         found.sort_unstable();
         found
     }
