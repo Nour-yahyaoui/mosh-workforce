@@ -10,6 +10,7 @@ members = [
     "crates/mosh-quota",
     "crates/mosh-sandbox",
     "crates/mosh-security",
+    "crates/mosh-security-actix",
     "crates/mosh-server",
     "crates/mosh-store",
     "crates/mosh-tools",
@@ -28,7 +29,6 @@ authors = ["Nour-Yahyaoui"]
 [workspace.dependencies]
 actix-web = "4"
 actix-rt = "2"
-actix-cors = "0.7"
 actix-icons = "1.0"
 tokio = { version = "1", features = ["full"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream"] }
@@ -50,6 +50,7 @@ mosh-desk = { path = "apps/desk" }
 mosh-i18n = { path = "crates/mosh-i18n" }
 mosh-quota = { path = "crates/mosh-quota" }
 mosh-security = { path = "crates/mosh-security" }
+mosh-security-actix = { path = "crates/mosh-security-actix" }
 mosh-types = { path = "crates/mosh-types" }
 
 [profile.release]

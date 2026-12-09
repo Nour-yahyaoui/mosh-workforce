@@ -159,36 +159,8 @@ async fn main() -> std::io::Result<()> {
     let workspace=mosh_desk::new_workspace(workspace_root.join("development"),workspace_registry.clone(),&workspace_brain,port).await?;
     let quota_policy = mosh_quota::Policy::from_env(|name| std::env::var(name).ok());
     let meter = quota::Meter::new(quota_policy, db.clone());
-    // Where this process is allowed to exist. A public bind with authentication switched off,
-    // or a plaintext origin on a public host, is refused here rather than served.
-    let runtime = mosh_security::Runtime::from_env(|name| std::env::var(name).ok())
-        .map_err(std::io::Error::other)?;
-    let limiter = mosh_security::RateLimit::from_env(|name| std::env::var(name).ok())
-        .map_err(std::io::Error::other)?;
-    for warning in runtime.warnings() {
-        log::warn!("{warning}");
-    }
-    if limiter.limit().is_none() {
-        log::warn!("MOSH_CHAT_RATE_LIMIT=off — POST /api/chat is unthrottled by client");
-    }
-    let boundary = web::Data::new(boundary::Boundary {
-        runtime,
-        limiter: std::sync::Mutex::new(limiter),
-        scripts: mosh_security::headers::Scripts::Inline,
-    });
-    let chat_limit = boundary
-        .limiter
-        .lock()
-        .ok()
-        .and_then(|limiter| limiter.limit())
-        .map(|limit| format!("{} per {}s", limit.requests, limit.window.as_secs()))
-        .unwrap_or_else(|| "off".to_string());
-    log::info!(
-        "Security boundary — profile {}, {} allowed origin(s), chat limit {}",
-        boundary.runtime.profile,
-        boundary.runtime.origins.origins().len(),
-        chat_limit
-    );
+    // Refuses an unsafe start (public bind with authentication off) before serving anything.
+    let boundary = web::Data::new(boundary::from_env()?);
 
     let state = web::Data::new(AppState {
         providers,

@@ -13,7 +13,6 @@ path = "src/main.rs"
 
 [dependencies]
 actix-web = { workspace = true }
-actix-cors = { workspace = true }
 actix-icons = { workspace = true }
 tokio = { workspace = true }
 reqwest = { workspace = true }
@@ -28,3 +27,5 @@ env_logger = { workspace = true }
 sha2 = { workspace = true }
 sqlx = { workspace = true }
 mosh-i18n = { workspace = true }
+mosh-security = { workspace = true }
+mosh-security-actix = { workspace = true }

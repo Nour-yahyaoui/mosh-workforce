@@ -20,10 +20,10 @@ mod proxies;
 mod ui;
 mod sse;
 mod brain_link;
+mod boundary;
 
 use std::path::PathBuf;
 
-use actix_cors::Cors;
 use actix_web::web::Bytes;
 use actix_web::{web, App, HttpServer};
 use serde_json::Value;
@@ -73,8 +73,8 @@ fn handle_cli(args: &[String]) -> std::io::Result<bool> {
 // Main Entrypoint
 // ============================================================================
 
-async fn bind_workspace(port: u16) -> std::io::Result<std::net::TcpListener> {
-    match std::net::TcpListener::bind(("0.0.0.0", port)) {
+async fn bind_workspace(bind: &str, port: u16) -> std::io::Result<std::net::TcpListener> {
+    match std::net::TcpListener::bind((bind, port)) {
         Ok(listener) => Ok(listener),
         Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => {
             let running = match reqwest::Client::builder()
@@ -110,33 +110,36 @@ pub async fn run() -> std::io::Result<()> {
     }
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
 
-    let port: u16 = std::env::var("MOSH_DESK_PORT")
-        .or_else(|_| std::env::var("PORT"))
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(3000);
-
-    let listener = bind_workspace(port).await?;
+    let port = boundary::configured_port();
+    let bind = boundary::configured_bind();
+    let listener = bind_workspace(&bind, port).await?;
     let (data_dir, agents_dir, registry_dir) = resolve_paths();
     let storage = DeskStorage::init(data_dir.clone(), agents_dir.clone(), registry_dir).await?;
 
     log::info!("{}", build_info::description());
     log::info!(
-        "mosh-desk listening on http://0.0.0.0:{} (local /agents dir: {}, gateway: http://127.0.0.1:{}/agents)",
-        port,
-        agents_dir.display(),
-        port
+        "mosh-desk listening on http://{bind}:{port} (local /agents dir: {}, gateway: http://127.0.0.1:{port}/agents)",
+        agents_dir.display()
     );
 
     let shared = web::Data::new(AppState { storage, hosted:false, port, neon: neon::NeonState::new(), wall: wall::DeskWall::new() });
 
-    let auth=web::Data::new(auth::Auth::new()?);
+    // Refuses an unsafe start (a reachable bind with authentication off) before serving anything.
+    // One origin, worked out from the bind that was actually opened, is what the boundary allows,
+    // what the CSP declares, and what the account gate compares a write's Origin against.
+    let origin = boundary::own_origin(&bind, port);
+    let boundary = web::Data::new(boundary::from_env(bind.clone(), port, origin.clone())?);
+
+    let auth=web::Data::new(auth::Auth::new(origin.clone())?);
     HttpServer::new(move || {
         App::new()
+            .app_data(boundary.clone())
             .app_data(auth.clone())
             .configure(auth::routes)
             .wrap(actix_web::middleware::from_fn(auth::gate))
-            .wrap(Cors::permissive())
+            // Outermost: every response, including one the gate refuses, carries the security
+            // headers, and a flood is stopped before it reaches the gate.
+            .wrap(actix_web::middleware::from_fn(boundary::apply))
             .app_data(shared.clone())
             .app_data(web::JsonConfig::default().limit(4 * 1024 * 1024))
             .service(routes::system::serve_ui)
@@ -250,7 +253,7 @@ mod tests {
             let body = r#"{"service":"mosh-desk","status":"ok"}"#;
             socket.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body).as_bytes()).await.unwrap();
         });
-        let error = bind_workspace(port).await.unwrap_err();
+        let error = bind_workspace("127.0.0.1", port).await.unwrap_err();
         server.await.unwrap();
         assert_eq!(error.kind(), std::io::ErrorKind::AddrInUse);
         assert!(error.to_string().contains("older mosh-desk"));

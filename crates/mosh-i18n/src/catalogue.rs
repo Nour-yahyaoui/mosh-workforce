@@ -1,10 +1,13 @@
 //! The message catalogue: one table per language, identical keys everywhere.
 //!
-//! Entries are plain `("key", "value")` pairs, one per line — the browser test
-//! fixture reads these tables straight out of this file so the page under test
-//! carries the real catalogue. Keep that shape. The parity tests in `lib.rs` fail
-//! the build if a key exists in one language but not another, or if a translation
-//! drops a `{placeholder}` the English string uses.
+//! Entries are plain `("key", "value")` pairs, one per line — the browser test fixture reads
+//! these tables straight out of this file, so the page under test carries the real catalogue.
+//! Keep that shape. The parity tests in `lib.rs` fail the build if a key exists in one language
+//! but not another, or if a translation drops a `{placeholder}` the English string uses.
+//!
+//! Lines stay under 100 columns because `rustfmt` enforces that here; a translation too long for
+//! one line is shortened rather than wrapped, since wrapping would break the one-pair-per-line
+//! shape the fixture depends on.
 
 /// English: the base table and the fallback of [`crate::t`].
 #[rustfmt::skip]
@@ -22,14 +25,14 @@ pub(crate) static EN: &[(&str, &str)] = &[
 /// French, as Tunisia writes it.
 #[rustfmt::skip]
 pub(crate) static FR: &[(&str, &str)] = &[
-    ("tier.heavy_title", "Travail lourd : utilise une de vos requêtes de codage quotidiennes"),
+    ("tier.heavy_title", "Travail lourd : une de vos requêtes de codage par jour"),
     ("tier.planning_title", "Planification et raisonnement : illimités"),
     ("tier.coding_label", "Codage"),
     ("tier.planning_label", "Planification"),
-    ("tier.requests_left", "{left} sur {allowance} requêtes de codage restantes aujourd'hui"),
-    ("tier.no_requests_left", "Plus de requêtes de codage — réinitialisation à minuit ({resets_at})"),
-    ("tier.coding_on", "Niveau codage activé : travail lourd, une requête quotidienne à chaque fois."),
-    ("tier.planning_on", "Niveau planification activé : raisonnement illimité."),
+    ("tier.requests_left", "{left} sur {allowance} requêtes restantes aujourd'hui"),
+    ("tier.no_requests_left", "Plus de requêtes — retour à minuit ({resets_at})"),
+    ("tier.coding_on", "Codage activé : travail lourd, une requête par jour."),
+    ("tier.planning_on", "Planification activée : raisonnement illimité."),
 ];
 
 /// Modern Standard Arabic.
@@ -40,20 +43,20 @@ pub(crate) static AR: &[(&str, &str)] = &[
     ("tier.coding_label", "برمجة"),
     ("tier.planning_label", "تخطيط"),
     ("tier.requests_left", "تبقّى {left} من {allowance} طلب برمجة اليوم"),
-    ("tier.no_requests_left", "لا تبقّى طلبات برمجة — يُعاد الضبط عند منتصف الليل ({resets_at})"),
-    ("tier.coding_on", "تفعيل مستوى البرمجة: عمل ثقيل، طلب واحد يوميًا في كل مرة."),
-    ("tier.planning_on", "تفعيل مستوى التخطيط: استدلال بلا حدود."),
+    ("tier.no_requests_left", "لا تبقّى طلبات — يُعاد الضبط عند منتصف الليل ({resets_at})"),
+    ("tier.coding_on", "تفعيل البرمجة: عمل ثقيل، طلب واحد يوميًا."),
+    ("tier.planning_on", "تفعيل التخطيط: استدلال بلا حدود."),
 ];
 
 /// Derja: Tunisian Arabic in Arabic script.
 #[rustfmt::skip]
 pub(crate) static DERJA: &[(&str, &str)] = &[
-    ("tier.heavy_title", "خدمة تقيلة: تاخد واحد من طلبات البرمجة اليومية متاعك"),
+    ("tier.heavy_title", "خدمة تقيلة: تاخد واحد من طلبات البرمجة اليومية"),
     ("tier.planning_title", "الخطط والتفكير: بلا حدود"),
     ("tier.coding_label", "برمجة"),
     ("tier.planning_label", "خطط"),
     ("tier.requests_left", "باقي {left} من {allowance} طلب برمجة اليوم"),
-    ("tier.no_requests_left", "ما بقاش طلبات برمجة — يرجع للصفر على نص الليل ({resets_at})"),
-    ("tier.coding_on", "البرمجة ولّات مفعّلة: خدمة تقيلة، طلب واحد في النهار في كل مرة."),
+    ("tier.no_requests_left", "ما بقاش طلبات — يرجع للصفر على نص الليل ({resets_at})"),
+    ("tier.coding_on", "البرمجة ولّات مفعّلة: خدمة تقيلة، طلب في النهار."),
     ("tier.planning_on", "الخطط ولّات مفعّلة: تفكير بلا حدود."),
 ];

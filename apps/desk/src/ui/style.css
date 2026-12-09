@@ -823,6 +823,33 @@ dialog::backdrop { background: #0008; backdrop-filter: blur(4px); }.dialog-head 
   background: currentColor;
   transition: width 0.25s ease;
 }
+.language-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-inline-start: auto;
+  padding: 2px;
+  border: 1px solid var(--line, rgba(127, 127, 127, 0.28));
+  border-radius: 999px;
+}
+.language-picker button {
+  min-width: 26px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted, inherit);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.6;
+  cursor: pointer;
+}
+.language-picker button:hover { color: var(--fg, inherit); }
+.language-picker button:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+.language-picker button.active {
+  color: var(--fg, inherit);
+  background: rgba(127, 127, 127, 0.14);
+}
 @media (prefers-reduced-motion: reduce) {
   .tier-toggle, .tier-meter-bar > i { transition: none; }
 }
