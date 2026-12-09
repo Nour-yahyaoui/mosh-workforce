@@ -1532,28 +1532,88 @@ compWrap.addEventListener('drop', (e) => {
 });
 
 // ---- i18n (crates/mosh-i18n → ui.rs → index.html) --------------------------
-// The catalogue arrives as `const I18N = {catalogue, direction}`; ui.rs builds it
-// from the same tables the Rust API reads, so screen and crate cannot drift apart.
-// Language comes from the browser, exactly like Lang::from_tag: "ar-TN" is Arabic.
-function uiLanguage(lang = navigator.language) {
-  const base = String(lang || 'en').split(/[-_]/)[0].toLowerCase();
-  return ['ar', 'fr', 'en', 'derja'].includes(base) ? base : 'en';
+// The catalogue arrives as `const I18N = {catalogue, direction}`; ui.rs builds it from the
+// same tables the Rust API reads, so screen and crate cannot drift apart.
+//
+// **Derja has to be chosen, because no browser will ever ask for it.** A browser reports a
+// primary subtag — "ar", "ar-TN", "fr" — and never a dialect name, so detection can reach
+// Arabic but never Derja. The order is: `?lang=` in the URL, then the remembered choice, then
+// what the browser implies. `ar-TN` stays Arabic on purpose: `Lang::from_tag` in mosh-i18n
+// maps it the same way, and the screen and the crate must not disagree about a tag.
+const UI_LANGUAGES = ['en', 'fr', 'ar', 'derja'];
+const LANGUAGE_STORAGE_KEY = 'mosh-desk-language';
+
+function storedLanguage() {
+  try {
+    const value = localStorage.getItem(LANGUAGE_STORAGE_KEY);
+    return UI_LANGUAGES.includes(value) ? value : '';
+  } catch {
+    return '';
+  }
 }
 
-function uiText(key, lang = navigator.language) {
+function requestedLanguage() {
+  try {
+    return new URLSearchParams(location.search).get('lang') || '';
+  } catch {
+    return '';
+  }
+}
+
+/// The language to render in: an explicit choice, else the tag the browser implies.
+function uiLanguage(lang) {
+  const candidate = lang ?? (requestedLanguage() || storedLanguage() || navigator.language);
+  const base = String(candidate || 'en').split(/[-_]/)[0].toLowerCase();
+  return UI_LANGUAGES.includes(base) ? base : 'en';
+}
+
+function uiText(key, lang) {
   const catalogue = I18N?.catalogue || {};
-  return catalogue[uiLanguage(lang)]?.[key] ?? catalogue.en?.[key] ?? key;
+  const chosen = uiLanguage(lang);
+  return catalogue[chosen]?.[key] ?? catalogue.en?.[key] ?? key;
 }
 
-function uiTextFmt(key, vars, lang = navigator.language) {
+function uiTextFmt(key, vars, lang) {
   let text = uiText(key, lang);
   for (const [name, value] of Object.entries(vars)) text = text.replaceAll(`{${name}}`, String(value));
   return text;
 }
 
-function uiDirection(lang = navigator.language) {
+function uiDirection(lang) {
   return I18N?.direction?.[uiLanguage(lang)] || 'ltr';
 }
+
+/// Remember the choice and re-render the parts of the page that are translated so far.
+function setUiLanguage(language) {
+  if (!UI_LANGUAGES.includes(language)) return;
+  try { localStorage.setItem(LANGUAGE_STORAGE_KEY, language); } catch {}
+  const direction = uiDirection(language);
+  document.documentElement.lang = language;
+  document.documentElement.dir = direction;
+  renderTierToggle(language);
+  renderLanguagePicker(language);
+}
+
+/// The language control: four buttons that show which language is in force.
+function renderLanguagePicker(language = uiLanguage()) {
+  const picker = $('language-picker');
+  if (!picker) return;
+  for (const button of picker.querySelectorAll('button[data-language]')) {
+    const chosen = button.dataset.language === language;
+    button.setAttribute('aria-pressed', chosen ? 'true' : 'false');
+    button.classList.toggle('active', chosen);
+  }
+  picker.dir = uiDirection(language);
+}
+
+document.addEventListener('click', (event) => {
+  const button = event.target.closest?.('button[data-language]');
+  if (button) setUiLanguage(button.dataset.language);
+});
+
+// Page-level direction matters as soon as the choice is known, not only inside the meter.
+document.documentElement.lang = uiLanguage();
+document.documentElement.dir = uiDirection();
 
 // ---- Tier control ---------------------------------------------------------
 // The message goes to "planning" or "coding". Coding is heavy work (code, diffs,
@@ -1562,7 +1622,7 @@ function tierSelected() {
   return $('tier-toggle')?.getAttribute('aria-pressed') === 'true';
 }
 
-function renderTierToggle(lang = navigator.language) {
+function renderTierToggle(lang = uiLanguage()) {
   const toggle = $('tier-toggle'), label = $('tier-label');
   if (!toggle || !label) return;
   const coding = tierSelected();
@@ -1572,7 +1632,7 @@ function renderTierToggle(lang = navigator.language) {
   label.dir = uiDirection(lang);
 }
 
-function renderTierMeter(quota, lang = navigator.language) {
+function renderTierMeter(quota, lang = uiLanguage()) {
   const wrap = $('tier-meter'), fill = $('tier-meter-fill'), text = $('tier-meter-text');
   if (!wrap || !fill || !text || !quota) return;
   wrap.hidden = false;
@@ -1602,6 +1662,7 @@ $('tier-toggle')?.addEventListener('click', () => {
   const next = !tierSelected();
   $('tier-toggle').setAttribute('aria-pressed', next ? 'true' : 'false');
   renderTierToggle();
+  renderLanguagePicker();
   if (next) loadQuota();
   notify(next ? uiText('tier.coding_on') : uiText('tier.planning_on'));
 });
