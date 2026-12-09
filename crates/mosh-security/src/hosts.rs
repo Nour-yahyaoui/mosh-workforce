@@ -42,10 +42,20 @@ impl Hosts {
         let loopback = super::profile::is_loopback_bind(bind);
 
         let mut allowed: Vec<String> = Vec::new();
+        // A name declared without a port is a name on every port this process serves, so the
+        // qualified spelling is recorded too. A browser sends `Host: mosh.example:8080` when the
+        // page behind a proxy is on a non-default port, and refusing that while accepting
+        // `mosh.example` would refuse real traffic for a spelling difference.
         let mut push = |name: String| {
             let name = normalise(&name);
-            if !name.is_empty() && !allowed.contains(&name) {
-                allowed.push(name);
+            if name.is_empty() {
+                return;
+            }
+            let qualified = (!has_port(&name)).then(|| format!("{name}:{port}"));
+            for candidate in std::iter::once(name).chain(qualified) {
+                if !allowed.contains(&candidate) {
+                    allowed.push(candidate);
+                }
             }
         };
 
@@ -113,6 +123,12 @@ impl Hosts {
         }
         Some(normalise(authority))
     }
+}
+
+/// Does this already carry a port? An IPv6 literal's own colons do not count, which is why the
+/// suffix has to be numeric rather than merely present.
+fn has_port(name: &str) -> bool {
+    matches!(name.rsplit_once(':'), Some((host, port)) if !host.is_empty() && port.chars().all(|c| c.is_ascii_digit()))
 }
 
 /// One spelling for every name, so a comparison never depends on how it was written.
