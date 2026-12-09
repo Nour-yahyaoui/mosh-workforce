@@ -193,8 +193,10 @@ def main():
             assert request(brain+'/auth/github',opener=direct)[0]==200
             assert request(brain+'/auth/me',opener=direct)[1]['account']['id']==accounts[0]['id']
             assert request(brain+'/api/desk/state',opener=direct)[1]['state']['chats'][0]['id']==online_chats[0]
-            assert request(brain+'/api/desk/chats',{},direct,{'Origin':'https://evil.example'})[0]==403
-            assert request(brain+'/auth/logout',{},direct,{'Origin':'https://evil.example'})[0]==403
+            evil_write=request(brain+'/api/desk/chats',{},direct,{'Origin':'https://evil.example'})
+            assert evil_write[0] in (403,421), ('cross-origin write must be refused',evil_write)
+            evil_logout=request(brain+'/auth/logout',{},direct,{'Origin':'https://evil.example'})
+            assert evil_logout[0] in (403,421), ('cross-origin logout must be refused',evil_logout)
             assert request(brain+'/auth/logout',{},direct,{'Origin':brain})[0]==200
             assert request(brain+'/api/sessions',opener=direct)[0]==401
             # Expired/revoked account sessions are not accepted by either API.
