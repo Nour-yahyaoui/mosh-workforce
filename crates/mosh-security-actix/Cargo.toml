@@ -1,0 +1,14 @@
+[package]
+name = "mosh-security-actix"
+description = "The mosh-security request boundary as an Actix middleware, shared by the brain and the desk."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+mosh-security = { workspace = true }
+actix-web = { workspace = true }
+serde_json = { workspace = true }
+log = { workspace = true }

@@ -10,6 +10,7 @@ members = [
     "crates/mosh-quota",
     "crates/mosh-sandbox",
     "crates/mosh-security",
+    "crates/mosh-security-actix",
     "crates/mosh-server",
     "crates/mosh-store",
     "crates/mosh-tools",
@@ -50,6 +51,7 @@ mosh-desk = { path = "apps/desk" }
 mosh-i18n = { path = "crates/mosh-i18n" }
 mosh-quota = { path = "crates/mosh-quota" }
 mosh-security = { path = "crates/mosh-security" }
+mosh-security-actix = { path = "crates/mosh-security-actix" }
 mosh-types = { path = "crates/mosh-types" }
 
 [profile.release]

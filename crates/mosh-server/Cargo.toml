@@ -15,6 +15,7 @@ path = "src/main.rs"
 mosh-desk = { workspace = true }
 mosh-quota = { workspace = true }
 mosh-security = { workspace = true }
+mosh-security-actix = { workspace = true }
 mosh-types = { workspace = true }
 actix-web = { workspace = true }
 actix-rt = { workspace = true }
