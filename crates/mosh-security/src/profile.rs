@@ -78,9 +78,9 @@ impl Runtime {
             true => Profile::Local,
             false => Profile::Hosted,
         };
-        let origins = declaration.origins.map_err(|problem| {
-            Refusal(format!("MOSH_ALLOWED_ORIGINS is invalid: {problem}"))
-        })?;
+        let origins = declaration
+            .origins
+            .map_err(|problem| Refusal(format!("MOSH_ALLOWED_ORIGINS is invalid: {problem}")))?;
 
         if profile == Profile::Hosted {
             if declaration.auth_disabled {
@@ -149,10 +149,7 @@ pub fn is_loopback_bind(bind: &str) -> bool {
         return true;
     }
     // A bracketed or bare IPv6 literal, or an IPv4 literal.
-    let host = bind
-        .strip_prefix('[')
-        .and_then(|rest| rest.split(']').next())
-        .unwrap_or(bind);
+    let host = bind.strip_prefix('[').and_then(|rest| rest.split(']').next()).unwrap_or(bind);
     match host.parse::<std::net::IpAddr>() {
         Ok(address) => address.is_loopback(),
         Err(_) => host == "localhost",

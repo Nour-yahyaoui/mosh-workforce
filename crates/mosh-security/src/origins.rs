@@ -33,7 +33,7 @@ impl Origin {
         }
         if raw == "*" {
             return Err(
-                "a wildcard origin is not allowed: list each browser origin exactly".to_string(),
+                "a wildcard origin is not allowed: list each browser origin exactly".to_string()
             );
         }
         let (scheme, rest) = raw
@@ -47,9 +47,7 @@ impl Origin {
             return Err(format!("{raw}: an origin needs a host"));
         }
         if rest.contains('/') || rest.contains('?') || rest.contains('#') {
-            return Err(format!(
-                "{raw}: an origin has no path, query or fragment — that is a URL"
-            ));
+            return Err(format!("{raw}: an origin has no path, query or fragment — that is a URL"));
         }
         if rest.contains('@') {
             return Err(format!("{raw}: an origin has no credentials"));
@@ -58,9 +56,8 @@ impl Origin {
             // A bare IPv6 literal in brackets keeps its colon; only treat a trailing
             // `:digits` as a port.
             Some((host, port)) if port.chars().all(|c| c.is_ascii_digit()) && !port.is_empty() => {
-                let port: u16 = port
-                    .parse()
-                    .map_err(|_| format!("{raw}: {port} is not a valid port"))?;
+                let port: u16 =
+                    port.parse().map_err(|_| format!("{raw}: {port} is not a valid port"))?;
                 (host, Some(port))
             }
             _ => (rest, None),
