@@ -20,10 +20,10 @@ mod proxies;
 mod ui;
 mod sse;
 mod brain_link;
+mod boundary;
 
 use std::path::PathBuf;
 
-use actix_cors::Cors;
 use actix_web::web::Bytes;
 use actix_web::{web, App, HttpServer};
 use serde_json::Value;
@@ -130,13 +130,19 @@ pub async fn run() -> std::io::Result<()> {
 
     let shared = web::Data::new(AppState { storage, hosted:false, port, neon: neon::NeonState::new(), wall: wall::DeskWall::new() });
 
+    // Refuses an unsafe start (a reachable bind with authentication off) before serving anything.
+    let boundary = web::Data::new(boundary::from_env()?);
+
     let auth=web::Data::new(auth::Auth::new()?);
     HttpServer::new(move || {
         App::new()
+            .app_data(boundary.clone())
             .app_data(auth.clone())
             .configure(auth::routes)
             .wrap(actix_web::middleware::from_fn(auth::gate))
-            .wrap(Cors::permissive())
+            // Outermost: every response, including one the gate refuses, carries the security
+            // headers, and a flood is stopped before it reaches the gate.
+            .wrap(actix_web::middleware::from_fn(boundary::apply))
             .app_data(shared.clone())
             .app_data(web::JsonConfig::default().limit(4 * 1024 * 1024))
             .service(routes::system::serve_ui)
