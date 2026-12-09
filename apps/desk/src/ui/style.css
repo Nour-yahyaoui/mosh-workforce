@@ -479,7 +479,7 @@ body { font-size: 14px; }
 .submit-command svg { width: 21px; height: 21px; }
 .submit-command:hover { opacity: .8; transform: translateY(-1px); }
 .submit-command:disabled { opacity: .35; cursor: wait; transform: none; }
-.composer-hint { display: flex; justify-content: space-between; gap: 10px; font-size: 10px; color: var(--faint); padding: 1px 16px 0; }
+.composer-hint { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 10px; color: var(--faint); padding: 1px 16px 0; }
 .is-home .composer-hint { visibility: hidden; height: 0; padding: 0; }
 .is-home .composer-wrap:focus-within .composer-hint { visibility: visible; }
 .quick-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin: 22px auto 0; max-width: 820px; }
@@ -709,17 +709,15 @@ dialog::backdrop { background: #0008; backdrop-filter: blur(4px); }.dialog-head 
    the bottom padding, top-aligned 8px up, so it never overlaps the composer's border or
    its buttons and never steals height from the transcript. */
 .composer-tier {
-  /* This row used to be absolutely positioned into the composer's bottom padding, where the
-     first line of the keyboard hint already sat: the two printed over each other, and the
-     language picker ran off the edge on a phone. It is a normal row of the composer now, so it
-     takes the height it needs and the composer grows. */
-  position: static;
-  display: flex;
+  /* One row under the composer. This control used to be absolutely positioned into the
+     composer's own padding, where the first line of the keyboard hint already sat -- the two
+     printed over each other, and in Arabic the row ran off the edge. It is inline at the start
+     of the hint line now: one row of height instead of two, and nothing to overlap. */
+  display: inline-flex;
   align-items: center;
   gap: 10px;
   margin: 0;
   flex-wrap: wrap;
-  justify-content: flex-start;
 }
 .tier-toggle {
   display: inline-flex;
@@ -937,4 +935,14 @@ dialog::backdrop { background: #0008; backdrop-filter: blur(4px); }.dialog-head 
 /* On the home screen the composer floats in the middle of the page: there is no bottom padding
    for an absolutely-placed row to sit in, so the tier chips printed over the placeholder. They
    belong to a conversation, where the row exists. */
+/* The home screen has no conversation, so the row that governs one has nothing to govern. */
 .chat-main.is-home .composer-tier { display: none; }
+
+/* The row under the composer holds real controls now, where it used to hold two lines of text.
+   They are sized to a hint's height rather than a button's, so the transcript keeps the space. */
+.composer-hint { padding: 0 16px; }
+.composer-tier { gap: 8px; }
+.tier-toggle { padding: 1px 8px 1px 7px; font-size: 11px; line-height: 1.5; }
+.language-picker { padding: 0 1px; border-color: transparent; }
+.language-picker button { min-width: 22px; padding: 0 4px; font-size: 10.5px; line-height: 1.6; }
+.composer-hint > span { line-height: 1.6; }

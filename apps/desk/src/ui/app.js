@@ -98,7 +98,7 @@ markdown.renderer.rules.fence = (tokens, idx) => {
   const token = tokens[idx];
   const language = token.info.trim().split(/\s+/)[0] || 'text';
   const label = typeof fenceLabel === 'function' ? fenceLabel(language) : esc(language);
-  return `<div class="code-block"><div class="code-block-header"><span class="code-lang">${esc(label)}</span><div class="code-actions"><button type="button" class="msg-copy-btn" data-copy-code aria-label="Copy code">Copy</button><button type="button" class="msg-copy-btn" data-download-code="${esc(language)}" aria-label="Save as a file">Save as file</button></div></div><pre tabindex="0" aria-label="${esc(label)} code"><code>${highlightCode(token.content, language)}</code></pre></div>`;
+  return `<div class="code-block"><div class="code-block-header"><span class="code-lang">${esc(label)}</span><div class="code-actions"><button type="button" class="msg-copy-btn" data-copy-code>Copy</button><button type="button" class="msg-copy-btn" data-download-code="${esc(language)}">Save as file</button></div></div><pre tabindex="0" aria-label="${esc(label)} code"><code>${highlightCode(token.content, language)}</code></pre></div>`;
 };
 // Indented code gets the same copy affordance as fenced code, including while
 // a model is still streaming an unfinished fence.

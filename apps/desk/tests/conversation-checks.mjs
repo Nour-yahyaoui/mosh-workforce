@@ -37,7 +37,8 @@ export async function verifyConversation(page, directory) {
   assert.equal(await page.locator('.md ol ul li').count(), 1);
   assert.equal(await page.locator('.md table th').count(), 2);
   assert.equal(await page.locator('.md blockquote').count(), 1);
-  assert.equal(await page.locator('.code-block-header span').textContent(), 'javascript');
+  // The header names the language for a person, not for a highlighter: "JavaScript", not "js".
+  assert.equal(await page.locator('.code-block-header .code-lang').textContent(), 'JavaScript');
   assert.equal(await page.locator('.code-block code').textContent(), code);
   assert.equal(await page.locator('.md img, .md script, .md [onerror], .md a[href^="javascript:"]').count(), 0);
   assert.equal(await page.evaluate(() => window.__unsafeMarkdown), undefined);

@@ -71,23 +71,25 @@
             <span class="composer-toolbar-label">Skills &amp; context</span>
             <button type="button" class="submit-command" id="send-btn" aria-label="Send message" title="Send message">__IC_ARROW__</button>
           </div>
-          <div class="composer-tier">
-            <button type="button" class="tier-toggle" id="tier-toggle" aria-pressed="false" title="Route this message to the coding tier for heavy work">
-              <span class="tier-dot" aria-hidden="true"></span>
-              <span id="tier-label">Planning</span>
-            </button>
-            <span class="tier-meter" id="tier-meter" hidden>
-              <span class="tier-meter-bar"><i id="tier-meter-fill"></i></span>
-              <span id="tier-meter-text" class="hint"></span>
-            </span>
-            <div class="language-picker" id="language-picker" role="group" aria-label="Language">
-              <button type="button" data-language="en" aria-pressed="true">EN</button>
-              <button type="button" data-language="fr" aria-pressed="false">FR</button>
-              <button type="button" data-language="ar" aria-pressed="false">ع</button>
-              <button type="button" data-language="derja" aria-pressed="false" title="Derja">TN</button>
+          <div class="composer-hint" id="composer-help">
+            <div class="composer-tier">
+              <button type="button" class="tier-toggle" id="tier-toggle" aria-pressed="false" title="Route this message to the coding tier for heavy work">
+                <span class="tier-dot" aria-hidden="true"></span>
+                <span id="tier-label">Planning</span>
+              </button>
+              <span class="tier-meter" id="tier-meter" hidden>
+                <span class="tier-meter-bar"><i id="tier-meter-fill"></i></span>
+                <span id="tier-meter-text" class="hint"></span>
+              </span>
+              <div class="language-picker" id="language-picker" role="group" aria-label="Language">
+                <button type="button" data-language="en" aria-pressed="true">EN</button>
+                <button type="button" data-language="fr" aria-pressed="false">FR</button>
+                <button type="button" data-language="ar" aria-pressed="false">ع</button>
+                <button type="button" data-language="derja" aria-pressed="false" title="Derja">TN</button>
+              </div>
             </div>
+            <span>Enter to send · Shift + Enter for a new line</span>
           </div>
-          <div class="composer-hint" id="composer-help"><span>Attach skills with the sparkle or drop files here</span><span>Enter to send · Shift + Enter for a new line</span></div>
         </div>
         <div class="quick-actions" id="quick-actions">
           <button class="quick-action" id="create-agent-action">__IC_ZAP__<span>Create agent</span></button>
