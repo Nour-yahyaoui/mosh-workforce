@@ -14,6 +14,9 @@
 //! - **What may this process do at all?** [`Runtime`] refuses a load-bearing unsafe
 //!   combination at startup — a public bind is not the right place to discover that
 //!   authentication was switched off.
+//! - **Is the request even addressed to us?** [`Hosts`] is the `Host` header allow-list.
+//!   Without it, "the Origin matches the Host" is a tautology an attacker satisfies with
+//!   their own DNS name.
 //!
 //! Doc comments here describe behaviour; every rule has a test in `tests/policy.rs`
 //! written before the code it checks.
@@ -26,11 +29,13 @@
 //! the rules can be tested without a server and reused by the desk.
 
 pub mod headers;
+pub mod hosts;
 pub mod origins;
 pub mod profile;
 pub mod rate_limit;
 
 pub use headers::Header;
+pub use hosts::Hosts;
 pub use origins::{Origin, Origins};
 pub use profile::{Profile, Runtime};
 pub use rate_limit::{Limit, RateLimit, REFUSAL_CODE};

@@ -19,6 +19,10 @@ use actix_web::http::header::{
 use actix_web::middleware::Next;
 use actix_web::{web, HttpResponse};
 use mosh_security::headers::{headers, Policy, Scripts, Secure};
+
+/// Re-exported so a caller constructing a [`Boundary`] does not have to reach into
+/// `mosh-security` for the page-scripting policy.
+pub use mosh_security::headers::Scripts as PageScripts;
 use mosh_security::profile::client_ip;
 use mosh_security::rate_limit::REFUSAL_CODE;
 use mosh_security::{Profile, RateLimit, Runtime};
@@ -39,6 +43,10 @@ pub struct Boundary {
     /// Cross-origin request headers a browser may send. `authorization` belongs here for any
     /// server that authenticates with a bearer token in a header.
     pub allowed_headers: &'static str,
+    /// The names a request's `Host` header may carry. Checked before any handler runs, because
+    /// every cross-origin decision downstream compares the browser's `Origin` against this same
+    /// header — and an attacker who points their own DNS name at this server controls both.
+    pub hosts: mosh_security::Hosts,
 }
 
 /// A list of path patterns; `{name}` matches exactly one path segment.
@@ -114,6 +122,19 @@ pub async fn apply(
                 .json(json!({ "error": "security boundary not configured" })),
         ));
     };
+
+    // Is this request even addressed to us? A `Host` we do not answer to is the signature of
+    // DNS rebinding: the attacker's name resolves here, so the browser sends it in both `Host`
+    // and `Origin`, and the comparison every downstream check makes would agree with itself.
+    if !boundary.hosts.permits(req.headers().get("host").and_then(|v| v.to_str().ok())) {
+        let host = req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("");
+        log::warn!("request refused: Host {host:?} is not one of this server's names");
+        return Ok(req.into_response(
+            HttpResponse::MisdirectedRequest()
+                .insert_header(("Cache-Control", "no-store"))
+                .json(json!({ "error": "request Host is not served here" })),
+        ));
+    }
 
     if req.method() == actix_web::http::Method::POST && boundary.limited.matches(req.path()) {
         if let Some(refusal) = limit_hit(&boundary, &req)? {

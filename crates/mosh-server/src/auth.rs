@@ -77,14 +77,38 @@ fn cookie(name:&str,value:String,seconds:i64)->Cookie<'static> {
     Cookie::build(name.to_owned(),value).path("/").http_only(true).same_site(SameSite::Lax).secure(secure).max_age(actix_web::cookie::time::Duration::seconds(seconds)).finish()
 }
 fn error(message:&str)->HttpResponse {HttpResponse::BadRequest().insert_header(("Cache-Control","no-store")).json(json!({"error":message}))}
-pub fn browser_write_allowed(req:&HttpRequest)->bool {
+/// May a browser perform this write?
+///
+/// The bearer case is a caller, not a browser, and is decided by the token.
+///
+/// The browser case used to compare the `Origin` host against the request's own `Host` header.
+/// That comparison contains its own answer: an attacker who points `rebind.evil` at this server
+/// gets the victim's browser to send *both* headers naming `rebind.evil`, so they agree and the
+/// write is allowed. It proved only that the attacker's page was on the attacker's host.
+///
+/// Now the `Origin`'s host has to be a name **this server answers to** — the same allow-list the
+/// middleware enforces on `Host`, so the two can never be played against each other. A loopback
+/// bind accepts its own names as before (see [`mosh_security::Hosts`]), because a port reachable
+/// only from the operator's machine is not reachable by an attacker's DNS.
+pub fn browser_write_allowed(req:&HttpRequest, hosts:&mosh_security::Hosts)->bool {
     if req.headers().get("Authorization").and_then(|v|v.to_str().ok()).is_some_and(|s|s.starts_with("Bearer ")) {return true;}
     if let Some(origin)=req.headers().get("Origin") {
-        let host=req.headers().get("Host").and_then(|v|v.to_str().ok()).unwrap_or("");
-        return origin.to_str().ok().and_then(|v|reqwest::Url::parse(v).ok()).is_some_and(|u|u.host_str().is_some_and(|h| match u.port(){Some(p)=>format!("{h}:{p}")==host,None=>h==host}));
+        return origin.to_str().ok()
+            .and_then(mosh_security::Hosts::origin_host)
+            .is_some_and(|host| hosts.permits(Some(&host)));
     }
+    // No Origin header at all: a same-origin navigation the browser labelled as such.
     req.headers().get("Sec-Fetch-Site").and_then(|v|v.to_str().ok())==Some("same-origin")
 }
+/// The host allow-list this process was started with.
+///
+/// Fails closed: a write with no boundary in app data is refused rather than judged against a
+/// list that does not exist. A missing boundary is a wiring bug, and the honest answer to a
+/// wiring bug is "no".
+fn hosts_of(req:&HttpRequest)->Option<mosh_security::Hosts> {
+    req.app_data::<web::Data<crate::boundary::Boundary>>().map(|boundary|boundary.hosts.clone())
+}
+
 #[derive(Deserialize)]
 struct Start {return_to:Option<String>,challenge:Option<String>,desk_state:Option<String>}
 #[get("/auth/github")]
@@ -154,7 +178,8 @@ async fn me(req:HttpRequest,auth:web::Data<Auth>)->HttpResponse {
 }
 #[post("/auth/logout")]
 async fn logout(req:HttpRequest,auth:web::Data<Auth>)->HttpResponse {
-    if !browser_write_allowed(&req){return HttpResponse::Forbidden().finish();}
+    let Some(hosts)=hosts_of(&req) else{return HttpResponse::InternalServerError().json(json!({"error":"security boundary not configured"}))};
+    if !browser_write_allowed(&req,&hosts){return HttpResponse::Forbidden().finish();}
     if let Some(account)=auth.identify(&req).await{
         // Never hold the shared account-cache lock while closing database pools.
         let workspace=auth.accounts.lock().await.get(&account.id).map(|state|state.workspace.clone());
@@ -189,7 +214,10 @@ pub async fn gate(mut req:actix_web::dev::ServiceRequest,next:actix_web::middlew
     if !crate::auth::disabled() && (!public || req.path()=="/") {
         let Some(auth)=req.app_data::<web::Data<crate::auth::Auth>>().cloned() else{return Ok(req.into_response(HttpResponse::InternalServerError().json(json!({"error":"Server configuration error"}))))};
         let Some(account)=auth.identify(req.request()).await else{return Ok(req.into_response(HttpResponse::Unauthorized().insert_header(("Cache-Control","no-store")).json(json!({"error":"Continue with GitHub","login_url":"/auth/github"}))));};
-        if !matches!(*req.method(),actix_web::http::Method::GET|actix_web::http::Method::HEAD|actix_web::http::Method::OPTIONS) && !crate::auth::browser_write_allowed(req.request()){return Ok(req.into_response(HttpResponse::Forbidden().finish()));}
+        if !matches!(*req.method(),actix_web::http::Method::GET|actix_web::http::Method::HEAD|actix_web::http::Method::OPTIONS) {
+            let Some(hosts)=crate::auth::hosts_of(req.request()) else{return Ok(req.into_response(HttpResponse::InternalServerError().json(json!({"error":"security boundary not configured"}))))};
+            if !crate::auth::browser_write_allowed(req.request(),&hosts){return Ok(req.into_response(HttpResponse::Forbidden().finish()));}
+        }
         if req.path().starts_with("/webhook/") || req.path().starts_with("/api/wall/") || req.path().starts_with("/api/desk/wall/") || req.path()=="/start-wall" {return Ok(req.into_response(HttpResponse::Forbidden().json(json!({"error":"Legacy shared integrations are disabled in account mode"}))));}
         let Some(base)=req.app_data::<web::Data<AppState>>().cloned() else{return Ok(req.into_response(HttpResponse::InternalServerError().json(json!({"error":"Server configuration error"}))))};
         let scoped=crate::auth::scoped(&auth,&base,&account).await.map_err(actix_web::error::ErrorInternalServerError)?;
