@@ -62,11 +62,15 @@ impl Jail {
         for part in missing {
             resolved.push(part);
         }
+        self.contains(&resolved)?;
         Ok(resolved)
     }
 
     /// Build the path lexically under the root. This catches `..` escapes and Windows
     /// syntax before any filesystem lookup, so a missing file cannot hide an escape.
+    /// Containment is deliberately checked later, on the canonical result: a lexical
+    /// candidate may still contain a symlink or an aliased root path (macOS `/tmp` is a
+    /// symlink to `/private/tmp`), and refusing the alias would break a real machine.
     fn lexical(&self, requested: &str) -> MoshResult<PathBuf> {
         if requested.is_empty() {
             return Err(MoshError::InvalidInput("path is empty".to_string()));
@@ -110,7 +114,6 @@ impl Jail {
                 }
             }
         }
-        self.contains(&candidate)?;
         Ok(candidate)
     }
 

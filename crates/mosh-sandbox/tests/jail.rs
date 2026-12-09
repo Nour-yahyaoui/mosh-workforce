@@ -133,6 +133,41 @@ fn a_symlink_that_points_inside_is_accepted() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn a_jail_created_through_a_symlink_still_resolves_paths() {
+    let real = TempRoot::new();
+    real.file("src/main.rs", "fn main() {}\n");
+    let holder = TempRoot::new();
+    let link = holder.path.join("linkroot");
+    std::os::unix::fs::symlink(&real.path, &link).expect("create the symlinked root");
+    let jail = Jail::new(&link).expect("create the jail through the symlink");
+    assert_eq!(
+        jail.resolve("src/main.rs").expect("relative inside"),
+        real.canonical("src/main.rs")
+    );
+    let absolute = link.join("src/main.rs");
+    let requested = absolute.to_str().expect("the temporary path is UTF-8");
+    assert_eq!(
+        jail.resolve(requested).expect("absolute through the symlink"),
+        real.canonical("src/main.rs")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_directory_symlink_out_of_the_jail_is_refused_for_writes() {
+    let root = TempRoot::new();
+    let outside = TempRoot::new();
+    let link = root.path.join("that-dir");
+    std::os::unix::fs::symlink(&outside.path, &link).expect("create the symlink");
+    let jail = root.jail();
+    assert!(matches!(
+        jail.resolve_for_write("that-dir/new.txt"),
+        Err(MoshError::Forbidden(_))
+    ));
+}
+
 #[test]
 fn windows_style_paths_are_refused_on_every_platform() {
     let root = TempRoot::new();
