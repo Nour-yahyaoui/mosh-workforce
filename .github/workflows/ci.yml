@@ -202,7 +202,6 @@ jobs:
               "apps/desk/src/orchestrator.rs": 835,
               "apps/desk/src/storage.rs": 444,
               "crates/mosh-server/src/agent.rs": 683,
-              "crates/mosh-server/src/main.rs": 800,
           }
           for f, n, limit in bad:
               if f not in GRANDFATHERED:

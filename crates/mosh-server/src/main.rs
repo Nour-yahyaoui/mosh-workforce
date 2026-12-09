@@ -1,22 +1,17 @@
 //! Mosh — Leader Brain. A raw Actix-web server.
 //!
-//! - `POST /api/chat`  : streaming chat. Tries models before rotating up to six Groq API keys,
-//!   streams the reply back word-by-word over SSE. History is kept in memory
-//!   and persisted to NeonDB.
-//! - `GET /api/file`   : returns a file. Text files are streamed to the UI,
-//!   highlighted and animated word by word; binary files are downloaded.
-//! - `GET /`           : the shared Rust-embedded workspace (mosh-desk).
+//! This file is now only the composition root: configuration, shared state, the route mount
+//! list, and the logging that says what came up. Each route group owns its own file.
 //!
-//! Agents:
-//! - `GET  /webhook/whatsapp`        — WhatsApp webhook verification handshake
-//! - `POST /webhook/whatsapp`        — inbound WhatsApp messages (support agent)
-//! - `GET  /api/agents/status`       — agent configuration + liveness
-//! - `POST /api/agents/support/test` — generate a support reply (dev helper)
-//! - `POST /api/agents/research`     — run a research query, return a report
+//! - `chat_sse`     — `POST /api/chat` (streaming, and the one route that spends money) and
+//!   the session routes it creates.
+//! - `planner`      — `POST /api/orchestrate/plan`, model plan with a heuristic fallback.
+//! - `auth`         — the request gate, OAuth, and account-scoped workspaces.
+//! - `provider_routes` — provider and quota status.
+//! - `files`, `agent_routes`, `channels`, `wall` — files, agents/tools, WhatsApp, Arena Wall.
 //!
-//! Tools:
-//! - `GET  /api/tools`            — list all registered tools
-//! - `POST /api/tools/{id}`       — invoke a tool with arguments
+//! Money rule for anyone touching `chat_sse::chat`: a heavy request claims a daily grant
+//! *before* any provider is called, and a refusal is rendered by `quota::refusal`.
 
 mod agent;
 mod agent_routes;
@@ -24,10 +19,12 @@ mod agents;
 mod auth;
 mod brain;
 mod channels;
+mod chat_sse;
 mod db;
 mod files;
 mod groq_pool;
 mod lock;
+mod planner;
 mod provider;
 mod provider_routes;
 mod quota;
@@ -38,11 +35,9 @@ mod wall;
 use std::path::PathBuf;
 
 use actix_web::middleware::Logger;
-use actix_web::web::Bytes;
-use actix_web::{delete, get, post, web, App, HttpResponse, HttpServer};
-use futures_util::StreamExt;
-use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use actix_web::{get, web, App, HttpResponse, HttpServer};
+use serde::Deserialize;
+use serde_json::json;
 use actix_cors::Cors;
 
 pub struct AppState {
@@ -74,489 +69,6 @@ pub struct ChatRequest {
     /// `thinking` (planning, Groq) or `coding` (heavy work, Arena). Absent means thinking.
     #[serde(default)]
     role: Option<String>,
-}
-
-#[post("/api/chat")]
-async fn chat(req: actix_web::HttpRequest, body: web::Json<ChatRequest>, state: web::Data<AppState>) -> HttpResponse {
-    let user_msg = body.message.trim().to_string();
-    if user_msg.is_empty() {
-        return HttpResponse::BadRequest().json(json!({ "error": "empty message" }));
-    }
-    // An unknown role is a client bug, not something to guess at: silently picking a
-    // provider could send heavy work to the wrong account.
-    let (role, settings) = match provider_routes::requested_role(&body)
-        .and_then(|role| provider_routes::route_chat(&state, role))
-    {
-        Ok(resolved) => resolved,
-        Err(message) => return HttpResponse::BadRequest().json(json!({ "error": message })),
-    };
-
-    // Heavy work is metered, and permission comes before any spending. The grant is spent
-    // on the attempt rather than on success: a request that fails mid-stream has still
-    // reached the provider and been billed.
-    if role == provider::Role::Coding {
-        let visitor = provider_routes::header(&req, "x-mosh-visitor")
-            .unwrap_or_else(|| "anonymous".to_string());
-        let owner = quota::owner_for(
-            provider_routes::header(&req, "x-mosh-account").as_deref(),
-            &visitor,
-        );
-        let plan = mosh_quota::Plan::parse(provider_routes::header(&req, "x-mosh-plan").as_deref());
-        match state.meter.claim(&owner, plan).await {
-            Ok(decision) if decision.allowed() => {}
-            Ok(decision) => {
-                let usage = state.meter.status(&owner, plan).await;
-                return quota::refusal(decision, usage);
-            }
-            Err(message) => return sse_error(&message),
-        }
-    }
-
-    // Resolve (or create) the chat session. A session gives Mosh isolated
-    // context — a new session starts clean and never sees another chat's turns.
-    let session_id = match &body.session_id {
-        Some(s) if !s.trim().is_empty() => s.trim().to_string(),
-        _ => state.db.create_session("New chat").await,
-    };
-
-    if !state.db.allowed(&session_id){return HttpResponse::NotFound().json(json!({"error":"Session not found"}));}
-
-    // Build context from THIS session's history only. Always inject the Mosh
-    // system prompt first so the model stays in character.
-    let prior = state.db.get_messages(&session_id).await;
-    let was_empty = prior.is_empty();
-    let mut messages = vec![brain::ChatMsg {
-        role: "system".into(),
-        content: brain::MOSH_SYSTEM_PROMPT.to_string(),
-    }];
-    let start = prior.len().saturating_sub(20);
-    for m in prior.into_iter().skip(start) {
-        messages.push(brain::ChatMsg {
-            role: m.role,
-            content: m.content,
-        });
-    }
-    state.db.save_message(&session_id, "user", &user_msg).await;
-    // Auto-title the session from the first message.
-    if was_empty {
-        let title: String = user_msg.chars().take(40).collect();
-        state.db.rename_session(&session_id, &title).await;
-    }
-    messages.push(brain::ChatMsg {
-        role: "user".into(),
-        content: user_msg.clone(),
-    });
-
-    // Open the stream on the provider this role resolved to.
-    let account = match state.providers.account(role) {
-        // Cloned because the response stream outlives this function's borrow of `state`;
-        // the pool inside is an `Arc`, so this copies a pointer, not the keys.
-        Some(account) => account.clone(),
-        None => return sse_error("No provider is configured for this role"),
-    };
-    let resp = match provider::open(&account, &settings, &messages, true).await {
-        Ok(r) => r,
-        Err(e) => {
-            log::error!("chat: provider stream failed: {}", e);
-            return sse_error(&e);
-        }
-    };
-
-    let st = state.clone();
-    let sid = session_id.clone();
-    let s = async_stream::stream! {
-        let mut response = resp;
-        let mut full = String::new();
-        let mut failure = None;
-        let mut heartbeat = tokio::time::interval(std::time::Duration::from_secs(15));
-        for attempt in 0..=brain::MAX_CONTINUATIONS {
-            let mut words = brain::word_stream(response).await;
-            let mut turn = String::new();
-            let mut reason = String::new();
-            loop {
-                tokio::select! {
-                    _ = heartbeat.tick() => {
-                        yield Ok::<Bytes, actix_web::Error>(Bytes::from_static(b": keep-alive\n\n"));
-                    }
-                    event = words.next() => {
-                        match event {
-                            Some(Ok(brain::StreamEvent::Text(word))) => {
-                                full.push_str(&word);
-                                turn.push_str(&word);
-                                let ev = json!({ "type": "word", "word": word });
-                                yield Ok(Bytes::from(format!("data: {}\n\n", ev)));
-                            }
-                            Some(Ok(brain::StreamEvent::Finished(r))) => { reason = r; break; }
-                            Some(Err(err)) => { failure = Some(err); break; }
-                            None => break,
-                        }
-                    }
-                }
-            }
-            if failure.is_some() || reason == "stop" { break; }
-            if reason != "length" || attempt == brain::MAX_CONTINUATIONS {
-                failure = Some(format!("Response incomplete ({reason}). Your text is preserved; ask Mosh to continue."));
-                break;
-            }
-            messages.push(brain::ChatMsg { role: "assistant".into(), content: turn });
-            messages.push(brain::ChatMsg { role: "user".into(), content: brain::CONTINUE_PROMPT.into() });
-            // Keep the proxy connection alive while the next model response opens.
-            let next = provider::open(&account, &settings, &messages, true);
-            tokio::pin!(next);
-            let opened = loop {
-                tokio::select! {
-                    result = &mut next => break result,
-                    _ = heartbeat.tick() => {
-                        yield Ok(Bytes::from_static(b": keep-alive\n\n"));
-                    }
-                }
-            };
-            match opened {
-                Ok(resp) => response = resp,
-                Err(err) => { failure = Some(err); break; }
-            }
-        }
-        // Preserve even a partial reply, but never label an interrupted answer done.
-        if !full.is_empty() {
-            st.db.save_message(&sid, "assistant", &full).await;
-        }
-        let ev = if let Some(error) = failure {
-            json!({ "type": "error", "error": error, "session_id": sid })
-        } else {
-            json!({ "type": "done", "session_id": sid, "word": "" })
-        };
-        yield Ok(Bytes::from(format!("data: {}\n\n", ev)));
-    };
-
-    HttpResponse::Ok()
-        .content_type("text/event-stream")
-        .insert_header(("Cache-Control", "no-cache"))
-        .insert_header(("X-Accel-Buffering", "no"))
-        .streaming(s)
-}
-
-// ---------------------------------------------------------------------------
-// Chat sessions — separate, persisted chats so each one keeps its own context.
-// (Verified by CI: lint + build + smoke test.)
-// ---------------------------------------------------------------------------
-
-/// `POST /api/sessions` — create a new chat session. Returns its id.
-#[post("/api/sessions")]
-async fn create_session(state: web::Data<AppState>) -> HttpResponse {
-    let id = state.db.create_session("New chat").await;
-    HttpResponse::Ok().json(json!({ "session_id": id }))
-}
-
-/// `GET /api/sessions` — list all chat sessions (most recent first).
-#[get("/api/sessions")]
-async fn list_sessions(state: web::Data<AppState>) -> HttpResponse {
-    let sessions = state.db.list_sessions().await;
-    HttpResponse::Ok().json(json!({ "count": sessions.len(), "sessions": sessions }))
-}
-
-/// `GET /api/sessions/{id}/messages` — get a session's full message history.
-#[get("/api/sessions/{id}/messages")]
-async fn session_messages(
-    path: web::Path<String>,
-    state: web::Data<AppState>,
-) -> HttpResponse {
-    let id = path.into_inner();
-    if !state.db.allowed(&id){return HttpResponse::NotFound().finish();}
-    let messages = state.db.get_messages(&id).await;
-    HttpResponse::Ok().json(json!({ "session_id": id, "messages": messages }))
-}
-
-/// `DELETE /api/sessions/{id}` — delete a session and its messages.
-#[delete("/api/sessions/{id}")]
-async fn delete_session(path: web::Path<String>, state: web::Data<AppState>) -> HttpResponse {
-    let id = path.into_inner();
-    if !state.db.allowed(&id){return HttpResponse::NotFound().finish();}
-    state.db.delete_session(&id).await;
-    HttpResponse::Ok().json(json!({ "deleted": id }))
-}
-
-// ---------------------------------------------------------------------------
-// Brain Orchestration Planner — decides which local agents + skills a request
-// from `mosh-desk` needs, in execution order.
-// ---------------------------------------------------------------------------
-
-#[derive(Deserialize)]
-struct SkillSummaryInput {
-    name: String,
-    #[serde(default)]
-    summary: String,
-}
-
-#[derive(Deserialize)]
-struct OrchestratePlanRequest {
-    message: String,
-    #[serde(default)]
-    skills: Vec<SkillSummaryInput>,
-    #[serde(default)]
-    memory_summary: String,
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-struct PlannedAgentStep {
-    id: String,
-    name: String,
-    role: String,
-    task: String,
-}
-
-fn heuristic_plan(msg: &str, skills: &[SkillSummaryInput]) -> (String, String, Vec<PlannedAgentStep>, String) {
-    let low = msg.to_lowercase();
-    let has_skills = !skills.is_empty();
-    let build_intent = [
-        "build", "create", "make", "develop", "design", "implement", "integrate",
-        "setup", "set up", "shop", "store", "app", "website", "page", "html",
-        "javascript", "js", "css", "ui", "agent", "tool", "audit", "pipeline",
-    ]
-    .iter()
-    .any(|w| low.contains(w));
-
-    if !build_intent && !has_skills {
-        return ("chat".to_string(), msg.to_string(), Vec::new(), String::new());
-    }
-
-    let mut steps: Vec<PlannedAgentStep> = Vec::new();
-    let skill_note = if skills.is_empty() {
-        String::new()
-    } else {
-        let names: Vec<&str> = skills.iter().map(|s| s.name.as_str()).collect();
-        format!(" Apply uploaded skill(s): {}.", names.join(", "))
-    };
-
-    let wants_web_or_shop = ["shop", "store", "html", "css", "ui", "page", "website", "frontend", "dashboard", "landing"]
-        .iter()
-        .any(|w| low.contains(w));
-    let wants_code = wants_web_or_shop
-        || ["javascript", "js", "code", "script", "rust", "python", "api", "function", "app", "build", "create", "implement"]
-            .iter()
-            .any(|w| low.contains(w));
-
-    if wants_code {
-        steps.push(PlannedAgentStep {
-            id: "coder".to_string(),
-            name: "Software Engineer".to_string(),
-            role: "Engineering".to_string(),
-            task: format!(
-                "Design the data structures, state management and core application logic for: \"{}\".{}",
-                msg, skill_note
-            ),
-        });
-    }
-
-    if wants_web_or_shop {
-        steps.push(PlannedAgentStep {
-            id: "ui_builder".to_string(),
-            name: "UI & Frontend Crafter".to_string(),
-            role: "Interface".to_string(),
-            task: format!(
-                "Craft the responsive HTML/CSS interface and bind interactive controls to the coder agent's logic for: \"{}\".{}",
-                msg, skill_note
-            ),
-        });
-    }
-
-    if low.contains("security") || low.contains("audit") || low.contains("secure") {
-        steps.push(PlannedAgentStep {
-            id: "security".to_string(),
-            name: "Security Auditor".to_string(),
-            role: "Security".to_string(),
-            task: format!("Audit generated code and inputs for vulnerabilities: \"{}\".{}", msg, skill_note),
-        });
-    }
-
-    if low.contains("research") || low.contains("study") || low.contains("analyze") || low.contains("market") {
-        steps.push(PlannedAgentStep {
-            id: "analyst".to_string(),
-            name: "Data Analyst".to_string(),
-            role: "Analysis".to_string(),
-            task: format!("Analyze requirements, structure insights and validate assumptions for: \"{}\".{}", msg, skill_note),
-        });
-    }
-
-    if low.contains("test") || low.contains("qa") || low.contains("verify") || steps.len() >= 2 {
-        steps.push(PlannedAgentStep {
-            id: "qa".to_string(),
-            name: "QA & Tester".to_string(),
-            role: "Quality".to_string(),
-            task: format!(
-                "Verify the merged implementation against the user goal and skill constraints, checking edge cases for: \"{}\".{}",
-                msg, skill_note
-            ),
-        });
-    }
-
-    if steps.is_empty() {
-        if has_skills {
-            steps.push(PlannedAgentStep {
-                id: "docs".to_string(),
-                name: "Document Intelligence".to_string(),
-                role: "Knowledge".to_string(),
-                task: format!("Read and extract rules from the uploaded skill files for: \"{}\".", msg),
-            });
-        }
-        steps.push(PlannedAgentStep {
-            id: "operator".to_string(),
-            name: "Operator".to_string(),
-            role: "Operations".to_string(),
-            task: format!("Execute the structured workflow step-by-step for: \"{}\".{}", msg, skill_note),
-        });
-    }
-
-    let merge_strategy = format!(
-        "Run {} agent(s) sequentially via local mosh-desk /agents, passing local memory + {} skill(s) into each step and merging artifacts into a unified deliverable.",
-        steps.len(),
-        skills.len()
-    );
-    ("orchestrate".to_string(), msg.to_string(), steps, merge_strategy)
-}
-
-/// `POST /api/orchestrate/plan` — Mosh Brain inspects the request from
-/// `mosh-desk` (plus uploaded skill summaries & local memory) and decides
-/// whether to run a multi-agent orchestration plan or direct chat.
-#[post("/api/orchestrate/plan")]
-async fn orchestrate_plan(
-    body: web::Json<OrchestratePlanRequest>,
-    state: web::Data<AppState>,
-) -> HttpResponse {
-    let msg = body.message.trim().to_string();
-    if msg.is_empty() {
-        return HttpResponse::BadRequest().json(json!({ "error": "empty message" }));
-    }
-
-    let (fallback_mode, fallback_goal, fallback_steps, fallback_merge) =
-        heuristic_plan(&msg, &body.skills);
-
-    // If chat-only and no skills attached, skip orchestration immediately.
-    if fallback_mode == "chat" {
-        return HttpResponse::Ok().json(json!({
-            "mode": "chat",
-            "goal": fallback_goal,
-            "agents": [],
-            "merge_strategy": "",
-        }));
-    }
-
-    // Try asking the live Groq brain for a tailored JSON plan; fall back
-    // cleanly to `heuristic_plan` if keys are unset or JSON parsing fails.
-    let skill_desc = if body.skills.is_empty() {
-        "None".to_string()
-    } else {
-        body.skills
-            .iter()
-            .map(|s| format!("- {}: {}", s.name, s.summary))
-            .collect::<Vec<_>>()
-            .join("\n")
-    };
-
-    let planner_sys = "You are Mosh Brain's orchestration planner. Given a user request, \
-        uploaded skill files, and local memory summary, output STRICT JSON ONLY (no markdown fences) \
-        with shape: {\"mode\":\"orchestrate\"|\"chat\",\"goal\":\"short summary\",\
-        \"merge_strategy\":\"how outputs merge\",\"agents\":[{\"id\":\"coder|ui_builder|qa|analyst|writer|summarizer|translator|explainer|operator|security|docs\",\
-        \"name\":\"Agent Name\",\"role\":\"Role\",\"task\":\"Concrete step instruction\"}]}. \
-        Pick 2-3 specialized agents in sequential order when building apps/UIs/code (e.g. coder for JS logic + ui_builder for HTML/CSS UI + qa for verification).";
-
-    let planner_user = format!(
-        "User request: {}\nUploaded skills:\n{}\nLocal memory summary:\n{}",
-        msg,
-        skill_desc,
-        if body.memory_summary.trim().is_empty() {
-            "None"
-        } else {
-            body.memory_summary.trim()
-        }
-    );
-
-    let messages = vec![
-        brain::ChatMsg {
-            role: "system".into(),
-            content: planner_sys.to_string(),
-        },
-        brain::ChatMsg {
-            role: "user".into(),
-            content: planner_user,
-        },
-    ];
-
-    if let Ok(raw) = brain::complete_text(&state, &messages).await {
-        let trimmed = raw
-            .trim()
-            .trim_start_matches("```json")
-            .trim_start_matches("```")
-            .trim_end_matches("```")
-            .trim();
-        if let Ok(parsed) = serde_json::from_str::<Value>(trimmed) {
-            let mode = parsed
-                .get("mode")
-                .and_then(|v| v.as_str())
-                .unwrap_or(&fallback_mode);
-            if mode == "chat" && body.skills.is_empty() {
-                return HttpResponse::Ok().json(json!({
-                    "mode": "chat",
-                    "goal": msg,
-                    "agents": [],
-                    "merge_strategy": "",
-                }));
-            }
-            if let Some(arr) = parsed.get("agents").and_then(|a| a.as_array()) {
-                let mut valid_steps = Vec::new();
-                for item in arr {
-                    if let Some(id) = item.get("id").and_then(|x| x.as_str()) {
-                        if let Some(def) = agent::workforce_get(id) {
-                            let task = item
-                                .get("task")
-                                .and_then(|x| x.as_str())
-                                .unwrap_or("Execute assigned step")
-                                .to_string();
-                            valid_steps.push(PlannedAgentStep {
-                                id: def.id.to_string(),
-                                name: def.name.to_string(),
-                                role: def.role.to_string(),
-                                task,
-                            });
-                        }
-                    }
-                }
-                if !valid_steps.is_empty() {
-                    let goal = parsed
-                        .get("goal")
-                        .and_then(|x| x.as_str())
-                        .unwrap_or(&fallback_goal);
-                    let merge_strategy = parsed
-                        .get("merge_strategy")
-                        .and_then(|x| x.as_str())
-                        .unwrap_or(&fallback_merge);
-                    return HttpResponse::Ok().json(json!({
-                        "mode": "orchestrate",
-                        "goal": goal,
-                        "agents": valid_steps,
-                        "merge_strategy": merge_strategy,
-                    }));
-                }
-            }
-        }
-    }
-
-    HttpResponse::Ok().json(json!({
-        "mode": fallback_mode,
-        "goal": fallback_goal,
-        "agents": fallback_steps,
-        "merge_strategy": fallback_merge,
-    }))
-}
-
-fn sse_error(msg: &str) -> HttpResponse {
-    let ev = json!({ "type": "error", "error": msg }).to_string();
-    let s = futures_util::stream::once(async move {
-        Ok::<Bytes, actix_web::Error>(Bytes::from(format!("data: {}\n\n", ev)))
-    });
-    HttpResponse::Ok()
-        .content_type("text/event-stream")
-        .insert_header(("Cache-Control", "no-cache"))
-        .streaming(s)
 }
 
 #[get("/")]
@@ -709,7 +221,7 @@ async fn main() -> std::io::Result<()> {
             .configure(mosh_desk::configure_workspace)
             .app_data(auth.clone())
             .configure(auth::routes)
-            .wrap(actix_web::middleware::from_fn(auth_gate))
+            .wrap(actix_web::middleware::from_fn(auth::gate))
             .app_data(wall.clone())
             .configure(wall::routes)
             .wrap(Logger::new("%a %U %s %D"))
@@ -720,12 +232,12 @@ async fn main() -> std::io::Result<()> {
             .service(provider_routes::list_providers)
             .service(provider_routes::test_provider)
             .service(provider_routes::quota_status)
-            .service(chat)
-            .service(create_session)
-            .service(list_sessions)
-            .service(session_messages)
-            .service(delete_session)
-            .service(orchestrate_plan)
+            .service(chat_sse::chat)
+            .service(chat_sse::create_session)
+            .service(chat_sse::list_sessions)
+            .service(chat_sse::session_messages)
+            .service(chat_sse::delete_session)
+            .service(planner::orchestrate_plan)
             .service(files::list_files)
             .service(files::get_file)
             .service(channels::whatsapp_verify)
@@ -743,27 +255,3 @@ async fn main() -> std::io::Result<()> {
     .await
 }
 
-async fn auth_gate(mut req:actix_web::dev::ServiceRequest,next:actix_web::middleware::Next<impl actix_web::body::MessageBody + 'static>)->Result<actix_web::dev::ServiceResponse<actix_web::body::BoxBody>,actix_web::Error>{
-    let public=matches!(req.path(),"/"|"/api/health"|"/health") || req.path().starts_with("/auth/");
-    if !auth::disabled() && req.path()=="/" {
-        let Some(auth)=req.app_data::<web::Data<auth::Auth>>() else{return Ok(req.into_response(HttpResponse::InternalServerError().json(json!({"error":"Server configuration error"}))))};
-        if auth.identify(req.request()).await.is_none(){return Ok(req.into_response(HttpResponse::Ok().insert_header(("Cache-Control","no-store")).content_type("text/html; charset=utf-8").body(include_str!("../../../shared/login.html").replace("__LOGIN_URL__","/auth/github"))));}
-    }
-    if !auth::disabled() && (!public || req.path()=="/") {
-        let Some(auth)=req.app_data::<web::Data<auth::Auth>>().cloned() else{return Ok(req.into_response(HttpResponse::InternalServerError().json(json!({"error":"Server configuration error"}))))};
-        let Some(account)=auth.identify(req.request()).await else{return Ok(req.into_response(HttpResponse::Unauthorized().insert_header(("Cache-Control","no-store")).json(json!({"error":"Continue with GitHub","login_url":"/auth/github"}))));};
-        if !matches!(*req.method(),actix_web::http::Method::GET|actix_web::http::Method::HEAD|actix_web::http::Method::OPTIONS) && !auth::browser_write_allowed(req.request()){return Ok(req.into_response(HttpResponse::Forbidden().finish()));}
-        if req.path().starts_with("/webhook/") || req.path().starts_with("/api/wall/") || req.path().starts_with("/api/desk/wall/") || req.path()=="/start-wall" {return Ok(req.into_response(HttpResponse::Forbidden().json(json!({"error":"Legacy shared integrations are disabled in account mode"}))));}
-        let Some(base)=req.app_data::<web::Data<AppState>>().cloned() else{return Ok(req.into_response(HttpResponse::InternalServerError().json(json!({"error":"Server configuration error"}))))};
-        let scoped=auth::scoped(&auth,&base,&account).await.map_err(actix_web::error::ErrorInternalServerError)?;
-        let token=auth::bearer_token(req.request()).unwrap_or_default();
-        scoped.workspace.storage.set_identity(&account.login,&format!("Bearer {token}")).await;
-        let mut data=actix_web::dev::Extensions::new();data.insert(scoped.workspace.clone());data.insert(scoped);req.add_data_container(std::rc::Rc::new(data));
-    }
-    let mut response=next.call(req).await?.map_into_boxed_body();
-    if !auth::disabled(){
-        response.headers_mut().insert(actix_web::http::header::CACHE_CONTROL,actix_web::http::header::HeaderValue::from_static("no-store"));
-        response.headers_mut().insert(actix_web::http::header::REFERRER_POLICY,actix_web::http::header::HeaderValue::from_static("no-referrer"));
-    }
-    Ok(response)
-}

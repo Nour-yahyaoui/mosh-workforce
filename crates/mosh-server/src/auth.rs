@@ -183,3 +183,32 @@ mod tests {
         assert_ne!(random(),random());assert_eq!(hash("hello").len(),64);
     }
 }
+
+/// The request gate: refuse cookie-authenticated writes that did not come from our own
+/// pages, resolve the caller's account-scoped workspace, and install the headers every
+/// authenticated reply carries. It runs in front of every route, so it lives beside the OAuth
+/// code it consults rather than in `main.rs`, whose ratchet it would otherwise defeat.
+pub async fn gate(mut req:actix_web::dev::ServiceRequest,next:actix_web::middleware::Next<impl actix_web::body::MessageBody + 'static>)->Result<actix_web::dev::ServiceResponse<actix_web::body::BoxBody>,actix_web::Error>{
+    let public=matches!(req.path(),"/"|"/api/health"|"/health") || req.path().starts_with("/auth/");
+    if !auth::disabled() && req.path()=="/" {
+        let Some(auth)=req.app_data::<web::Data<auth::Auth>>() else{return Ok(req.into_response(HttpResponse::InternalServerError().json(json!({"error":"Server configuration error"}))))};
+        if auth.identify(req.request()).await.is_none(){return Ok(req.into_response(HttpResponse::Ok().insert_header(("Cache-Control","no-store")).content_type("text/html; charset=utf-8").body(include_str!("../../../shared/login.html").replace("__LOGIN_URL__","/auth/github"))));}
+    }
+    if !auth::disabled() && (!public || req.path()=="/") {
+        let Some(auth)=req.app_data::<web::Data<auth::Auth>>().cloned() else{return Ok(req.into_response(HttpResponse::InternalServerError().json(json!({"error":"Server configuration error"}))))};
+        let Some(account)=auth.identify(req.request()).await else{return Ok(req.into_response(HttpResponse::Unauthorized().insert_header(("Cache-Control","no-store")).json(json!({"error":"Continue with GitHub","login_url":"/auth/github"}))));};
+        if !matches!(*req.method(),actix_web::http::Method::GET|actix_web::http::Method::HEAD|actix_web::http::Method::OPTIONS) && !auth::browser_write_allowed(req.request()){return Ok(req.into_response(HttpResponse::Forbidden().finish()));}
+        if req.path().starts_with("/webhook/") || req.path().starts_with("/api/wall/") || req.path().starts_with("/api/desk/wall/") || req.path()=="/start-wall" {return Ok(req.into_response(HttpResponse::Forbidden().json(json!({"error":"Legacy shared integrations are disabled in account mode"}))));}
+        let Some(base)=req.app_data::<web::Data<AppState>>().cloned() else{return Ok(req.into_response(HttpResponse::InternalServerError().json(json!({"error":"Server configuration error"}))))};
+        let scoped=auth::scoped(&auth,&base,&account).await.map_err(actix_web::error::ErrorInternalServerError)?;
+        let token=auth::bearer_token(req.request()).unwrap_or_default();
+        scoped.workspace.storage.set_identity(&account.login,&format!("Bearer {token}")).await;
+        let mut data=actix_web::dev::Extensions::new();data.insert(scoped.workspace.clone());data.insert(scoped);req.add_data_container(std::rc::Rc::new(data));
+    }
+    let mut response=next.call(req).await?.map_into_boxed_body();
+    if !auth::disabled(){
+        response.headers_mut().insert(actix_web::http::header::CACHE_CONTROL,actix_web::http::header::HeaderValue::from_static("no-store"));
+        response.headers_mut().insert(actix_web::http::header::REFERRER_POLICY,actix_web::http::header::HeaderValue::from_static("no-referrer"));
+    }
+    Ok(response)
+}
