@@ -22,7 +22,8 @@ fn boundary(bind: &str, port: u16, declared: &str) -> web::Data<Boundary> {
         trusted_proxy: false,
     })
     .expect("a safe declaration");
-    assert!(matches!(runtime.profile, Profile::Public));
+    // A wildcard bind is the hostile case: this is where a foreign Host must be refused.
+    assert_eq!(runtime.profile, Profile::Hosted);
     web::Data::new(Boundary {
         runtime,
         limiter: std::sync::Mutex::new(
