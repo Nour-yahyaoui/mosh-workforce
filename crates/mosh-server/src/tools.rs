@@ -1,15 +1,16 @@
 //! Mosh — Tool Ecosystem.
 //!
 //! Every reusable capability an agent can call: the `Tool` shape, the registry lookup, and
-//! the API's listing. The catalogue itself lives in `tool_catalog.rs`; the handlers are
-//! grouped by family in `text_checks.rs`, `data_checks.rs` and `misc_checks.rs`, because one
-//! file of thirty handlers could not stay inside the size ratchet.
+//! the API's listing. One file of thirty handlers could not stay inside the size ratchet, so
+//! `tools/` holds the catalogue as data (`text_tools`, `tool_catalog`) and the handlers by
+//! family (`text_checks`, `data_checks`, `misc_checks`).
 
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 
 mod data_checks;
 mod misc_checks;
 mod text_checks;
+mod text_tools;
 mod tool_catalog;
 
 pub(crate) use data_checks::*;
@@ -34,9 +35,11 @@ pub struct Tool {
     pub run: fn(&Value) -> Result<Value, String>,
 }
 
-/// The central registry of Mosh tools.
+/// The central registry of Mosh tools, assembled from its two halves.
 pub fn registry() -> Vec<Tool> {
-    tool_catalog::registry()
+    let mut all = text_tools::registry();
+    all.extend(tool_catalog::registry());
+    all
 }
 
 pub fn get(id: &str) -> Option<Tool> {

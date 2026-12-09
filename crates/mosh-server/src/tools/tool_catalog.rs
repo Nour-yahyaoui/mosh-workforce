@@ -3,18 +3,10 @@
 //! Data, not behaviour — each entry names a handler that lives in `tools` or one of the
 //! check modules. Kept separate so the module that owns the API stays readable.
 
-mod text_tools;
-
 use crate::tools::Tool;
 
-/// The central registry of Mosh tools.
+/// The half of the catalogue that is not text tooling.
 pub(crate) fn registry() -> Vec<Tool> {
-    let mut all = text_tools::registry();
-    all.extend(rest());
-    all
-}
-
-fn rest() -> Vec<Tool> {
     vec![
         Tool {
             id: "json_tool",
