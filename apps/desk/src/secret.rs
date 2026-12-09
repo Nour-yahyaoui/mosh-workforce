@@ -185,6 +185,10 @@ mod dpapi {
     }
 }
 
+// Compiled on every platform on purpose: this is pure arithmetic with no Windows API in it,
+// and gating it behind `cfg(windows)` is how a type error in it survived to a user's machine.
+// Off Windows only the tests call it, hence the allow.
+#[cfg_attr(not(windows), allow(dead_code))]
 fn base64(bytes: &[u8]) -> String {
     const TABLE: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::new();
@@ -199,6 +203,7 @@ fn base64(bytes: &[u8]) -> String {
     out
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 fn base64_decode(text: &str) -> Option<Vec<u8>> {
     fn value(c: u8) -> Option<u32> {
         match c {
@@ -356,12 +361,14 @@ mod tests {
 
     #[test]
     fn a_sealed_payload_survives_the_exact_wrapping_the_sealer_does() {
-        // The failing line was `format!("{DPAPI}{}", base64(sealed))`. Pass a `Vec<u8>` exactly
-        // as `dpapi::protect` returns one, so the type is the one that broke.
+        // The line that failed to compile was `format!("{DPAPI}{}", base64(sealed))`. The marker
+        // is spelled out here rather than referenced, so this runs on every platform; what is
+        // under test is the wrapping and the argument type, not the constant.
+        let marker = "dpapi:";
         let sealed: Vec<u8> = vec![0xd0, 0x8c, 0x9d, 0x00, 0xff, 0x10];
-        let wrapped = format!("{DPAPI}{}", base64(&sealed));
-        assert!(wrapped.starts_with(DPAPI));
-        let payload = wrapped.strip_prefix(DPAPI).expect("marker");
+        // A `Vec<u8>`, exactly as `dpapi::protect` returns one: the type that did not compile.
+        let wrapped = format!("{marker}{}", base64(&sealed));
+        let payload = wrapped.strip_prefix(marker).expect("marker");
         assert_eq!(base64_decode(payload).as_deref(), Some(sealed.as_slice()));
     }
 
