@@ -7,6 +7,29 @@ Status key: **OPEN** (needs an answer) · **ANSWERED** (decision recorded, link 
 
 ---
 
+## Q-0006 — How should we unblock CI? (OPEN, blocking everything)
+
+Every run fails in two seconds before any step executes: *"recent account payments have failed
+or your spending limit needs to be increased."* The repository is private and private Actions
+minutes are billed. **No code in this repository can work around this**, and until it is
+settled nothing is compiled — which means `main` currently has no verification, and the fix for
+the last clippy error is itself unverified.
+
+The four options, with the secret-scan evidence that decides the second one, are in
+[CI-RUNNING.md](CI-RUNNING.md). The short version:
+
+1. **Settle billing / raise the spending limit** — free minutes are included, so this normally
+   costs nothing. This is the only option that keeps CI unattended.
+2. **Make the repo public** — public repositories get unlimited free minutes. Scans of the
+   tree and of `git log --all -p` found no real secrets, only localhost URLs and test
+   assertions. But the pre-rebuild history has not been audited line by line, so **rotate
+   anything ever committed here before publishing**.
+3. **Run the gate on a machine with a toolchain** — unblocks verification, not convenience.
+4. **A second account or an org** — only helps together with option 2.
+
+Whichever is chosen, the first green run should generate and commit `Cargo.lock`, which also
+closes Q-0003.
+
 ## Q-0005 — Agent execution needs a sandboxed workspace, not an in-process tool loop (OPEN)
 
 Phase 6 needs `fs.edit`, `shell` and `git`. Running those **inside the desk process** would
@@ -52,7 +75,7 @@ duplicated JS table exists.
 
 ---
 
-## Q-0003 — Generate and commit `Cargo.lock`? (OPEN)
+## Q-0003 — Generate and commit `Cargo.lock`? (OPEN, blocked by Q-0006)
 
 This environment cannot reach crates.io or `static.rust-lang.org`, so I cannot resolve the
 dependency graph here. Without a lockfile, every CI run resolves fresh, which makes the
