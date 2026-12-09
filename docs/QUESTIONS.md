@@ -7,7 +7,29 @@ Status key: **OPEN** (needs an answer) · **ANSWERED** (decision recorded, link 
 
 ---
 
-## Q-0004 — Two manifest lines added to wire `mosh-i18n` into the desk (OPEN)
+## Q-0005 — Agent execution needs a sandboxed workspace, not an in-process tool loop (OPEN)
+
+Phase 6 needs `fs.edit`, `shell` and `git`. Running those **inside the desk process** would
+give a model the operator's whole filesystem and an unsandboxed shell — one bad edit away from
+`rm -rf` in a real home directory. Three ways to do it, and this one is genuinely yours to
+choose because it trades off capability against safety and setup effort:
+
+1. **Keep the workspace jail only** (`mosh-sandbox::Jail`): writes confined to `~/.mosh/workspace`,
+   shell limited to an allowlist of commands (`cargo`, `node`, `python`, `git status`), no network.
+   Safe on day one, cannot run an arbitrary project build.
+2. **Bubblewrap / `bwrap` on Linux, `sandbox-exec` on macOS**: unprivileged namespaces, read-only
+   root mounted, only the project directory writable. This is what real agents do. Needs the
+   binary present (Linux: one package; macOS: built in).
+3. **Docker container per run** — strongest, but the user must have Docker running, which breaks
+   the "download one file and it works" promise of local mode.
+
+My default while you decide: **(1)**, and I write the loop so the sandbox is a trait — switching
+to `bwrap` later is one implementation, not a rewrite. I will not ship a shell tool that can
+touch anything outside the workspace jail.
+
+---
+
+## Q-0004 — Two manifest lines added to wire `mosh-i18n` into the desk (ANSWERED)
 
 Task D.1 needs the desk page to embed the catalogue (`ui.rs` calls
 `mosh_i18n::bundle_json()`), so the branch adds two dependency lines outside Session D's
@@ -23,6 +45,10 @@ test — rejected because every future translated string would then be written t
 **What I need (one of):**
 1. "fine" — keep both lines, or
 2. "don't touch the manifests" — I rewire the screen to a duplicated JS table instead.
+
+**Answer: (1) fine.** Both lines are in `main`; the desk renders from the crate's own tables, and
+the browser suite reads the same table out of `catalogue.rs` so the two cannot drift. No
+duplicated JS table exists.
 
 ---
 
@@ -40,7 +66,11 @@ reproducible.
 
 ---
 
-## Q-0002 — Delete the three stale `arena/*` branches left on origin? (OPEN)
+## Q-0002 — Delete the three stale `arena/*` branches left on origin? (ANSWERED)
+
+**Answer: deleted.** All seven `arena/*` branches whose PR had merged or closed were removed from
+origin; only `main` and the branch of the session in progress remain. Delete a branch again as
+soon as its PR lands.
 
 `origin` currently has branches from earlier sessions besides `main` and this branch:
 
@@ -62,7 +92,10 @@ This matches standing rule R-009 (delete the previous branch after a merge and a
 
 ---
 
-## Q-0001 — Where should the rebuild live? (OPEN)
+## Q-0001 — Where should the rebuild live? (ANSWERED)
+
+**Answer: rebuild in place** in `Nour-yahyaoui/mosh-workforce`. No fresh repository was created;
+`main` carries the rewrite and the history that came with it.
 
 The plan says "rebuild Mosh". This branch restructures the existing repository phase by
 phase, preserving git history and CI. The alternative is a fresh repository that imports

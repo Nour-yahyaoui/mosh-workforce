@@ -53,28 +53,30 @@ filled-in `.env`.
 Cargo.toml            one workspace; shared dependency versions
 crates/
   mosh-server/        mosh-brain — the Actix API (routes, SSE, accounts, tools)
-  mosh-types/         shared types and typed errors            (Phase 1 skeleton)
-  mosh-llm/           provider trait, adapters, router, keys   (Phase 3)
-  mosh-agent/         the agent loop and approvals             (Phase 5)
-  mosh-tools/         fs, shell, git, review, search, MCP      (Phase 6)
-  mosh-sandbox/       path jail, command runner, limits        (Phase 6)
-  mosh-memory/        summaries, long-term facts, retrieval    (Phase 7)
-  mosh-store/         Store trait: Postgres + SQLite           (Phase 4)
-  mosh-quota/         metering, daily limits, plans            (Phase 8)
-  mosh-billing/       Konnect / Flouci, kept switched off      (Phase 9)
-  mosh-i18n/          ar / fr / en / Derja strings             (Phase 10)
+  mosh-types/         shared types and typed errors
+  mosh-security/      origin allow-list, CSP, rate limit, runtime profile   (built)
+  mosh-security-actix/  the one request boundary both servers mount          (built)
+  mosh-i18n/          ar / fr / en / Derja catalogue, TND money             (built)
+  mosh-quota/         metering, daily limits, plans                         (built, free tier)
+  mosh-sandbox/       the path jail everything else writes through          (built)
+  mosh-llm/           provider trait, adapters, router, keys                (skeleton)
+  mosh-agent/         the agent loop and approvals                          (skeleton)
+  mosh-tools/         fs, shell, git, review, search, MCP                   (skeleton)
+  mosh-memory/        summaries, long-term facts, retrieval                 (skeleton)
+  mosh-store/         Store trait: Postgres + SQLite                        (skeleton)
+  mosh-billing/       Konnect / Flouci, kept switched off                   (skeleton)
 apps/
-  desk/               mosh-desk — local workspace + /agents gateway
-  console/            legacy Next.js prototype (not shipped, kept for reference)
-  landing/            marketing site (Vue/Vite) — currently at web/, moves in Phase 12
-registry/             agent manifests and (later) versioned prompts and skills
-evals/                golden tasks and the Derja gate                (Phase 11)
-deploy/               container and hosting configuration
-docs/                 ARCHITECTURE, DECISIONS, QUESTIONS, API, PRICING, SECURITY
+  desk/               mosh-desk — local workspace, embedded UI, /agents gateway
+web/                  marketing site (Vue/Vite)
+registry/             agent manifests
+docs/                 ARCHITECTURE, DECISIONS, PROGRESS, PROVIDERS, QUOTA,
+                      QUESTIONS, SESSIONS
 ```
 
-Crates marked with a phase are **doc-comment skeletons with no logic yet**. They exist so
-imports and CI cover them from the start; each phase fills one in.
+Crates marked **skeleton** are doc comments with no logic yet, and they exist so imports and CI
+cover them from the start. A crate is marked **built** only when it has behaviour and tests.
+There is no `evals/` and no `deploy/` directory yet: the container build lives in `Dockerfile`
+at the root, and the eval harness is Phase 11.
 
 ## Development
 

@@ -12,11 +12,11 @@ describes the branch → review → merge loop.
 | 1.1 | Cargo workspace; `server/` → `crates/mosh-server`, `mosh-desk/` → `apps/desk` | **done** (CI green `ff1c6f7`) |
 | 1.2 | Empty crates from the target architecture, each with an owning doc comment | **done** (10 crates) |
 | 1.3 | Truthful README; `build.md` → `docs/ARCHITECTURE.md` marked future | **done** |
-| 1.4 | Split `ui.rs` into `ui/index.html`, `ui/app.js`, `ui/style.css` via `include_str!`; split `lib.rs` and `main.rs` by route group | **brain done, desk owed** — brain `ui.rs` 2708→157 and `main.rs` 769→257 (routes now in `chat_sse`, `planner`, `agent_routes`, `tools/`); `apps/desk/src/lib.rs` 1230 and `orchestrator.rs` 835 still to split |
+| 1.4 | Split `ui.rs` into `ui/index.html`, `ui/app.js`, `ui/style.css` via `include_str!`; split `lib.rs` and `main.rs` by route group | **done** — brain `ui.rs` 2708→157, `main.rs` 769→257; desk `lib.rs` 1230→390 with `routes/{chat,runs,workspace,skills,system}.rs`. `orchestrator.rs` (835) and `neon.rs` (521) remain grandfathered |
 | 1.5 | Remove every `unwrap()`/`expect()` outside tests; `MoshError` with `thiserror` + `ResponseError` | **done** (25 → 1 documented invariant; `MoshError` in `mosh-types`) |
 | 1.6 | CI: fmt, clippy, tests, `cargo deny`, gitleaks, existing JS tests | **done** (deny advisory until a lockfile exists — ADR 0008) |
 | 1.7 | Dockerfile with a dependency cache layer (`cargo-chef`) | **done** (4 stages + a CI structural check; no image can be built here) |
-| 1.8 | `docs/DECISIONS.md`, `docs/QUESTIONS.md` | **done** (ADR 0001–0009, Q-0001–0003) |
+| 1.8 | `docs/DECISIONS.md`, `docs/QUESTIONS.md` | **done** (ADR 0001–0009, Q-0001–Q-0005) |
 | 2.1 | Security policy as a tested crate: origin allow-list, response headers, rate limit, runtime mode | **done** — `mosh-security`: 32 rules across `tests/boundary.rs` and `tests/limits.rs`, ADR 0009 |
 | 2.2 | Wire the policy into the brain: CORS allow-list replaces `Cors::permissive()`, headers on every response, per-client limit on `/api/chat`, unsafe start refused | **done** — `boundary` middleware; the grant now belongs to the resolved account, not to a header (see `QUOTA.md`) |
 
@@ -40,9 +40,10 @@ Rules that came out of the first round of real PRs:
 
 - [x] `cargo test --workspace` green in CI
 - [x] CI green on the branch
-- [ ] No file exceeds the size limits — **the brain is clean**; five desk files remain
-  ratcheted (`apps/desk/src/lib.rs` 1230, `orchestrator.rs` 835, `neon.rs` 521,
-  `storage.rs` 444, `crates/mosh-server/src/agent.rs` 683) — task 1.4, Sessions A and B
+- [ ] No file exceeds the size limits — **the brain is clean and `apps/desk/src/lib.rs` has
+  left the ratchet at 390 lines** (the chat flow moved to `routes/chat.rs`); four files remain
+  grandfathered: `orchestrator.rs` 835, `neon.rs` 521, `storage.rs` 444 and
+  `crates/mosh-server/src/agent.rs` 683
 - [x] Docker rebuild after a one-line change takes under 2 minutes — task 1.7
   *(structure done; the timing cannot be measured without a Docker daemon)*
 - [x] README matches reality
@@ -100,10 +101,13 @@ request in `main.rs`, the read-only view at `GET /api/quota`, and its desk mirro
 
 ## Open questions blocking later work
 
-- **Q-0001** — rebuild in place (default taken) or a fresh repository?
-- **Q-0002** — delete the three stale `arena/*` branches on origin?
+- ~~**Q-0001**~~ — answered: rebuild in place.
+- ~~**Q-0002**~~ — answered: the stale branches were deleted.
 - **Q-0003** — who generates and commits `Cargo.lock`? Until then the dependency audit
-  stays advisory and deploys are not reproducible.
+  stays advisory and deploys are not reproducible. **Still open, and still the reason the
+  audit is advisory.**
+- **Q-0005** — where may an agent run `shell`/`git`? Sandboxed workspace today; `bwrap` if
+  you want real projects. Default taken: the workspace jail.
 
 ## Notes for the next session
 
