@@ -18,6 +18,7 @@ mod project;
 mod proxies;
 mod ui;
 mod sse;
+mod brain_link;
 
 use std::convert::Infallible;
 use std::path::PathBuf;
@@ -489,12 +490,8 @@ async fn stream_direct_chat(
                 if !snap.token.is_empty() {
                     req = req.header("Authorization", &snap.token);
                 }
-                // Who this grant belongs to. `snap.user` is the desk's own display name;
-                // it is stable per workspace, which is the right granularity for a local
-                // install, and the brain uses the signed-in account when there is one.
-                req = req
-                    .header("x-mosh-account", snap.user.as_str())
-                    .header("x-mosh-visitor", &chat_id);
+                // Who this grant belongs to; a hosted desk meters per conversation.
+                req = brain_link::with_owner(req, app.hosted, &snap.user, &chat_id);
                 let send = req.send();
                 tokio::pin!(send);
                 let response = loop {
@@ -554,7 +551,7 @@ async fn stream_direct_chat(
                             if eof { break; }
                         }
                     }
-                    Ok(resp) => failure = Some(format!("Brain returned HTTP {}", resp.status())),
+                    Ok(resp) => failure = Some(brain_link::forward(resp).await),
                     Err(err) => failure = Some(format!("Could not reach brain: {err}")),
                 }
             }
