@@ -183,8 +183,8 @@ every incoming branch and merges what holds up (`§7`).
 
 Next tasks, in order:
 
-- **A.1 (do first, small):** finish the `tools.rs` split — CI is currently red on the
-  catalogue halves' imports. Then the two handlers left in `main.rs`.
+- **A.1 (done):** `tools.rs` (1330) is split into `tools/` — catalogue as data plus three
+  handler families — and has left the ratchet. Green at `ff5751d`.
 - **A.2:** `main.rs` 800 → under 400: move the chat/SSE handler into `chat.rs`, the
   orchestrate planner into `planner.rs`, `auth_gate` into `auth.rs`.
 - **A.3:** Phase 2 for the brain only: `Cors` allow-list from `MOSH_ALLOWED_ORIGINS`, security
@@ -223,8 +223,9 @@ Next tasks, in order:
 
 ### Session D — UI, accessibility, i18n, tests, docs polish
 
-Owns `apps/desk/src/ui/**`, `crates/mosh-i18n/**`, `apps/desk/tests/*.mjs`,
-`docs/PROGRESS.md`, `docs/QUESTIONS.md`, `README.md`.
+Owns `apps/desk/src/ui/**` (that is `app.js`, `index.html`, `style.css`, plus `ui.rs`,
+`neon_ui.js` and `wall_ui.js`), `crates/mosh-i18n/**`, `apps/desk/tests/*.mjs`,
+`docs/QUESTIONS.md`, `README.md`.
 
 Next tasks, in order:
 
@@ -255,8 +256,9 @@ The loop:
    "Merge PR #12"), then deletes the merged `arena/` branch. If it does not, the PR gets a
    comment naming the exact rule and line; fix on your branch and push again — the pull
    request updates itself.
-6. **Record** — whoever merges updates `docs/PROGRESS.md` in the same merge, and adds an ADR to
-   `docs/DECISIONS.md` for any decision someone would otherwise re-litigate.
+6. **Record** — the merging session updates `docs/PROGRESS.md` and adds an ADR to
+   `docs/DECISIONS.md` for any decision someone would otherwise re-litigate. `PROGRESS.md` is
+   written only at merge time, by the merger, so two sessions never edit it at once.
 
 Keep pull requests small (one task). A pull request that is green, under 400 lines per file,
 and touches only your lane is a five-minute review; a large one costs a day.
