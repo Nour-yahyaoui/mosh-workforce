@@ -175,16 +175,6 @@ pub async fn scoped(auth:&Auth,base:&crate::AppState,account:&Account)->std::io:
     accounts.insert(account.id.clone(),state.clone());Ok(state)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn authentication_urls_reject_credential_and_redirect_tricks(){
-        for raw in ["http://public.example/callback","https://u:p@brain.example/callback","https://brain.example/callback?next=evil","https://brain.example/callback#evil","file:///secret"]{assert!(validate_url(raw).is_err(),"{raw}");}
-        for raw in ["https://brain.example/auth/github/callback","http://localhost:3000/auth/callback","http://127.0.0.1:8080"]{assert!(validate_url(raw).is_ok(),"{raw}");}
-        assert_ne!(random(),random());assert_eq!(hash("hello").len(),64);
-    }
-}
 
 /// The request gate: refuse cookie-authenticated writes that did not come from our own
 /// pages, resolve the caller's account-scoped workspace, and install the headers every
@@ -213,4 +203,15 @@ pub async fn gate(mut req:actix_web::dev::ServiceRequest,next:actix_web::middlew
         response.headers_mut().insert(actix_web::http::header::REFERRER_POLICY,actix_web::http::header::HeaderValue::from_static("no-referrer"));
     }
     Ok(response)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn authentication_urls_reject_credential_and_redirect_tricks(){
+        for raw in ["http://public.example/callback","https://u:p@brain.example/callback","https://brain.example/callback?next=evil","https://brain.example/callback#evil","file:///secret"]{assert!(validate_url(raw).is_err(),"{raw}");}
+        for raw in ["https://brain.example/auth/github/callback","http://localhost:3000/auth/callback","http://127.0.0.1:8080"]{assert!(validate_url(raw).is_ok(),"{raw}");}
+        assert_ne!(random(),random());assert_eq!(hash("hello").len(),64);
+    }
 }
