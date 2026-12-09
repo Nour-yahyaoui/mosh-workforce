@@ -97,9 +97,25 @@ async fn callback(req:HttpRequest,auth:web::Data<Auth>,q:web::Query<Callback>)->
     let Some(cookie)=req.cookie("mosh_desk_login")else{
         return failure(&sign_in_cookie_missing(&auth.origin));
     };
-    let Some(pending_login)=auth.logins.lock().await.remove(&hash(cookie.value()))else{return failure("Login expired or already used");};
-    if pending_login.expires<=Instant::now() || q.state.as_deref()!=Some(&pending_login.state){return failure("Login state mismatch");}
-    let Some(code)=q.code.as_ref().filter(|s|s.len()==64)else{return failure("Login was cancelled");};
+    let Some(pending_login)=auth.logins.lock().await.remove(&hash(cookie.value()))else{
+        log::warn!("desk sign-in refused: a sign-in cookie was present but matches no pending login (expired after 10 minutes, or already used)");
+        return failure("This sign-in has expired or was already used. Start again from the desk's sign-in button.");
+    };
+    if pending_login.expires<=Instant::now(){
+        log::warn!("desk sign-in refused: the pending login expired before the callback arrived");
+        return failure("This sign-in took too long and expired. Start again from the desk's sign-in button.");
+    }
+    if q.state.as_deref()!=Some(&pending_login.state){
+        // Not a secret in the log -- it is the desk's own random value, and whoever is reading
+        // logs already has the session. Printing both sides distinguishes "the brain sent back a
+        // different flow" from "the browser dropped the query".
+        log::warn!("desk sign-in refused: state mismatch (expected {:?}, got {:?})",pending_login.state,q.state);
+        return failure("The sign-in came back for a different attempt. Start again from the desk's sign-in button.");
+    }
+    let Some(code)=q.code.as_ref().filter(|s|s.len()==64)else{
+        log::warn!("desk sign-in refused: the brain returned no usable code (did GitHub report a cancellation?)");
+        return failure("No authorization code came back. Start again from the desk's sign-in button, and approve the GitHub prompt.");
+    };
     let result=async{
         let value:Value=auth.client.post(format!("{}/auth/exchange",auth.brain)).json(&json!({"code":code,"verifier":pending_login.verifier})).send().await.map_err(|_|"Account server unavailable")?.error_for_status().map_err(|_|"Login expired; retry with GitHub")?.json().await.map_err(|_|"Invalid login response")?;
         let token=value["token"].as_str().filter(|s|s.len()==64).ok_or("Invalid account session")?.to_owned();
