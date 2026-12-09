@@ -98,6 +98,12 @@ Straight from the plan, plus what this repository has already cost us:
 1. **One task = one small commit**, message `phase-X.Y: what changed`. Say what changed and
    why; never "fix things".
 2. **Tests first** for logic (quota, routing, path jail, billing, anything with a limit).
+2a. **Commit as \`Nour-Yahyaoui <nourryahyaoui@gmail.com>\`.** A \`users.noreply.github.com\`
+   address attributes the work to nobody, and the merge log is the record of who built this.
+   Check before every push: \`git log --format='%an <%ae>' -1\`. Fix a wrong one with
+   \`git rebase origin/main --exec 'git commit --amend --no-edit --author="Nour-Yahyaoui <nourryahyaoui@gmail.com>"'\`
+   — on your own branch only, never on one someone else is building on.
+
 3. **Never commit secrets.** `.env.example` holds placeholders only. The Arena key is a bare
    `ARENA_API_KEY` in the environment — never in a file, never in a log line.
 4. **Never break an earlier phase.** Your branch must be green before you push.
