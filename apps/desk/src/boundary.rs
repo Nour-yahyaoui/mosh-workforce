@@ -48,8 +48,18 @@ pub fn own_origin(bind: &str, port: u16) -> String {
             return url.to_string();
         }
     }
+    // A loopback bind is advertised as `localhost`, not as the literal `127.0.0.1`, and that is
+    // not cosmetic. A browser's cookie jar is keyed by host, so a `mosh_desk_login` cookie set
+    // for `127.0.0.1` is never sent to `localhost` and vice versa -- and the README, the
+    // `.env.example` and `AUTH.md` all tell people to open `localhost:3000`. Bending the loopback
+    // spelling to match the documentation means the default configuration cannot produce the
+    // "login browser mismatch" that comes from starting on one spelling and finishing on the
+    // other. A specific bind (a LAN address, a container hostname) is still advertised as
+    // itself: there, the literal address *is* the identity, and only the person running it knows
+    // it.
     let host = match bind.trim() {
         "0.0.0.0" | "::" | "[::]" | "" => "localhost",
+        "127.0.0.1" | "[::1]" | "::1" => "localhost",
         other => other,
     };
     format!("http://{host}:{port}")
@@ -136,6 +146,35 @@ fn allowed_origins(own: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_loopback_bind_is_advertised_as_localhost() {
+        // The documentation tells people to open `localhost:3000`. If the desk advertised
+        // `127.0.0.1` instead, the sign-in cookie would be filed under a host the page is never
+        // on, and the login would fail at the last step. The two spellings have to agree.
+        for bind in ["127.0.0.1", "::1", "[::1]", "0.0.0.0", "", " 127.0.0.1 "] {
+            assert_eq!(own_origin(bind, 3000), "http://localhost:3000", "bind {bind:?}");
+        }
+    }
+
+    #[test]
+    fn a_specific_bind_is_advertised_as_itself() {
+        // A LAN address or a container hostname *is* the identity; rewriting it to localhost
+        // would point the browser somewhere the desk is not listening.
+        assert_eq!(own_origin("192.168.1.20", 3000), "http://192.168.1.20:3000");
+        assert_eq!(own_origin("desk.internal", 8080), "http://desk.internal:8080");
+    }
+
+    #[test]
+    fn the_public_url_override_wins_and_is_trimmed() {
+        // Set first so the other tests, which do not touch the environment, are unaffected in
+        // practice; this is the only test that reads it.
+        std::env::set_var("MOSH_DESK_PUBLIC_URL", "  https://desk.example/  ");
+        assert_eq!(own_origin("127.0.0.1", 3000), "https://desk.example");
+        std::env::set_var("MOSH_DESK_PUBLIC_URL", "   ");
+        assert_eq!(own_origin("127.0.0.1", 3000), "http://localhost:3000");
+        std::env::remove_var("MOSH_DESK_PUBLIC_URL");
+    }
 
     #[test]
     fn the_desk_never_offers_a_wildcard_or_a_header_it_does_not_send() {
