@@ -76,8 +76,6 @@ pub fn sign_in_cookie_missing(origin:&str)->String{
         else{return "This browser did not send the sign-in cookie. Start again at the same address, in the same browser, with cookies enabled.".to_string()};
     format!("This browser did not send the sign-in cookie. It is set for the address you start on, and localhost and 127.0.0.1 are different addresses to a browser: start the sign-in from {origin} and finish it there, or open {other} instead and start again.")
 }
-/// The one-sentence form, for call sites that have no origin to hand.
-const SIGN_IN_COOKIE_MISSING:&str="This browser did not send the sign-in cookie. Start again at the same address, in the same browser, with cookies enabled.";
 #[get("/auth/login")]
 async fn login(auth:web::Data<Auth>)->HttpResponse{
     let browser=random();let state=random();let verifier=random();
