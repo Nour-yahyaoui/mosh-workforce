@@ -358,5 +358,3 @@ fn url_decode(s: &str) -> Result<String, String> {
     }
     String::from_utf8(out).map_err(|e| e.to_string())
 }
-
-/// 8. Word Frequency

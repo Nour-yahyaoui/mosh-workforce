@@ -285,4 +285,3 @@ pub(crate) fn tool_hash(args: &Value) -> Result<Value, String> {
     let out = h.finalize();
     Ok(json!({ "data": data, "sha256": to_hex(&out) }))
 }
-

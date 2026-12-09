@@ -90,5 +90,3 @@ pub(crate) fn opt_num(args: &Value, key: &str, default: i64) -> i64 {
         .and_then(|v| v.as_i64())
         .unwrap_or(default)
 }
-
-/// 1. Text Stats
