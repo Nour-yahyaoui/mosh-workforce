@@ -214,6 +214,3 @@ pub(crate) fn registry() -> Vec<Tool> {
         },
     ]
 }
-
-    ]
-}
