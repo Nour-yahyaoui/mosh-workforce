@@ -57,10 +57,10 @@ export async function verifySyntaxHighlighting(page) {
         const colors = await page.locator('code .syntax-keyword').first().evaluate((el) => ({ token:getComputedStyle(el).color, body:getComputedStyle(el.closest('code')).color }));
         assert.notEqual(colors.token, colors.body, theme + ': syntax has visible color');
       }
-      await page.getByRole('button',{name:'Copy code',exact:true}).click();
+      await page.getByRole('button',{name:'Copy',exact:true}).click();
       assert.equal(await page.evaluate(() => navigator.clipboard.readText()), source);
       const download = page.waitForEvent('download');
-      await page.getByRole('button',{name:'Download code as a file',exact:true}).click();
+      await page.getByRole('button',{name:'Save as file',exact:true}).click();
       const file = await download;
       assert.equal(file.suggestedFilename(), 'mosh-code.' + language);
       assert.equal(fs.readFileSync(await file.path(),'utf8'), source);

@@ -55,7 +55,7 @@ export async function verifyConversation(page, directory) {
   assert.equal(partial.indented, 'echo hello\n');
 
   // Real browser clipboard, preserving quotes, HTML characters and newlines exactly.
-  await page.getByRole('button', { name: 'Copy code', exact: true }).click();
+  await page.getByRole('button', { name: 'Copy', exact: true }).click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), code);
   await page.getByRole('button', { name: 'Copy response', exact: true }).click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), response);
