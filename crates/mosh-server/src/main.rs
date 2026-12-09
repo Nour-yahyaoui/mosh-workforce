@@ -19,6 +19,7 @@ mod agent_handshake;
 mod agent_routes;
 mod agents;
 mod auth;
+mod auth_callback;
 mod boundary;
 mod brain;
 mod channels;
