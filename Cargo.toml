@@ -9,6 +9,7 @@ members = [
     "crates/mosh-memory",
     "crates/mosh-quota",
     "crates/mosh-sandbox",
+    "crates/mosh-security",
     "crates/mosh-server",
     "crates/mosh-store",
     "crates/mosh-tools",
@@ -47,6 +48,7 @@ httpdate = "1"
 # Local crates.
 mosh-desk = { path = "apps/desk" }
 mosh-quota = { path = "crates/mosh-quota" }
+mosh-security = { path = "crates/mosh-security" }
 mosh-types = { path = "crates/mosh-types" }
 
 [profile.release]
