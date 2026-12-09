@@ -203,13 +203,24 @@ fn the_environment_is_read_without_asserting_a_mode() {
 #[test]
 fn same_origin_compares_the_host_and_the_effective_port() {
     let default_port = Origin::parse("https://desk.example").expect("valid");
-    assert!(same_origin(&default_port, "desk.example"));
-    assert!(same_origin(&default_port, "desk.example:443"));
-    assert!(!same_origin(&default_port, "desk.example:3000"));
+    assert!(same_origin(&default_port, "desk.example"), "no port means the scheme default");
+    assert!(same_origin(&default_port, "desk.example:443"), "443 is what https implies");
+    assert!(!same_origin(&default_port, "desk.example:3000"), "a different host:port");
+    // The same host on http is a different origin, even though neither names a port.
+    assert!(!same_origin(&default_port, "desk.example:80"));
 
     let explicit = Origin::parse("http://localhost:3000").expect("valid");
     assert!(same_origin(&explicit, "localhost:3000"));
-    assert!(!same_origin(&explicit, "localhost"));
+    assert!(!same_origin(&explicit, "localhost"), "http implies 80, not 3000");
+
+    let plain = Origin::parse("http://localhost").expect("valid");
+    assert!(same_origin(&plain, "localhost"));
+    assert!(same_origin(&plain, "localhost:80"));
+    assert!(!same_origin(&plain, "localhost:443"));
+
+    // A bracketed IPv6 host is not split on its own colons.
+    let v6 = Origin::parse("http://[::1]:3000").expect("valid");
+    assert!(same_origin(&v6, "[::1]:3000"));
 }
 
 #[test]

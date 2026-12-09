@@ -164,38 +164,28 @@ pub fn is_loopback_bind(bind: &str) -> bool {
 pub fn same_origin(origin: &Origin, request_host: &str) -> bool {
     let request_host = request_host.trim();
     let (host, port) = match request_host.rsplit_once(':') {
-        Some((host, port)) if port.chars().all(|c| c.is_ascii_digit()) => {
+        // A bracketed IPv6 literal keeps its colons; only a trailing `:digits` is a port.
+        Some((host, port)) if port.chars().all(|c| c.is_ascii_digit()) && !port.is_empty() => {
             (host, port.parse::<u16>().ok())
         }
         _ => (request_host, None),
     };
-    origin.host() == host.to_ascii_lowercase()
-        && match port {
-            Some(port) => origin.port() == Some(port),
-            None => matches!(origin.port(), None | Some(80) | Some(443)),
-        }
+    if origin.host() != host.to_ascii_lowercase() {
+        return false;
+    }
+    // An absent port means "the default for this scheme", not "any port". `https://desk.example`
+    // and `desk.example:443` are one origin; `https://desk.example:8443` is a different one.
+    match port {
+        Some(port) => origin.port().unwrap_or_else(|| default_port(origin.scheme())) == port,
+        None => origin.port() == default_port(origin.scheme()),
+    }
 }
 
-/// The address a per-client limit should key on.
-///
-/// `X-Forwarded-For` is a **claim**, not a fact: anyone can send it, and keying a limit on a
-/// header the client controls turns the limiter into a way to hand yourself unlimited distinct
-/// identities. So the forwarded value is read only when the operator has declared that a
-/// proxy they control terminates in front of this process and rewrites it.
-///
-/// The value is read from the **right**, because a proxy appends the address it saw; everything
-/// further left may be client-supplied. A malformed or empty entry falls back to the address we
-/// actually observe.
-pub fn client_ip(peer: Option<&str>, forwarded_for: Option<&str>, trusted_proxy: bool) -> String {
-    let observed = peer.unwrap_or("unknown").trim().to_string();
-    if !trusted_proxy {
-        return observed;
-    }
-    let Some(chain) = forwarded_for else {
-        return observed;
-    };
-    match chain.rsplit(',').next().map(str::trim) {
-        Some(candidate) if candidate.parse::<std::net::IpAddr>().is_ok() => candidate.to_string(),
-        _ => observed,
+/// The port a scheme implies when a URL leaves it out.
+fn default_port(scheme: &str) -> Option<u16> {
+    match scheme {
+        "http" => Some(80),
+        "https" => Some(443),
+        _ => None,
     }
 }
