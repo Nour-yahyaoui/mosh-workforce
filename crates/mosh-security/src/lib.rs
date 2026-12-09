@@ -17,6 +17,8 @@
 //! - **Is the request even addressed to us?** [`Hosts`] is the `Host` header allow-list.
 //!   Without it, "the Origin matches the Host" is a tautology an attacker satisfies with
 //!   their own DNS name.
+//! - **How are secrets compared?** [`secret`] — never with `==`. A comparison that stops at
+//!   the first differing byte tells the caller how many bytes they got right.
 //!
 //! Doc comments here describe behaviour; every rule has a test in `tests/policy.rs`
 //! written before the code it checks.
@@ -33,9 +35,11 @@ pub mod hosts;
 pub mod origins;
 pub mod profile;
 pub mod rate_limit;
+pub mod secret;
 
 pub use headers::Header;
 pub use hosts::Hosts;
 pub use origins::{Origin, Origins};
 pub use profile::{Profile, Runtime};
 pub use rate_limit::{Limit, RateLimit, REFUSAL_CODE};
+pub use secret::{bearer, equals, equals_configured};

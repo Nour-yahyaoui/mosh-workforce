@@ -15,6 +15,7 @@
 //! *before* any provider is called, and a refusal is rendered by `quota::refusal`.
 
 mod agent;
+mod agent_handshake;
 mod agent_routes;
 mod agents;
 mod auth;

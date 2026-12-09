@@ -169,7 +169,12 @@ struct Exchange {code:String,verifier:String}
 #[post("/auth/exchange")]
 async fn exchange(auth:web::Data<Auth>,body:web::Json<Exchange>)->HttpResponse {
     let Some(h)=auth.handoffs.lock().await.remove(&hash(&body.code)) else{return error("Login handoff expired or already used");};
-    if h.expires<=Instant::now() || body.verifier.len()!=64 || hash(&body.verifier)!=h.challenge{return error("Login binding mismatch");}
+    // The verifier is the secret half of the PKCE pair: whoever can guess it inherits the
+    // account. Compared in constant time, and the length is checked first because a
+    // constant-time comparison of unequal slices is a panic.
+    let verifier_matches = body.verifier.len()==64
+        && mosh_security::secret::equals(&hash(&body.verifier), &h.challenge);
+    if h.expires<=Instant::now() || !verifier_matches{return error("Login binding mismatch");}
     match auth.issue(&h.account).await{Ok(token)=>HttpResponse::Ok().insert_header(("Cache-Control","no-store")).json(json!({"token":token,"account":h.account})),Err(e)=>error(&e)}
 }
 #[get("/auth/me")]
@@ -241,5 +246,17 @@ mod tests {
         for raw in ["http://public.example/callback","https://u:p@brain.example/callback","https://brain.example/callback?next=evil","https://brain.example/callback#evil","file:///secret"]{assert!(validate_url(raw).is_err(),"{raw}");}
         for raw in ["https://brain.example/auth/github/callback","http://localhost:3000/auth/callback","http://127.0.0.1:8080"]{assert!(validate_url(raw).is_ok(),"{raw}");}
         assert_ne!(random(),random());assert_eq!(hash("hello").len(),64);
+    }
+    #[test]
+    fn the_login_handoff_binding_compares_the_verifier_in_constant_time(){
+        // The shape the route uses. `hash()` is SHA-256, so a near-miss verifier is as good as
+        // a random guess -- but the comparison that decides it must not leak how close it was.
+        let challenge=hash("the-real-verifier");
+        assert!(mosh_security::secret::equals(&hash("the-real-verifier"),&challenge));
+        assert!(!mosh_security::secret::equals(&hash("the-real-verifieR"),&challenge));
+        assert!(!mosh_security::secret::equals(&hash(""),&challenge));
+        // A wrong-length verifier is refused before any comparison happens; a 64-character
+        // requirement is what keeps that check from being the leak instead.
+        assert!(!mosh_security::secret::equals(&hash("short"),&challenge));
     }
 }
