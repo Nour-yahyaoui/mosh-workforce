@@ -2,7 +2,7 @@
 //!
 //! One half of the catalogue; `tool_catalog` assembles both halves.
 
-use crate::tools::Tool;
+use super::*;
 
 pub(crate) fn registry() -> Vec<Tool> {
     vec![

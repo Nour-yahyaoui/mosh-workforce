@@ -3,7 +3,7 @@
 //! Data, not behaviour — each entry names a handler that lives in `tools` or one of the
 //! check modules. Kept separate so the module that owns the API stays readable.
 
-use crate::tools::Tool;
+use super::*;
 
 /// The half of the catalogue that is not text tooling.
 pub(crate) fn registry() -> Vec<Tool> {
