@@ -63,6 +63,14 @@
           <div id="latest-message-notice" class="latest-message-notice" hidden><span role="status">New content below</span><button type="button" class="btn sm" id="latest-prompt-jump">Go to latest message</button><button type="button" class="btn ghost sm" id="disable-latest-prompt">Don’t show again</button><button type="button" class="btn ghost sm" id="dismiss-latest-prompt" aria-label="Dismiss new-message prompt">×</button></div>
           <div class="stream-toolbar" id="stream-toolbar" hidden><span id="stream-status" role="status">Mosh is writing…</span><div><button type="button" class="btn ghost sm" id="jump-latest-btn">Jump to latest</button><button type="button" class="btn ghost sm" id="reveal-now-btn">Show now</button></div></div>
           <div class="skill-chips" id="pending-skills" style="display:none"></div>
+          <div class="composer">
+            <input type="file" id="skill-file-input" multiple accept=".md,.txt,.json,.js,.html,.css,.rs,.py,.toml,.yaml,.yml,.csv" hidden />
+            <button type="button" class="composer-attach" id="skill-btn" aria-label="Attach skill files" title="Attach skill files">__IC_SPARKLE__</button>
+            <button type="button" class="composer-attach" id="wall-open" aria-label="Open Arena Wall" title="Arena Wall · manual provider bridge"><svg class="wall-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 3v6m6 0v6m-6 0v6"/></svg></button>
+            <textarea id="chat-input" rows="1" aria-label="Ask mosh anything" aria-describedby="composer-help" placeholder="Ask mosh anything..."></textarea>
+            <span class="composer-toolbar-label">Skills &amp; context</span>
+            <button type="button" class="submit-command" id="send-btn" aria-label="Send message" title="Send message">__IC_ARROW__</button>
+          </div>
           <div class="composer-tier">
             <button type="button" class="tier-toggle" id="tier-toggle" aria-pressed="false" title="Route this message to the coding tier for heavy work">
               <span class="tier-dot" aria-hidden="true"></span>
@@ -78,14 +86,6 @@
               <button type="button" data-language="ar" aria-pressed="false">ع</button>
               <button type="button" data-language="derja" aria-pressed="false" title="Derja">TN</button>
             </div>
-          </div>
-          <div class="composer">
-            <input type="file" id="skill-file-input" multiple accept=".md,.txt,.json,.js,.html,.css,.rs,.py,.toml,.yaml,.yml,.csv" hidden />
-            <button type="button" class="composer-attach" id="skill-btn" aria-label="Attach skill files" title="Attach skill files">__IC_SPARKLE__</button>
-            <button type="button" class="composer-attach" id="wall-open" aria-label="Open Arena Wall" title="Arena Wall · manual provider bridge"><svg class="wall-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 3v6m6 0v6m-6 0v6"/></svg></button>
-            <textarea id="chat-input" rows="1" aria-label="Ask mosh anything" aria-describedby="composer-help" placeholder="Ask mosh anything..."></textarea>
-            <span class="composer-toolbar-label">Skills &amp; context</span>
-            <button type="button" class="submit-command" id="send-btn" aria-label="Send message" title="Send message">__IC_ARROW__</button>
           </div>
           <div class="composer-hint" id="composer-help"><span>Attach skills with the sparkle or drop files here</span><span>Enter to send · Shift + Enter for a new line</span></div>
         </div>

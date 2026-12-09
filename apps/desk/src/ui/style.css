@@ -576,7 +576,7 @@ dialog::backdrop { background: #0008; backdrop-filter: blur(4px); }.dialog-head 
 .chat-main:not(.is-home) .composer { display: flex; align-items: flex-end; gap: 8px; padding: 8px; border-radius: 24px; min-height: 62px; }
 .chat-main:not(.is-home) .composer textarea { min-width: 0; min-height: 44px; height: 44px; max-height: min(132px, 22dvh); padding: 10px 6px; font-size: 16px; line-height: 24px; overflow-y: auto; caret-color: var(--text); }
 .chat-main:not(.is-home) .composer-attach, .chat-main:not(.is-home) .submit-command { width: 44px; min-width: 44px; height: 44px; }
-.chat-main:not(.is-home) .composer-hint { font-size: 10px; padding-left: 200px; }
+.chat-main:not(.is-home) .composer-hint { font-size: 10px; }
 .msg.user .bubble { background: var(--text); color: var(--bg); border: 1px solid var(--text); opacity: 1; box-shadow: none; }
 .msg.user .bubble .word { color: inherit; }
 .msg-copy-btn { min-height: 32px; padding: 5px 9px; color: var(--muted); font-family: var(--sans); }
@@ -709,12 +709,11 @@ dialog::backdrop { background: #0008; backdrop-filter: blur(4px); }.dialog-head 
    the bottom padding, top-aligned 8px up, so it never overlaps the composer's border or
    its buttons and never steals height from the transcript. */
 .composer-tier {
-  /* It used to be pinned 8px from the bottom of the composer, where the first line of the
-     keyboard hint already sat, so the two printed on top of each other. It now shares the
-     hint's row: the hint keeps the right-hand side, the tier keeps the left. */
-  position: absolute;
-  left: clamp(24px, 6vw, 96px);
-  bottom: 26px;
+  /* This row used to be absolutely positioned into the composer's bottom padding, where the
+     first line of the keyboard hint already sat: the two printed over each other, and the
+     language picker ran off the edge on a phone. It is a normal row of the composer now, so it
+     takes the height it needs and the composer grows. */
+  position: static;
   display: flex;
   align-items: center;
   gap: 10px;

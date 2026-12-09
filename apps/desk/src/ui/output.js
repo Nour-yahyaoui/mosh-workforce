@@ -11,6 +11,18 @@
 
 const PREVIEW = { open: false, file: null, artifacts: [] };
 
+/// Every string in the output surface goes through the catalogue. `app.js` owns the reader and
+/// the chosen language; this is the same lookup with a placeholder pass, so a translation that
+/// moves `{n}` to another position still works.
+function runText(key, vars) {
+  const raw = typeof uiText === 'function' ? uiText(key) : key;
+  if (!vars) return raw;
+  return Object.entries(vars).reduce(
+    (text, [name, value]) => text.replaceAll(`{${name}}`, String(value)),
+    raw,
+  );
+}
+
 /// One escaped attribute value, safe inside a `data-` attribute quoted with ".
 function attr(value) {
   return esc(String(value ?? '')).replace(/"/g, '&quot;');
@@ -37,13 +49,13 @@ function artifactChips(artifacts, runId) {
     return `<li>
       <span class="artifact-name">${ICONS['file-text'] || ''}${esc(name)}</span>
       <span class="artifact-actions">
-        ${previewable ? `<button type="button" class="artifact-btn" data-preview-run="${attr(runId)}" data-preview-file="${attr(file.name)}">Preview</button>` : ''}
-        <button type="button" class="artifact-btn" data-open-file="workspace:${attr(file.name)}">Open</button>
+        ${previewable ? `<button type="button" class="artifact-btn" data-preview-run="${attr(runId)}" data-preview-file="${attr(file.name)}">${esc(runText('preview.title'))}</button>` : ''}
+        <button type="button" class="artifact-btn" data-open-file="workspace:${attr(file.name)}">${esc(runText('preview.open'))}</button>
       </span>
     </li>`;
   });
   return `<div class="artifacts">
-    <div class="artifacts-title">${artifacts.length === 1 ? 'File' : `${artifacts.length} files`}</div>
+    <div class="artifacts-title">${esc(runText(artifacts.length === 1 ? 'files.one' : 'files.many', { n: artifacts.length }))}</div>
     <ul class="artifact-list">${items.join('')}</ul>
   </div>`;
 }
@@ -58,23 +70,23 @@ function traceDetails(run) {
   const failed = agents.filter((agent) => agent.status === 'error').length;
   const running = agents.filter((agent) => agent.status === 'running').length;
   const n = agents.length;
-  const steps = `${n} ${n === 1 ? 'step' : 'steps'}`;
+  const steps = runText(n === 1 ? 'run.step_one' : 'run.step_many', { n });
   const label = running
-    ? `${steps} · ${running} running`
+    ? runText('run.steps_running', { steps, n: running })
     : failed
-      ? `${steps} · ${failed} failed`
+      ? runText('run.steps_failed', { steps, n: failed })
       : steps;
   const rows = agents
     .map((agent) => {
       const mark = agent.status === 'done' ? 'ok' : agent.status === 'error' ? 'error' : agent.status === 'running' ? 'run' : 'wait';
       return `<details class="trace-step trace-${mark}">
         <summary><span class="trace-dot" aria-hidden="true"></span>${esc(agent.name || agent.id)}<span class="trace-role">${esc(agent.role || '')}</span></summary>
-        <div class="trace-output">${agent.output ? renderMarkdown(agent.output) : '<p class="hint">No output yet.</p>'}</div>
+        <div class="trace-output">${agent.output ? renderMarkdown(agent.output) : `<p class="hint">${esc(runText('run.no_output_yet'))}</p>`}</div>
       </details>`;
     })
     .join('');
   const answered = typeof run.answered_agents === 'number' ? run.answered_agents : null;
-  const status = run.stage === 'ready' && answered === 0 ? 'not run' : (run.stage || '');
+  const status = run.stage === 'ready' && answered === 0 ? runText('run.status_not_run') : (run.stage || '');
   return `<details class="trace">
     <summary><span class="trace-caret" aria-hidden="true"></span>${esc(label)}<span class="trace-when">${esc(status)}</span></summary>
     <div class="trace-body">${rows}</div>
@@ -94,12 +106,12 @@ function renderRun(msg, run) {
     ? run.merged_summary
     : (run.agents || []).map((agent) => agent.output || '').filter(Boolean).join('\n\n');
   const state = run.stage === 'error'
-    ? '<div class="run-state run-error">Something failed. The steps below show where.</div>'
+    ? `<div class="run-state run-error">${esc(runText('run.failed'))}</div>`
     : run.stage === 'cancelled'
-      ? '<div class="run-state">Stopped.</div>'
+      ? `<div class="run-state">${esc(runText('run.stopped'))}</div>`
       : '';
   return `<div class="run" id="run-${esc(run.id)}">
-    ${body ? renderMarkdown(body) : '<p class="hint">Working…</p>'}
+    ${body ? renderMarkdown(body) : `<p class="hint">${esc(runText('run.working'))}</p>`}
     ${state}
     ${artifactChips(run.artifacts, run.id)}
     ${needsDecision ? decisionBar(msg, run) : ''}
@@ -111,15 +123,16 @@ function renderRun(msg, run) {
 function decisionBar(msg, run) {
   const chatId = msg.chatId || STATE.activeChatId;
   const count = (run.missing_agents || []).length;
-  const what = count
-    ? `${count} agent${count === 1 ? '' : 's'} needed for this run ${count === 1 ? 'is' : 'are'} not installed locally.`
-    : 'This run needs your permission before it spends a heavy request.';
-  const label = count ? 'Download and run' : 'Run it';
+  const what = runText(
+    count ? (count === 1 ? 'decision.missing_one' : 'decision.missing_many') : 'decision.heavy',
+    { n: count },
+  );
+  const label = runText(count ? 'decision.download_run' : 'decision.run');
   return `<div class="decision">
     <p>${esc(what)}</p>
     <div class="decision-actions">
       <button type="button" class="btn-primary" data-approve-run="${attr(chatId)}" data-run-id="${attr(run.id)}">${esc(label)}</button>
-      <button type="button" class="btn-quiet" data-cancel-run="${attr(chatId)}" data-run-id="${attr(run.id)}">Cancel</button>
+      <button type="button" class="btn-quiet" data-cancel-run="${attr(chatId)}" data-run-id="${attr(run.id)}">${esc(runText('decision.cancel'))}</button>
     </div>
   </div>`;
 }
@@ -153,7 +166,7 @@ async function openPreview(fileKey, label) {
   if (!response.ok) {
     el.frame.hidden = true;
     el.empty.hidden = false;
-    el.empty.textContent = 'This file could not be read. It may have been deleted.';
+    el.empty.textContent = runText('preview.unreadable');
     return;
   }
   const data = await response.json();
@@ -189,8 +202,8 @@ function setPreviewWide(wide) {
   const button = $('preview-wide');
   if (!button) return;
   button.setAttribute('aria-pressed', wide ? 'true' : 'false');
-  button.setAttribute('aria-label', wide ? 'Restore preview' : 'Expand preview');
-  button.title = wide ? 'Restore' : 'Expand';
+  button.setAttribute('aria-label', runText(wide ? 'preview.restore' : 'preview.expand'));
+  button.title = runText(wide ? 'preview.restore' : 'preview.expand');
   button.innerHTML = (wide ? ICONS['minimize-2'] : ICONS['maximize-2']) || '';
 }
 
