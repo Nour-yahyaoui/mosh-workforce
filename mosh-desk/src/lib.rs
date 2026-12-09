@@ -21,7 +21,7 @@ use std::path::PathBuf;
 
 use actix_cors::Cors;
 use actix_web::web::Bytes;
-use actix_web::{delete, get, post, web, App, HttpRequest, HttpResponse, HttpServer};
+use actix_web::{delete, get, post, web, App, HttpResponse, HttpServer};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
