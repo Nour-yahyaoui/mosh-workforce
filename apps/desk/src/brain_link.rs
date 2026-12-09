@@ -18,7 +18,7 @@ use serde_json::Value;
 ///
 /// Returns `(account, visitor)`. Exactly one of them carries identity: a named
 /// installation cannot also be a shared desk, and a hosted visitor is not an installation.
-pub fn owner_headers(hosted: bool, user: &str, chat_id: &str) -> (&str, &str) {
+pub fn owner_headers<'a>(hosted: bool, user: &'a str, chat_id: &'a str) -> (&'a str, &'a str) {
     if hosted {
         // No account: each browser gets its own grant. The chat id stands in for a
         // fingerprint because it is what the desk reliably has per conversation.
