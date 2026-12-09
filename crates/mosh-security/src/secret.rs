@@ -37,14 +37,19 @@ pub fn equals(provided: &str, expected: &str) -> bool {
     provided.ct_eq(expected).into()
 }
 
-/// Is the secret non-empty and equal to what was provided?
+/// Is the secret non-blank and equal to what was provided?
 ///
 /// An unconfigured secret must never match. A blank expected value compares equal to a blank
 /// probe under [`equals`], so every call site that reads a secret from the environment has to
 /// answer that question, and it is the same question in all of them.
+///
+/// A value of nothing but whitespace counts as unconfigured. It cannot be a real token — nothing
+/// issues one — and an operator who left `TOKEN="   "` in a `.env` meant to leave it empty.
+/// Treating that as a secret would make a blank-ish probe authenticate against a deployment that
+/// was merely misconfigured, which is the wrong way to be wrong.
 pub fn equals_configured(provided: &str, expected: Option<&str>) -> bool {
     match expected {
-        Some(expected) if !expected.is_empty() => equals(provided, expected),
+        Some(expected) if !expected.trim().is_empty() => equals(provided, expected),
         _ => false,
     }
 }
@@ -109,6 +114,21 @@ mod tests {
         assert!(!equals_configured("anything", None));
         // The dangerous shape: both sides blank, which `equals` alone would accept.
         assert!(!equals_configured("", Some("")));
+    }
+
+    #[test]
+    fn a_whitespace_only_secret_counts_as_unconfigured() {
+        // `TOKEN="   "` in an env file is a token somebody left empty.
+        assert!(!equals_configured("   ", Some("   ")));
+        assert!(!equals_configured("", Some("   ")));
+        assert!(!equals_configured("\t\n", Some("\t\n")));
+    }
+
+    #[test]
+    fn a_secret_with_surrounding_space_is_still_a_secret() {
+        // Padding inside a real token is part of it; only a *wholly* blank value is unset.
+        assert!(equals_configured(" tok ", Some(" tok ")));
+        assert!(!equals_configured("tok", Some(" tok ")));
     }
 
     #[test]
