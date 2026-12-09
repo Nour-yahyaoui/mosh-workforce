@@ -29,6 +29,7 @@ use serde_json::{json, Value};
 
 use crate::brain::{self, ChatMsg};
 use crate::lock::lock;
+use crate::agent_handshake::subscribe;
 use crate::AppState;
 
 /// WhatsApp Cloud API configuration (read from env).
@@ -100,11 +101,7 @@ impl SupportAgent {
     /// the mode is `subscribe` and the verify token matches.
     pub fn verify(&self, mode: &str, token: &str, challenge: &str) -> Option<String> {
         let w = self.whatsapp.as_ref()?;
-        if mode == "subscribe" && w.verify_token == token {
-            Some(challenge.to_string())
-        } else {
-            None
-        }
+        subscribe(mode, token, &w.verify_token, challenge)
     }
 
     /// Process an inbound webhook payload: extract messages, dedupe, generate
@@ -681,3 +678,4 @@ pub fn agent_def_json(a: &AgentDef) -> Value {
         "brain_powered": true,
     })
 }
+

@@ -8,3 +8,7 @@ license.workspace = true
 authors.workspace = true
 
 [dependencies]
+# Constant-time comparison. `subtle` is the implementation `ring`, `rustls` and the RustCrypto
+# crates themselves use, and it is already in this workspace's dependency graph transitively —
+# so naming it directly adds one line to the lockfile, not one crate to the build.
+subtle = "2.6"
