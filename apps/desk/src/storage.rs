@@ -43,7 +43,7 @@ impl DeskStorage {
         // removes it from the copy that the browser can still ask for.
         let stored = crate::secret::read(&data_dir);
         if stored.is_empty() {
-            if let Some(legacy) = legacy_token(&state_path).await {
+            if let Some(legacy) = Self::legacy_token(&state_path).await {
                 let _ = crate::secret::write(&data_dir, &legacy);
                 loaded_state.token = legacy;
             }

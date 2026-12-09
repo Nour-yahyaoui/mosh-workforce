@@ -542,7 +542,7 @@ async fn call_mosh_brain_for_agent(
                 if let Ok(v) = resp.json::<Value>().await {
                     if let Some(rep) = v.get("report").and_then(|r| r.as_str()) {
                         if !rep.contains("couldn't complete that research") {
-                            return Ok(rep);
+                            return Ok(rep.to_string());
                         }
                     }
                 }
@@ -559,7 +559,7 @@ async fn call_mosh_brain_for_agent(
             if resp.status().is_success() {
                 if let Ok(v) = resp.json::<Value>().await {
                     if let Some(rep) = v.get("reply").and_then(|r| r.as_str()) {
-                        return Ok(rep);
+                        return Ok(rep.to_string());
                     }
                 }
             }
@@ -587,7 +587,7 @@ async fn call_mosh_brain_for_agent(
                     if let Ok(v) = resp.json::<Value>().await {
                         if let Some(rep) = v.get("reply").and_then(|r| r.as_str()) {
                             if !rep.trim().is_empty() {
-                                return Ok(rep);
+                                return Ok(rep.to_string());
                             }
                         }
                     }
