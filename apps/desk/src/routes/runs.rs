@@ -8,7 +8,7 @@ use actix_web::{post, web, HttpResponse};
 use serde_json::json;
 
 use crate::models::{self, LocalAgentGatewayRequest, LocalAgentGatewayResponse};
-use crate::storage::DeskStorage;
+use crate::storage::{DeskStorage, Outcome};
 use crate::{auth, orchestrator, registry, AppState};
 
 /// Approve permission -> download missing agents from GitHub into `/agents/<id>`
@@ -172,8 +172,18 @@ pub(crate) async fn execute_run_route(app: web::Data<AppState>, id: web::Path<St
                     if let Some(last_p) = phases.last() {
                         run.agents[i].active_phase = last_p.clone();
                     }
-                    run.agents[i].status = "done".to_string();
-                    run.agents[i].output = gw_resp.reply;
+                    // "done" only when a model actually worked. An unanswered step keeps its
+                    // stand-in report out of the merge and its status out of the success column.
+                    run.agents[i].status = if gw_resp.answered {
+                        run.answered_agents += 1;
+                        "done".to_string()
+                    } else {
+                        run.unanswered_agents += 1;
+                        "skipped".to_string()
+                    };
+                    if gw_resp.answered {
+                        run.agents[i].output = gw_resp.reply;
+                    }
                     run.memory_turns_count = gw_resp.memory_turns_used + 1;
                     for art in gw_resp.artifacts {
                         if !run.artifacts.iter().any(|x| x.name == art.name) {
@@ -188,18 +198,30 @@ pub(crate) async fn execute_run_route(app: web::Data<AppState>, id: web::Path<St
                         lid_done,
                         &ag_id,
                         "ok",
-                        &format!(
-                            "{} finished ({} mechanics, {} memory items, {} skill(s))",
-                            ag_name,
-                            gw_resp.mechanics_applied.len(),
-                            gw_resp.memory_turns_used,
-                            gw_resp.skills_injected.len()
-                        ),
+                        &if gw_resp.answered {
+                            format!(
+                                "{} finished ({} mechanics, {} memory items, {} skill(s))",
+                                ag_name,
+                                gw_resp.mechanics_applied.len(),
+                                gw_resp.memory_turns_used,
+                                gw_resp.skills_injected.len()
+                            )
+                        } else {
+                            format!("{} did not run — no model answered", ag_name)
+                        },
                     );
                 }
                 Err(err) => {
                     run.agents[i].status = "error".to_string();
                     run.stage = "error".to_string();
+                    app.storage
+                        .audit(
+                            "agent.run",
+                            Outcome::Failed,
+                            &ag_id,
+                            &err,
+                        )
+                        .await;
                     let lid_err = app.storage.next_id().await;
                     orchestrator::append_run_log(&mut run, lid_err, &ag_id, "warn", &err);
                     sync_run_to_storage(&app.storage, &run).await;
@@ -229,12 +251,17 @@ pub(crate) async fn execute_run_route(app: web::Data<AppState>, id: web::Path<St
         run.stage = "ready".to_string();
         run.progress = 100;
         let lid_ready = app.storage.next_id().await;
+        let nothing_ran = run.answered_agents == 0;
         orchestrator::append_run_log(
             &mut run,
             lid_ready,
             "ready",
-            "ok",
-            "Integration complete — all outputs merged & saved to local workspace.",
+            if nothing_ran { "warn" } else { "ok" },
+            if nothing_ran {
+                "No agent reached a model. Nothing was merged and nothing was saved."
+            } else {
+                "Integration complete — all outputs merged & saved to local workspace."
+            },
         );
 
         orchestrator::mark_agents_integrated_in_usage(&app.storage, &run).await;

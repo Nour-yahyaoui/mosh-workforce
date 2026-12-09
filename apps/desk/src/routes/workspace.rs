@@ -10,14 +10,22 @@ use crate::{auth, neon, registry, AppState};
 #[get("/api/desk/state")]
 pub(crate) async fn get_desk_state(app: web::Data<AppState>) -> HttpResponse {
     let mut snap = app.storage.snapshot().await;
-    if !auth::disabled() || app.hosted {snap.token.clear();}
+    // Whether a token exists, never the token itself: the settings form has to be able to say
+    // "saved" without the page holding the secret.
+    let token_set = !snap.token.trim().is_empty();
+    // The token is a server-side secret in every mode. It used to be returned to the page in
+    // local-dev mode, where any script on the page -- or anything that could read the response --
+    // could forward it to another origin. The server holds it; the page never sees it.
+    snap.token.clear();
     let local_agents = registry::list_local_agents(&app.storage.agents_dir).await;
     let skills = app.storage.list_skills().await;
-    HttpResponse::Ok().json(json!({
+    let mut body = json!({
         "state": snap,
         "local_agents": local_agents,
         "skills": skills,
-    }))
+    });
+    body["state"]["token_set"] = json!(token_set);
+    HttpResponse::Ok().json(body)
 }
 
 #[derive(Deserialize)]
@@ -31,9 +39,20 @@ pub(crate) struct ConfigPatch {
 pub(crate) async fn update_config(app: web::Data<AppState>, body: web::Json<ConfigPatch>) -> HttpResponse {
     let p = body.into_inner();
     if !auth::disabled(){return HttpResponse::Forbidden().json(json!({"error":"Account identity and brain URL are managed by GitHub sign-in and server configuration"}));}
+    let token_changed = p.token.as_deref().is_some_and(|t| !t.trim().is_empty());
     let updated = app.storage.update_config(p.brain_url, p.token, p.user).await;
     app.storage
         .record_activity("settings.save", "brain_url", &updated.brain_url)
+        .await;
+    // Who pointed this desk at which brain, and whether the bridge token was replaced. The token
+    // itself is never written: a log that records a secret is a second place to leak it.
+    app.storage
+        .audit(
+            "settings.save",
+            crate::storage::Outcome::Allowed,
+            &updated.brain_url,
+            &format!("bridge token {}", if token_changed { "replaced" } else { "unchanged" }),
+        )
         .await;
     HttpResponse::Ok().json(json!({ "ok": true, "state": updated }))
 }
@@ -108,7 +127,17 @@ pub(crate) async fn create_chat_route(app: web::Data<AppState>) -> HttpResponse 
 #[delete("/api/desk/chats/{id}")]
 pub(crate) async fn delete_chat_route(app: web::Data<AppState>, id: web::Path<String>) -> HttpResponse {
     let chat_id = id.into_inner();
-    if !neon::revoke_for_chat(&app,&chat_id).await { return HttpResponse::Conflict().json(json!({"error":"SQL is executing in this chat. Wait for its result before deleting the conversation."})); }
+    if !neon::revoke_for_chat(&app,&chat_id).await {
+        app.storage
+            .audit(
+                "chat.delete",
+                crate::storage::Outcome::Denied,
+                &chat_id,
+                "refused: SQL executing in this chat",
+            )
+            .await;
+        return HttpResponse::Conflict().json(json!({"error":"SQL is executing in this chat. Wait for its result before deleting the conversation."}));
+    }
     if let Some(remote_sid) = app.storage.delete_chat(&chat_id).await {
         let snap = app.storage.snapshot().await;
         if let Ok(client) = reqwest::Client::builder()
@@ -127,6 +156,16 @@ pub(crate) async fn delete_chat_route(app: web::Data<AppState>, id: web::Path<St
     }
     app.storage
         .record_activity("chat.delete", &chat_id, "Deleted chat & local memory")
+        .await;
+    // A conversation carries its workspace files and its saved memory. Losing them by accident
+    // is the most expensive thing this app can do, so it goes in the record.
+    app.storage
+        .audit(
+            "chat.delete",
+            crate::storage::Outcome::Allowed,
+            &chat_id,
+            "chat, workspace files and local memory deleted",
+        )
         .await;
     HttpResponse::Ok().json(json!({ "ok": true }))
 }

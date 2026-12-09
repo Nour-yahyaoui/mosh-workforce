@@ -34,10 +34,22 @@ impl DeskStorage {
         tokio::fs::create_dir_all(&agents_dir).await?;
 
         let state_path = data_dir.join("state.json");
-        let loaded_state = match tokio::fs::read_to_string(&state_path).await {
+        let mut loaded_state = match tokio::fs::read_to_string(&state_path).await {
             Ok(raw) => serde_json::from_str::<DeskPersistedState>(&raw).unwrap_or_default(),
             Err(_) => DeskPersistedState::default(),
         };
+        // The token lives in its own 0600 file. A token found in the state file was written by
+        // an older version that put it there in plaintext: move it, so the next state write
+        // removes it from the copy that the browser can still ask for.
+        let stored = crate::secret::read(&data_dir);
+        if stored.is_empty() {
+            if let Some(legacy) = Self::legacy_token(&state_path).await {
+                let _ = crate::secret::write(&data_dir, &legacy);
+                loaded_state.token = legacy;
+            }
+        } else {
+            loaded_state.token = stored;
+        }
 
         let skills_meta_path = data_dir.join("skills_index.json");
         let loaded_skills = match tokio::fs::read_to_string(&skills_meta_path).await {
@@ -63,6 +75,14 @@ impl DeskStorage {
             runs: Mutex::new(initial_runs),
             identity:Mutex::new(None),
         })
+    }
+
+    /// A token the previous release wrote into `state.json`, if one is still there.
+    async fn legacy_token(state_path: &Path) -> Option<String> {
+        let raw = tokio::fs::read_to_string(state_path).await.ok()?;
+        let value: serde_json::Value = serde_json::from_str(&raw).ok()?;
+        let token = value.get("token")?.as_str()?.trim().to_string();
+        (!token.is_empty()).then_some(token)
     }
 
     async fn flush_state_inner(data_dir: &Path, st: &DeskPersistedState) {
@@ -115,6 +135,51 @@ impl DeskStorage {
         Self::flush_state_inner(&self.data_dir, &st).await;
     }
 
+    /// Append a security-relevant event to the audit log.
+    ///
+    /// Separate from [`Self::record_activity`] on purpose. Activity is the product's own history:
+    /// chats opened, agents installed, runs cancelled — it is shown in the UI, capped at 500, and
+    /// cleared from a button. An audit log is evidence: it answers "who changed the key, who
+    /// deleted the workspace, who tried to write without a session". It is append-only from the
+    /// application's side, kept in its own file, and never trimmed by the UI's clear button.
+    ///
+    /// It records what happened and who asked, never a secret: `detail` is a description, and
+    /// callers pass counts and names, not tokens.
+    pub async fn audit(&self, action: &str, outcome: Outcome, target: &str, detail: &str) {
+        let user = {
+            let st = self.state.lock().await;
+            if st.user.trim().is_empty() {
+                "local".to_string()
+            } else {
+                st.user.clone()
+            }
+        };
+        let entry = serde_json::json!({
+            "ts": chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+            "action": action,
+            "outcome": outcome.as_str(),
+            "actor": user,
+            "target": target,
+            "detail": detail.chars().take(240).collect::<String>(),
+        });
+        self.append_audit_line(entry).await;
+    }
+
+    async fn append_audit_line(&self, entry: serde_json::Value) {
+        use tokio::io::AsyncWriteExt;
+        let path = self.data_dir.join("audit.log");
+        let line = format!("{entry}\n");
+        // One line per event, one append per event: a crash loses at most the event in flight,
+        // and two processes never rewrite each other's history.
+        match tokio::fs::OpenOptions::new().create(true).append(true).open(&path).await {
+            Ok(mut file) => {
+                let _ = file.write_all(line.as_bytes()).await;
+                let _ = file.flush().await;
+            }
+            Err(error) => eprintln!("mosh-desk: audit log unavailable ({error}); {}", action_of(&entry)),
+        }
+    }
+
     pub async fn clear_activity(&self) {
         let mut st = self.state.lock().await;
         st.activity.clear();
@@ -138,6 +203,12 @@ impl DeskStorage {
             };
         }
         if let Some(t) = token {
+            // Save it where secrets live, not in the state the browser can read. A failure here
+            // is reported rather than swallowed: a token the person thinks they saved and did
+            // not is a bug that only shows up much later, as a 401.
+            if let Err(error) = crate::secret::write(&self.data_dir, &t) {
+                eprintln!("mosh-desk: could not store the bridge token: {error}");
+            }
             st.token = t.trim().to_string();
         }
         if let Some(usr) = user {
@@ -423,6 +494,35 @@ impl DeskStorage {
     }
 }
 
+/// How an audited action ended.
+///
+/// Three words, not "error": a refusal that was correct (a write with no session, a token that
+/// did not match) is not the same event as a failure, and an audit log that conflates them is
+/// useless when someone has to read it later.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// The action completed.
+    Allowed,
+    /// The action was refused, correctly, by a rule.
+    Denied,
+    /// The action was allowed but the work failed.
+    Failed,
+}
+
+impl Outcome {
+    fn as_str(self) -> &'static str {
+        match self {
+            Outcome::Allowed => "allowed",
+            Outcome::Denied => "denied",
+            Outcome::Failed => "failed",
+        }
+    }
+}
+
+fn action_of(entry: &serde_json::Value) -> String {
+    entry.get("action").and_then(|value| value.as_str()).unwrap_or("unknown").to_string()
+}
+
 pub fn sanitize_filename(name: &str) -> String {
     let base = name.rsplit(['/', '\\']).next().unwrap_or(name).trim();
     let cleaned: String = base
@@ -440,5 +540,80 @@ pub fn sanitize_filename(name: &str) -> String {
         "file.txt".to_string()
     } else {
         trimmed.to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    async fn scratch() -> (PathBuf, DeskStorage) {
+        let root = std::env::temp_dir().join(format!("mosh-audit-{}", Uuid::new_v4()));
+        let storage = DeskStorage::init(root.join("data"), root.join("agents"), root.join("registry"))
+            .await
+            .expect("storage");
+        (root, storage)
+    }
+
+    async fn lines(storage: &DeskStorage) -> Vec<serde_json::Value> {
+        let raw = tokio::fs::read_to_string(storage.data_dir.join("audit.log")).await.unwrap_or_default();
+        raw.lines().filter_map(|line| serde_json::from_str(line).ok()).collect()
+    }
+
+    #[tokio::test]
+    async fn an_audited_event_is_one_json_line() {
+        let (root, storage) = scratch().await;
+        storage.audit("chat.delete", Outcome::Allowed, "chat-1", "one chat").await;
+        let entries = lines(&storage).await;
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0]["action"], "chat.delete");
+        assert_eq!(entries[0]["outcome"], "allowed");
+        assert_eq!(entries[0]["target"], "chat-1");
+        assert!(entries[0]["ts"].as_str().is_some_and(|ts| ts.ends_with('Z')));
+        let _ = tokio::fs::remove_dir_all(root).await;
+    }
+
+    #[tokio::test]
+    async fn a_denial_is_not_written_as_a_failure() {
+        let (root, storage) = scratch().await;
+        storage.audit("request.write", Outcome::Denied, "/api/desk/chats", "cross-origin").await;
+        storage.audit("agent.download", Outcome::Failed, "coder", "network").await;
+        let entries = lines(&storage).await;
+        assert_eq!(entries[0]["outcome"], "denied");
+        assert_eq!(entries[1]["outcome"], "failed");
+        let _ = tokio::fs::remove_dir_all(root).await;
+    }
+
+    #[tokio::test]
+    async fn the_log_appends_and_is_never_trimmed_by_clearing_activity() {
+        let (root, storage) = scratch().await;
+        for index in 0..3 {
+            storage.audit("settings.save", Outcome::Allowed, "brain", &format!("{index}")).await;
+        }
+        storage.record_activity("chat.new", "c1", "opened").await;
+        storage.clear_activity().await;
+        // Clearing the product's activity history is a UI button. It must not erase the record.
+        assert_eq!(lines(&storage).await.len(), 3);
+        let _ = tokio::fs::remove_dir_all(root).await;
+    }
+
+    #[tokio::test]
+    async fn a_long_detail_is_cut_not_rejected() {
+        let (root, storage) = scratch().await;
+        storage.audit("request.write", Outcome::Denied, "/x", &"y".repeat(4000)).await;
+        let entries = lines(&storage).await;
+        assert_eq!(entries.len(), 1, "a long detail must not break the JSON line");
+        assert!(entries[0]["detail"].as_str().map(str::len).unwrap_or(0) <= 240);
+        let _ = tokio::fs::remove_dir_all(root).await;
+    }
+
+    #[tokio::test]
+    async fn the_state_file_no_longer_carries_a_token() {
+        let (root, storage) = scratch().await;
+        storage.update_config(None, Some("Bearer hidden".into()), Some("nour".into())).await;
+        let raw = tokio::fs::read_to_string(storage.data_dir.join("state.json")).await.expect("state");
+        assert!(!raw.contains("hidden"), "the bridge token was written to state.json");
+        assert_eq!(crate::secret::read(&storage.data_dir), "Bearer hidden");
+        let _ = tokio::fs::remove_dir_all(root).await;
     }
 }

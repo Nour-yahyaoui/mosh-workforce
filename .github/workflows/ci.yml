@@ -203,8 +203,8 @@ jobs:
           # with new lines. Reaching a limit still requires deleting the entry.
           GRANDFATHERED = {
               "apps/desk/src/neon.rs": 521,
-              "apps/desk/src/orchestrator.rs": 835,
-              "apps/desk/src/storage.rs": 444,
+              "apps/desk/src/orchestrator.rs": 688,
+              "apps/desk/src/storage.rs": 619,
               "crates/mosh-server/src/agent.rs": 683,
           }
           for f, n, limit in bad:
@@ -447,7 +447,7 @@ jobs:
 
               # 2. Verify mosh-desk Rust UI & empty /agents state
               _, ui_html = req("http://127.0.0.1:3000/")
-              assert "MOSH-DESK" in ui_html and "renderIntegrationSvg" in ui_html
+              assert "MOSH-DESK" in ui_html and "function renderRun" in ui_html, "run surface missing"
               _, health_raw = req("http://127.0.0.1:3000/api/desk/brain-health")
               assert json.loads(health_raw)["ok"] is True, health_raw
 
@@ -507,10 +507,19 @@ jobs:
                   cm = json.load(f)
                   assert cm["gateway"] == "http://127.0.0.1:3000/agents", f"wrong gateway: {cm}"
 
+              # This run has no model behind it: mosh-brain was started without a Groq key, so no
+              # agent could answer. The desk must say so and write nothing. It used to fill the
+              # gap with a hardcoded storefront, which is how a desk with no model still appeared
+              # to ship a shop -- the lie this asserts against.
               _, files_raw = req("http://127.0.0.1:3000/api/desk/all-files")
               files_list = json.loads(files_raw)["files"]
-              assert any("index.html" in x for x in files_list), f"missing index.html in {files_list}"
-              assert any("shop.js" in x for x in files_list), f"missing shop.js in {files_list}"
+              assert not files_list, f"a desk with no model wrote files: {files_list}"
+
+              _, state_raw = req("http://127.0.0.1:3000/api/desk/state")
+              desk_chats = json.loads(state_raw)["state"]["chats"]
+              said = " ".join(m.get("text", "") for c in desk_chats for m in c.get("messages", []))
+              assert "Not run yet" in said, f"the run never said why it produced nothing: {said[-400:]}"
+              assert "Keycap" not in said and "Mini Shop" not in said, "the desk invented a storefront"
               print("ALL MOSH-BRAIN + MOSH-DESK INTEGRATION SMOKE TESTS PASSED!")
           except Exception as exc:
               print(f"::error title=smoke-test::{exc}", flush=True)

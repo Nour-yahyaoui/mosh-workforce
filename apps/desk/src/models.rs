@@ -125,6 +125,13 @@ pub struct OrchestrationRun {
     pub logs: Vec<OrchestrationLog>,
     pub artifacts: Vec<ArtifactFile>,
     pub merged_summary: String,
+    /// How many agents reached a model. Zero means the run produced nothing, and the run should
+    /// say so rather than report a merge of empty work as success.
+    #[serde(default)]
+    pub answered_agents: usize,
+    /// How many agents had no model to answer with. Their reports are not merged.
+    #[serde(default)]
+    pub unanswered_agents: usize,
     pub created_at: i64,
 }
 
@@ -231,6 +238,10 @@ impl Default for UsageStats {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct DeskPersistedState {
     pub brain_url: String,
+    /// The bridge token, held in memory for this process only. It is never serialised: the
+    /// secret belongs in `secret.rs`, and a field that skips serialisation cannot leak into
+    /// `state.json` by someone later forgetting to clear it.
+    #[serde(skip_serializing, default)]
     pub token: String,
     pub user: String,
     pub activity: Vec<ActivityEntry>,
@@ -284,4 +295,11 @@ pub struct LocalAgentGatewayResponse {
     pub memory_turns_used: usize,
     pub reply: String,
     pub artifacts: Vec<ArtifactFile>,
+    /// False when no model answered. The reply is then a plain statement of that, not work.
+    #[serde(default = "default_true")]
+    pub answered: bool,
+}
+
+fn default_true() -> bool {
+    true
 }

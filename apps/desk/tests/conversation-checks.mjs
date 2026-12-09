@@ -37,7 +37,8 @@ export async function verifyConversation(page, directory) {
   assert.equal(await page.locator('.md ol ul li').count(), 1);
   assert.equal(await page.locator('.md table th').count(), 2);
   assert.equal(await page.locator('.md blockquote').count(), 1);
-  assert.equal(await page.locator('.code-block-header span').textContent(), 'javascript');
+  // The header names the language for a person, not for a highlighter: "JavaScript", not "js".
+  assert.equal(await page.locator('.code-block-header .code-lang').textContent(), 'JavaScript');
   assert.equal(await page.locator('.code-block code').textContent(), code);
   assert.equal(await page.locator('.md img, .md script, .md [onerror], .md a[href^="javascript:"]').count(), 0);
   assert.equal(await page.evaluate(() => window.__unsafeMarkdown), undefined);
@@ -55,7 +56,7 @@ export async function verifyConversation(page, directory) {
   assert.equal(partial.indented, 'echo hello\n');
 
   // Real browser clipboard, preserving quotes, HTML characters and newlines exactly.
-  await page.getByRole('button', { name: 'Copy code', exact: true }).click();
+  await page.getByRole('button', { name: 'Copy', exact: true }).click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), code);
   await page.getByRole('button', { name: 'Copy response', exact: true }).click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), response);

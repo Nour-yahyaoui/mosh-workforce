@@ -13,7 +13,8 @@
 //!    send requests to: `POST http://127.0.0.1:<desk_port>/agents` on `mosh-desk`.
 //! 6. `mosh-desk` `/agents` attaches saved local memory + uploaded Skill files
 //!    and forwards the request to `mosh-brain`, then merges everything into a
-//!    clear deliverable + workspace files.
+//!    clear deliverable + workspace files. Every runnable block in the answer
+//!    becomes a file named after what it is (`artifacts.rs`), not after a chat id.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -313,6 +314,8 @@ pub async fn create_run_proposal(
         logs: Vec::new(),
         artifacts: Vec::new(),
         merged_summary: String::new(),
+        answered_agents: 0,
+        unanswered_agents: 0,
         created_at: chrono::Utc::now().timestamp_millis(),
     };
 
@@ -412,17 +415,42 @@ pub async fn handle_local_agent_gateway(
         }
     }
 
-    let reply = call_mosh_brain_for_agent(storage, &manifest.brain_id, &manifest.id, &req.task, &ctx, &skills).await;
+    let answer =
+        call_mosh_brain_for_agent(storage, &manifest.brain_id, &req.task, &ctx).await;
 
-    // Extract any runnable code blocks (HTML, JS, CSS, etc.) into workspace files.
-    let extracted = extract_code_artifacts(&reply, &manifest.id);
-    let mut saved_artifacts = Vec::new();
-    for (fname, lang, code) in extracted {
-        let art = storage
-            .save_artifact(&req.chat_id, &fname, &lang, &code, &manifest.id)
+    // A stand-in report is not work: it must not reach the chat as an agent's output, and it
+    // must never be mined for code. It is returned to the caller to be said plainly, once.
+    let reply = match answer {
+        Ok(text) => text,
+        Err(reason) => {
+            // Recorded, but not as this agent's work and with no artifacts: the run log is the
+            // right place for "it did not run", the transcript is not.
+            storage
+                .record_activity(
+                    "gateway.agents.unanswered",
+                    &manifest.id,
+                    &format!("no model answered ({reason:?}); nothing was written"),
+                )
+                .await;
+            let skill_names: Vec<String> = skills.iter().map(|s| s.name.clone()).collect();
+            return Ok(LocalAgentGatewayResponse {
+                agent_id: manifest.id,
+                agent_name: manifest.name,
+                gateway: "/agents".to_string(),
+                mechanics_applied: Vec::new(),
+                skills_injected: skill_names.clone(),
+                memory_turns_used: mem.turns.len() + mem.agent_outputs.len(),
+                reply: crate::offline::report(&req.task, &skill_names, reason),
+                artifacts: Vec::new(),
+                answered: false,
+            });
+        }
+    };
+
+    // Any runnable code becomes a named file the person can open and preview.
+    let saved_artifacts =
+        crate::artifacts::save_produced(storage, &req.chat_id, &reply, &req.task, &manifest.id)
             .await;
-        saved_artifacts.push(art);
-    }
 
     let memory_turns_used = mem.turns.len() + mem.agent_outputs.len();
     storage
@@ -467,22 +495,28 @@ pub async fn handle_local_agent_gateway(
         memory_turns_used,
         reply,
         artifacts: saved_artifacts,
+        answered: true,
     })
 }
 
+/// What came back from asking `mosh-brain` for one agent's work.
+///
+/// `Err` is not an exception — it is the ordinary case on a desk with no provider key, and the
+/// caller has to say something honest about it. It therefore carries the reason.
+type AgentAnswer = Result<String, crate::offline::Reason>;
+
 /// Forward an enriched local-agent request from `mosh-desk` to `mosh-brain`.
+///
 /// Supports specialized endpoints (`/api/agents/{id}`, `/api/agents/research`,
-/// `/api/agents/support/test`), automatically maps `ui_builder` -> `coder` if
-/// talking to an older `mosh-brain` deploy, and provides a deterministic local
-/// synthesis fallback when `mosh-brain` has no Groq keys configured.
+/// `/api/agents/support/test`) and maps `ui_builder` -> `coder` when talking to an older
+/// `mosh-brain` deploy. When no model answers there is no fallback content: see
+/// [`crate::offline`] for why the desk stopped inventing one.
 async fn call_mosh_brain_for_agent(
     storage: &DeskStorage,
     brain_id: &str,
-    agent_id: &str,
     task: &str,
     context: &str,
-    skills: &[SkillFile],
-) -> String {
+) -> AgentAnswer {
     let snap = storage.snapshot().await;
     let base = snap.brain_url.trim_end_matches('/');
     let client = match reqwest::Client::builder()
@@ -490,7 +524,7 @@ async fn call_mosh_brain_for_agent(
         .build()
     {
         Ok(c) => c,
-        Err(_) => return offline_agent_synthesis(agent_id, task, skills),
+        Err(_) => return Err(crate::offline::Reason::Unreachable),
     };
 
     if brain_id == "research" {
@@ -507,7 +541,7 @@ async fn call_mosh_brain_for_agent(
                 if let Ok(v) = resp.json::<Value>().await {
                     if let Some(rep) = v.get("report").and_then(|r| r.as_str()) {
                         if !rep.contains("couldn't complete that research") {
-                            return rep.to_string();
+                            return Ok(rep.to_string());
                         }
                     }
                 }
@@ -524,7 +558,7 @@ async fn call_mosh_brain_for_agent(
             if resp.status().is_success() {
                 if let Ok(v) = resp.json::<Value>().await {
                     if let Some(rep) = v.get("reply").and_then(|r| r.as_str()) {
-                        return rep.to_string();
+                        return Ok(rep.to_string());
                     }
                 }
             }
@@ -552,7 +586,7 @@ async fn call_mosh_brain_for_agent(
                     if let Ok(v) = resp.json::<Value>().await {
                         if let Some(rep) = v.get("reply").and_then(|r| r.as_str()) {
                             if !rep.trim().is_empty() {
-                                return rep.to_string();
+                                return Ok(rep.to_string());
                             }
                         }
                     }
@@ -563,231 +597,49 @@ async fn call_mosh_brain_for_agent(
         }
     }
 
-    offline_agent_synthesis(agent_id, task, skills)
+    Err(crate::offline::Reason::NoModel)
 }
 
-/// Clean deterministic fallback used only when `mosh-brain` is unreachable or
-/// started without `GROQ_API_KEY_*` (e.g. local offline dev / CI smoke tests),
-/// so every agent still produces genuine, runnable artifacts!
-fn offline_agent_synthesis(agent_id: &str, task: &str, skills: &[SkillFile]) -> String {
-    let skill_names = if skills.is_empty() {
-        "default Mosh conventions".to_string()
-    } else {
-        skills.iter().map(|s| s.name.clone()).collect::<Vec<_>>().join(", ")
-    };
-
-    match agent_id {
-        "coder" => format!(
-            "### Software Engineer (`coder`) — Core State & Cart Engine\n\
-             Applied skill context: **{}**.\n\n\
-             ```javascript\n\
-             // shop.js — Modular Storefront State & Cart Logic\n\
-             export const PRODUCTS = [\n\
-               {{ id: 'p1', name: 'Mechanical Keycap Set', price: 49, tag: 'Hardware' }},\n\
-               {{ id: 'p2', name: 'USB-C Desk Dock', price: 89, tag: 'Workspace' }},\n\
-               {{ id: 'p3', name: 'Minimal Desk Lamp', price: 64, tag: 'Lighting' }},\n\
-               {{ id: 'p4', name: 'Acoustic Felt Mat', price: 32, tag: 'Surface' }}\n\
-             ];\n\n\
-             export function createCart() {{\n\
-               const items = new Map();\n\
-               return {{\n\
-                 add(product) {{\n\
-                   const cur = items.get(product.id) || {{ product, qty: 0 }};\n\
-                   cur.qty += 1;\n\
-                   items.set(product.id, cur);\n\
-                 }},\n\
-                 remove(id) {{ items.delete(id); }},\n\
-                 list() {{ return Array.from(items.values()); }},\n\
-                 total() {{\n\
-                   return Array.from(items.values()).reduce((s, x) => s + x.product.price * x.qty, 0);\n\
-                 }}\n\
-               }};\n\
-             }}\n\
-             ```\n\n\
-             Task addressed: _{}_",
-            skill_names, task
-        ),
-        "ui_builder" => format!(
-            "### UI & Frontend Crafter (`ui_builder`) — Merged Storefront HTML/CSS/JS\n\
-             Merged `coder` cart logic with skill rules (**{}**):\n\n\
-             ```html\n\
-             <!-- index.html -->\n\
-             <!doctype html>\n\
-             <html lang=\"en\">\n\
-             <head>\n\
-               <meta charset=\"utf-8\" />\n\
-               <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n\
-               <title>Mosh Mini Shop</title>\n\
-               <style>\n\
-                 body {{ font-family: system-ui, sans-serif; margin: 0; background: #0d1117; color: #e6edf3; padding: 24px; }}\n\
-                 header {{ display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 1px solid #2d3441; padding-bottom: 12px; }}\n\
-                 .badge {{ background: #2dd4bf; color: #062e28; padding: 4px 10px; border-radius: 999px; font-weight: 700; font-size: 13px; }}\n\
-                 .layout {{ display: grid; grid-template-columns: 2fr 1fr; gap: 18px; }}\n\
-                 .grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }}\n\
-                 .card {{ background: #161b22; border: 1px solid #2d3441; border-radius: 10px; padding: 14px; }}\n\
-                 .price {{ color: #2dd4bf; font-weight: 700; font-size: 18px; margin: 8px 0; }}\n\
-                 button {{ background: #2dd4bf; color: #062e28; border: none; border-radius: 8px; padding: 8px 12px; font-weight: 700; cursor: pointer; width: 100%; }}\n\
-                 .cart {{ background: #161b22; border: 1px solid #2d3441; border-radius: 10px; padding: 14px; }}\n\
-               </style>\n\
-             </head>\n\
-             <body>\n\
-               <header><h2>Mosh Crafted Shop</h2><span class=\"badge\" id=\"cart-count\">0 items · $0</span></header>\n\
-               <div class=\"layout\">\n\
-                 <div class=\"grid\" id=\"products\"></div>\n\
-                 <aside class=\"cart\"><h3>Your Cart</h3><div id=\"cart-items\">Empty cart</div></aside>\n\
-               </div>\n\
-               <script>\n\
-                 const PRODUCTS = [\n\
-                   {{ id: 'p1', name: 'Mechanical Keycap Set', price: 49 }},\n\
-                   {{ id: 'p2', name: 'USB-C Desk Dock', price: 89 }},\n\
-                   {{ id: 'p3', name: 'Minimal Desk Lamp', price: 64 }},\n\
-                   {{ id: 'p4', name: 'Acoustic Felt Mat', price: 32 }}\n\
-                 ];\n\
-                 const cart = new Map();\n\
-                 function render() {{\n\
-                   let count = 0, total = 0;\n\
-                   const rows = [];\n\
-                   cart.forEach(({{ product, qty }}) => {{\n\
-                     count += qty; total += product.price * qty;\n\
-                     rows.push(`<div>${{product.name}} × ${{qty}} — $${{product.price * qty}}</div>`);\n\
-                   }});\n\
-                   document.getElementById('cart-count').textContent = `${{count}} items · $${{total}}`;\n\
-                   document.getElementById('cart-items').innerHTML = rows.join('') || 'Empty cart';\n\
-                 }}\n\
-                 const grid = document.getElementById('products');\n\
-                 PRODUCTS.forEach(p => {{\n\
-                   const el = document.createElement('div');\n\
-                   el.className = 'card';\n\
-                   el.innerHTML = `<b>${{p.name}}</b><div class=\"price\">$${{p.price}}</div><button>Add to cart</button>`;\n\
-                   el.querySelector('button').onclick = () => {{\n\
-                     const cur = cart.get(p.id) || {{ product: p, qty: 0 }};\n\
-                     cur.qty += 1; cart.set(p.id, cur); render();\n\
-                   }};\n\
-                   grid.appendChild(el);\n\
-                 }});\n\
-               </script>\n\
-             </body>\n\
-             </html>\n\
-             ```",
-            skill_names
-        ),
-        "qa" => format!(
-            "### QA & Tester (`qa`) — Integration & Skill Verification\n\
-             - **State ↔ DOM Bindings:** Verified `PRODUCTS` catalog, `Add to cart` handlers, and live cart total badge update cleanly.\n\
-             - **Skill Compliance:** Checked against **{}**.\n\
-             - **Gateway Isolation:** All requests routed strictly via local `mosh-desk` `/agents`.",
-            skill_names
-        ),
-        _ => format!(
-            "### Agent `{}` Completed\n\
-             Processed task via local `/agents` gateway with skills (**{}**):\n\n- {}",
-            agent_id, skill_names, task
-        ),
-    }
-}
-
-/// Extract fenced code blocks (` ```html `, ` ```js `, ` ```css `, etc.) so
-/// `mosh-desk` saves real previewable/downloadable files into the workspace!
-fn extract_code_artifacts(markdown: &str, agent_id: &str) -> Vec<(String, String, String)> {
-    let mut out = Vec::new();
-    let mut lines = markdown.lines();
-    let mut idx = 0usize;
-
-    while let Some(line) = lines.next() {
-        let trimmed = line.trim();
-        if let Some(fence_lang) = trimmed.strip_prefix("```") {
-            let lang = fence_lang
-                .split_whitespace()
-                .next()
-                .unwrap_or("txt")
-                .to_lowercase();
-            if lang.is_empty() {
-                continue;
-            }
-            let mut buf = Vec::new();
-            for inner in lines.by_ref() {
-                if inner.trim().starts_with("```") {
-                    break;
-                }
-                buf.push(inner);
-            }
-            if buf.is_empty() {
-                continue;
-            }
-            idx += 1;
-            let code = buf.join("\n");
-            let ext = match lang.as_str() {
-                "html" | "htm" => "html",
-                "javascript" | "js" | "mjs" => "js",
-                "css" => "css",
-                "rust" | "rs" => "rs",
-                "json" => "json",
-                "python" | "py" => "py",
-                "markdown" | "md" => "md",
-                _ => continue,
-            };
-            // Check first line comment for an explicit filename like `// shop.js` or `<!-- index.html -->`.
-            let hinted = buf.first().and_then(|first| {
-                let f = first
-                    .trim()
-                    .trim_start_matches("//")
-                    .trim_start_matches("<!--")
-                    .trim_start_matches('#')
-                    .trim_end_matches("-->")
-                    .trim();
-                let tok = f.split_whitespace().next().unwrap_or("");
-                if tok.contains('.') && tok.len() < 48 {
-                    Some(tok.to_string())
-                } else {
-                    None
-                }
-            });
-            let filename = hinted.unwrap_or_else(|| {
-                if ext == "html" && idx == 1 {
-                    "index.html".to_string()
-                } else if ext == "js" && idx == 1 {
-                    "shop.js".to_string()
-                } else {
-                    format!("{}_{}.{}", agent_id, idx, ext)
-                }
-            });
-            out.push((filename, ext.to_string(), code));
-        }
-    }
-    out
-}
-
-/// Build the final merged markdown report combining all sequential agents + skills.
+/// What the person reads when the run finishes.
+///
+/// This used to be a lab notebook printed as the answer: "## Merged Deliverable — task", a
+/// `Skills merged` line, a `Gateway:` URL, then every agent's raw output under `### 1. Coder
+/// (`coder` · implementation)`. That is a record of how the work was done, and it buried the
+/// work itself. The summary now opens with what was built, in the words of the agent that built
+/// it, and keeps the bookkeeping where it belongs: in the trace, folded away.
 pub fn build_merged_summary(run: &OrchestrationRun) -> String {
-    let mut md = format!("## Merged Deliverable — {}\n\n", run.goal);
-    if !run.skills.is_empty() {
-        let sk_names: Vec<&str> = run.skills.iter().map(|s| s.name.as_str()).collect();
-        md.push_str(&format!(
-            "**Skills merged:** `{}` · **Gateway:** `{}`\n\n",
-            sk_names.join("`, `"),
-            run.gateway_url
-        ));
+    let produced: Vec<&str> = run
+        .agents
+        .iter()
+        .map(|a| a.output.trim())
+        .filter(|o| !o.is_empty())
+        .collect();
+
+    if produced.is_empty() {
+        // Nobody answered. `routes/runs.rs` refuses to call that a success; the transcript still
+        // needs a sentence rather than a blank page or a spinner that never ends.
+        return format!(
+            "## Not run yet\n\n**{}** needs a language model, and none answered.\n\n\
+             Every agent for this task was skipped and nothing was written to the workspace. \
+             Add a provider key under Settings, then run this again.",
+            crate::offline::echo_task(&run.goal)
+        );
     }
-    for (i, ag) in run.agents.iter().enumerate() {
-        md.push_str(&format!(
-            "### {}. {} (`{}` · {})\n{}\n\n",
-            i + 1,
-            ag.name,
-            ag.id,
-            ag.role,
-            ag.output.trim()
-        ));
+    if produced.len() == 1 {
+        return produced[0].to_string();
     }
-    if !run.artifacts.is_empty() {
-        md.push_str("### Saved Workspace Files\n");
-        for art in &run.artifacts {
-            md.push_str(&format!(
-                "- `{}` ({} bytes, generated by `{}`)\n",
-                art.name, art.size, art.source_agent
-            ));
+
+    // Several agents contributed. Lead with the last one to act -- it saw everyone else's work
+    // and is the closest thing to a finished answer -- then list the rest without ceremony.
+    let mut md = produced[produced.len() - 1].to_string();
+    md.push_str("\n\n");
+    for out in &produced[..produced.len() - 1] {
+        if !md.contains(out) {
+            md.push_str(out);
+            md.push_str("\n\n");
         }
     }
-    md
+    md.trim_end().to_string()
 }
 
 pub fn append_run_log(run: &mut OrchestrationRun, id: u64, stage: &str, kind: &str, text: &str) {

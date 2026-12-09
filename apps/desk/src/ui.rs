@@ -44,6 +44,8 @@ const ICONS_LIST: &[&str] = &[
     "trash-2",
     "upload",
     "eye",
+    "maximize-2",
+    "minimize-2",
 ];
 
 fn ic(name: &str) -> String {
@@ -87,6 +89,9 @@ const STYLE: &str = include_str!("ui/style.css");
 
 const SCRIPT: &str = include_str!("ui/app.js");
 
+/// The output surface: artifacts, the trace line and the preview panel.
+const OUTPUT: &str = include_str!("ui/output.js");
+
 const HTML_TEMPLATE: &str = include_str!("ui/index.html");
 
 pub fn index() -> String {
@@ -104,9 +109,11 @@ pub fn index() -> String {
         .replace("__IC_ZAP__", &ic("zap"))
         .replace("__IC_HISTORY__", &ic("panel-left"))
         .replace("__IC_CLOSE__", &ic("x"))
+        .replace("__IC_MAXIMIZE__", &ic("maximize-2"))
         .replace("__STYLE__", STYLE)
         .replace("__MARKDOWN_VENDOR__", include_str!("vendor/markdown-it-15.0.3.min.js"))
         .replace("__SCRIPT__", SCRIPT)
+        .replace("__OUTPUT_SCRIPT__", OUTPUT)
         .replace("__NEON_SCRIPT__", include_str!("neon_ui.js"))
         .replace("__WALL_SCRIPT__", include_str!("wall_ui.js"))
         .replace("__ICONS_JSON__", &build_icons_json())

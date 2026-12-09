@@ -63,22 +63,6 @@
           <div id="latest-message-notice" class="latest-message-notice" hidden><span role="status">New content below</span><button type="button" class="btn sm" id="latest-prompt-jump">Go to latest message</button><button type="button" class="btn ghost sm" id="disable-latest-prompt">Don’t show again</button><button type="button" class="btn ghost sm" id="dismiss-latest-prompt" aria-label="Dismiss new-message prompt">×</button></div>
           <div class="stream-toolbar" id="stream-toolbar" hidden><span id="stream-status" role="status">Mosh is writing…</span><div><button type="button" class="btn ghost sm" id="jump-latest-btn">Jump to latest</button><button type="button" class="btn ghost sm" id="reveal-now-btn">Show now</button></div></div>
           <div class="skill-chips" id="pending-skills" style="display:none"></div>
-          <div class="composer-tier">
-            <button type="button" class="tier-toggle" id="tier-toggle" aria-pressed="false" title="Route this message to the coding tier for heavy work">
-              <span class="tier-dot" aria-hidden="true"></span>
-              <span id="tier-label">Planning</span>
-            </button>
-            <span class="tier-meter" id="tier-meter" hidden>
-              <span class="tier-meter-bar"><i id="tier-meter-fill"></i></span>
-              <span id="tier-meter-text" class="hint"></span>
-            </span>
-            <div class="language-picker" id="language-picker" role="group" aria-label="Language">
-              <button type="button" data-language="en" aria-pressed="true">EN</button>
-              <button type="button" data-language="fr" aria-pressed="false">FR</button>
-              <button type="button" data-language="ar" aria-pressed="false">ع</button>
-              <button type="button" data-language="derja" aria-pressed="false" title="Derja">TN</button>
-            </div>
-          </div>
           <div class="composer">
             <input type="file" id="skill-file-input" multiple accept=".md,.txt,.json,.js,.html,.css,.rs,.py,.toml,.yaml,.yml,.csv" hidden />
             <button type="button" class="composer-attach" id="skill-btn" aria-label="Attach skill files" title="Attach skill files">__IC_SPARKLE__</button>
@@ -87,7 +71,25 @@
             <span class="composer-toolbar-label">Skills &amp; context</span>
             <button type="button" class="submit-command" id="send-btn" aria-label="Send message" title="Send message">__IC_ARROW__</button>
           </div>
-          <div class="composer-hint" id="composer-help"><span>Attach skills with the sparkle or drop files here</span><span>Enter to send · Shift + Enter for a new line</span></div>
+          <div class="composer-hint" id="composer-help">
+            <div class="composer-tier">
+              <button type="button" class="tier-toggle" id="tier-toggle" aria-pressed="false" title="Route this message to the coding tier for heavy work">
+                <span class="tier-dot" aria-hidden="true"></span>
+                <span id="tier-label">Planning</span>
+              </button>
+              <span class="tier-meter" id="tier-meter" hidden>
+                <span class="tier-meter-bar"><i id="tier-meter-fill"></i></span>
+                <span id="tier-meter-text" class="hint"></span>
+              </span>
+              <div class="language-picker" id="language-picker" role="group" aria-label="Language">
+                <button type="button" data-language="en" aria-pressed="true">EN</button>
+                <button type="button" data-language="fr" aria-pressed="false">FR</button>
+                <button type="button" data-language="ar" aria-pressed="false">ع</button>
+                <button type="button" data-language="derja" aria-pressed="false" title="Derja">TN</button>
+              </div>
+            </div>
+            <span>Enter to send · Shift + Enter for a new line</span>
+          </div>
         </div>
         <div class="quick-actions" id="quick-actions">
           <button class="quick-action" id="create-agent-action">__IC_ZAP__<span>Create agent</span></button>
@@ -95,6 +97,24 @@
           <button class="quick-action" data-tab="files">__IC_FOLDER__<span>Open project</span></button>
         </div>
       </div>
+
+      <!-- The preview panel: a produced page opens here, beside the conversation. -->
+      <aside class="preview-panel" id="preview-panel" aria-label="File preview" hidden>
+        <div class="preview-head">
+          <div class="preview-titles">
+            <span class="preview-title" id="preview-title">Preview</span>
+            <span class="preview-meta" id="preview-meta"></span>
+          </div>
+          <div class="preview-head-actions">
+            <button type="button" class="icon-btn" id="preview-wide" aria-label="Expand preview" aria-pressed="false" title="Expand">__IC_MAXIMIZE__</button>
+            <button type="button" class="icon-btn" id="preview-close" aria-label="Close preview" title="Close">__IC_CLOSE__</button>
+          </div>
+        </div>
+        <div class="preview-body" id="preview-body">
+          <iframe class="preview-frame" id="preview-frame" title="Preview" sandbox="allow-scripts allow-forms allow-modals" hidden></iframe>
+          <div class="preview-empty" id="preview-empty"></div>
+        </div>
+      </aside>
     </section>
 
     <!-- AGENTS VIEW -->
@@ -301,6 +321,7 @@
 const ICONS = __ICONS_JSON__;
 const I18N = __I18N_JSON__;
 __SCRIPT__
+__OUTPUT_SCRIPT__
 __NEON_SCRIPT__
 __WALL_SCRIPT__
 </script>

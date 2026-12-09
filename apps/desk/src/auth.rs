@@ -7,7 +7,7 @@ use serde_json::{json,Value};
 use sha2::{Digest,Sha256};
 use tokio::sync::Mutex;
 use uuid::Uuid;
-use crate::{AppState,storage::DeskStorage};
+use crate::{storage::DeskStorage,storage,AppState};
 fn random()->String{format!("{}{}",Uuid::new_v4().simple(),Uuid::new_v4().simple())}
 fn hash(v:&str)->String{format!("{:x}",Sha256::digest(v.as_bytes()))}
 pub fn disabled()->bool{std::env::var("MOSH_AUTH_DISABLED").as_deref()==Ok("1")}
@@ -126,7 +126,15 @@ pub async fn gate(
     let public=matches!(req.path(),"/health"|"/api/desk/build") || req.path().starts_with("/auth/");
     if !disabled() && !public{
         let Some(auth)=req.app_data::<web::Data<Auth>>().cloned() else{return Ok(req.into_response(HttpResponse::InternalServerError().json(json!({"error":"Server configuration error"}))))};
-        if !matches!(*req.method(),actix_web::http::Method::GET|actix_web::http::Method::HEAD|actix_web::http::Method::OPTIONS)&&!auth.write_allowed(req.request()) {return Ok(req.into_response(HttpResponse::Forbidden().json(json!({"error":"Same-origin account request required"}))));}
+        if !matches!(*req.method(),actix_web::http::Method::GET|actix_web::http::Method::HEAD|actix_web::http::Method::OPTIONS)&&!auth.write_allowed(req.request()) {
+            // A write from another origin, or with no origin at all, is the signature of a
+            // cross-site attempt. It is refused before it reaches a handler, so the audit entry
+            // written here is the only trace it will leave.
+            if let Some(base)=req.app_data::<web::Data<AppState>>().cloned(){
+                base.storage.audit("request.write", storage::Outcome::Denied, req.path(), "cross-origin write refused before the handler").await;
+            }
+            return Ok(req.into_response(HttpResponse::Forbidden().json(json!({"error":"Same-origin account request required"}))));
+        }
         let Some(base)=req.app_data::<web::Data<AppState>>().cloned() else{return Ok(req.into_response(HttpResponse::InternalServerError().json(json!({"error":"Server configuration error"}))))};
         match auth.scoped(req.request(),&base).await{
             Ok(state)=>{let mut data=actix_web::dev::Extensions::new();data.insert(state);req.add_data_container(std::rc::Rc::new(data));},
