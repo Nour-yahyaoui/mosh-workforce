@@ -1,0 +1,10 @@
+[package]
+name = "mosh-security"
+description = "Request-boundary policy: browser origins, response headers, rate limits and runtime mode."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]

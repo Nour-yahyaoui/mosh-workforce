@@ -105,3 +105,32 @@ that would hide the very signal the audit exists for.
 **Revisit:** As soon as `Cargo.lock` is generated and committed. At that point remove
 `continue-on-error` and make licence/advisory failures block the merge.
 **Open question:** see `docs/QUESTIONS.md` Q-0003 (who generates the lockfile).
+
+## 0009 — Security decisions live in `mosh-security`, and the mode is derived from the bind address
+
+**Date:** 2026-12-09
+**Because:** `Cors::permissive()` was in both servers, no response carried a CSP, and
+`MOSH_AUTH_DISABLED=1` was legal on any bind — including the public one. Three separate
+bugs with one shared cause: the rules were spread across middleware calls and `if`s, so
+nothing could be tested without starting a server, and nothing stopped a process from
+starting in a combination that must not exist.
+**Because (2):** `MOSH_ENV=production` is a promise a deployment can forget to make. What
+cannot be forgotten is the address the socket is bound to: a process on `0.0.0.0` is
+reachable, therefore production. So `Profile` is *derived* from `BIND`, and
+`Runtime::declare` refuses a reachable process with authentication switched off, and one
+whose allow-list contains a plaintext remote origin.
+**Rejected:** Wildcard CORS with credentials — because `Access-Control-Allow-Origin: *` plus
+`Authorization` is a grant to every page on the internet. A wildcard is refused by the
+parser, so it cannot be stored by a later caller with a good reason.
+**Rejected:** Keying the per-client limit on `X-Forwarded-For` unconditionally — because the
+header is client-written; honoring it lets one caller appear as unlimited callers. It is
+read only when `MOSH_BEHIND_PROXY=1` says a controlled proxy rewrites it.
+**Rejected:** The `x-mosh-plan` header deciding a plan — because a plan is a property of an
+account, and letting the desk ask for `pro` is a free upgrade. `quota::current_plan` reads
+`BILLING_ENABLED` instead, and both `/api/chat` and `/api/quota` use it.
+**Rejected:** Trusting `x-mosh-account` in account mode — because it let a signed-in visitor spend
+another account's grant, or name a new owner per request and never run out. The owner is the
+account the gate authenticated; the header is read only when accounts are off.
+**Revisit:** If the brain is ever deployed without a proxy in front, the per-client limit
+becomes per-replica. If a second product ships from this repository with a different
+boundary, the policy crate grows a second `Policy` rather than a second implementation.

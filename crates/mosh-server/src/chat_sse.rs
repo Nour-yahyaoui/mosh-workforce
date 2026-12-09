@@ -3,6 +3,16 @@
 //! `chat` is the one route that spends money: it resolves the role, claims a daily grant
 //! before any provider is called, then streams words back as SSE. It lives apart from
 //! `main.rs` because that file has a size ratchet, not because it is independent.
+//!
+//! Two boundaries meet here. The per-client rate limit (`boundary`, a middleware) bounds how
+//! fast anyone can ask; the daily grant bounds how much one owner spends. This file applies
+//! the second and must not be the only place the first exists.
+//!
+//! **The grant belongs to the resolved identity.** When accounts are on, the account resolved by
+//! `auth::gate` decides whose grant is spent, and the `x-mosh-account` header is not read at all:
+//! trusting it would let a signed-in visitor spend another account's balance, or invent a new
+//! owner name per request and never run out. Without accounts (local mode) the desk's
+//! `x-mosh-visitor` is the best identity available, and it is scoped to one conversation.
 
 use actix_web::web::Bytes;
 use actix_web::{delete, get, post, web, HttpResponse};
@@ -13,6 +23,27 @@ use crate::brain;
 use crate::provider_routes;
 use crate::quota;
 use crate::{provider, AppState, ChatRequest};
+
+/// The account the gate established for this request, if any.
+///
+/// The gate puts the account-scoped workspace into the request's data container and leaves
+/// serialisable state alone on purpose (a bearer token must never be readable as JSON), so the
+/// account is re-identified here by its own token. Nothing else is trusted for billing.
+pub(crate) async fn resolved_account(req: &actix_web::HttpRequest) -> Option<String> {
+    let auth = req.app_data::<web::Data<crate::auth::Auth>>()?;
+    auth.identify(req).await.map(|account| account.id)
+}
+
+/// The owner string a heavy request is charged to: the resolved account, or — only when there
+/// is no account, which is the local account-less mode — the visitor the desk reports.
+///
+/// One function, because two call sites computing this differently is how a meter and the thing
+/// it meters disagree.
+pub(crate) async fn chargeable_owner(req: &actix_web::HttpRequest) -> String {
+    let visitor = provider_routes::header(req, "x-mosh-visitor")
+        .unwrap_or_else(|| "anonymous".to_string());
+    quota::owner_for(resolved_account(req).await.as_deref(), &visitor)
+}
 
 #[post("/api/chat")]
 pub async fn chat(req: actix_web::HttpRequest, body: web::Json<ChatRequest>, state: web::Data<AppState>) -> HttpResponse {
@@ -33,13 +64,9 @@ pub async fn chat(req: actix_web::HttpRequest, body: web::Json<ChatRequest>, sta
     // on the attempt rather than on success: a request that fails mid-stream has still
     // reached the provider and been billed.
     if role == provider::Role::Coding {
-        let visitor = provider_routes::header(&req, "x-mosh-visitor")
-            .unwrap_or_else(|| "anonymous".to_string());
-        let owner = quota::owner_for(
-            provider_routes::header(&req, "x-mosh-account").as_deref(),
-            &visitor,
-        );
-        let plan = mosh_quota::Plan::parse(provider_routes::header(&req, "x-mosh-plan").as_deref());
+        let owner = chargeable_owner(&req).await;
+        // A plan is a property of the account, never of the request.
+        let plan = quota::current_plan();
         match state.meter.claim(&owner, plan).await {
             Ok(decision) if decision.allowed() => {}
             Ok(decision) => {

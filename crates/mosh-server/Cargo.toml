@@ -14,10 +14,10 @@ path = "src/main.rs"
 [dependencies]
 mosh-desk = { workspace = true }
 mosh-quota = { workspace = true }
+mosh-security = { workspace = true }
 mosh-types = { workspace = true }
 actix-web = { workspace = true }
 actix-rt = { workspace = true }
-actix-cors = { workspace = true }
 actix-icons = { workspace = true }
 tokio = { workspace = true }
 reqwest = { workspace = true }

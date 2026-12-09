@@ -118,7 +118,10 @@ already authorized and in progress may finish after sign-out/revocation.
 ## Development and verification
 
 `MOSH_AUTH_DISABLED=1` explicitly enables the **old unsafe shared development
-mode**, for offline UI/provider tests only. Never use it in a public deployment.
+mode**, for offline UI/provider tests only. Never use it in a public deployment — and as of
+phase 2 you cannot: a process whose `BIND` is anything other than loopback refuses to start
+with this set (`mosh-security`, ADR 0009). CI runs the integration suite this way on
+`127.0.0.1` deliberately.
 Both processes must opt out when running the old anonymous local test setup.
 CI labels this bypass explicitly and separately launches real account-enabled
 processes for the authentication integration suite.

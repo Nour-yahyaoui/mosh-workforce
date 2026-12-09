@@ -58,7 +58,7 @@ quota gate, channels) and `apps/desk` (UI, local storage, orchestration, Neon fl
 | Phase | State | Notes |
 |---|---|---|
 | 1 Foundation | **nearly done** | workspace, 10 crates, truthful README, CI (fmt, clippy, tests, deny, gitleaks), Dockerfile, ADRs. Remaining: size splits (see below) |
-| 2 Security | **not started** | `Cors::permissive()` still in both servers; no CSRF; no security headers; no rate limit; keys not encrypted at rest; no audit log |
+| 2 Security | **brain done, desk owed** | `mosh-security` (ADR 0009): exact origin allow-list, CSP + frame/sniff/referrer/permissions headers, per-client limit on `/api/chat`, unsafe start refused. Still open: the **desk's** `Cors::permissive()`, CSRF token, keys encrypted at rest, audit log |
 | 3 Providers | **partly built, differently** | two roles (`thinking`/`coding`), Groq pool with six-key failover, Arena pinned. There is **no `LlmProvider` trait** yet; `provider.rs` is the de-facto adapter. Ollama does not exist |
 | 4 Local mode | **not started** | desk defaults its brain URL to the public Render instance; no SQLite, no first-run wizard |
 | 5 Agent loop | **partial prototype** | `apps/desk/src/orchestrator.rs` runs local agents through `/agents`; no approval/diff/edit loop in the brain |
@@ -86,8 +86,7 @@ CI refuses a Rust file over **400 lines** unless it is listed in `GRANDFATHERED`
 | `apps/desk/src/orchestrator.rs` | 835 | 835 | **B** |
 | `apps/desk/src/neon.rs` | 521 | 521 | **B** |
 | `apps/desk/src/storage.rs` | 444 | 444 | **B** |
-| `crates/mosh-server/src/main.rs` | ~800 | 800 | **A** |
-| `crates/mosh-server/src/agent.rs` | 683 | 683 | C (after 3.x) |
+| `crates/mosh-server/src/agent.rs` | 683 | 683 | **C** (after 3.x) |
 
 `tools.rs` (1330) has just been split and has left the ratchet entirely. **If your change
 makes a grandfathered file bigger, CI fails** — split first, then add.
@@ -99,6 +98,12 @@ Straight from the plan, plus what this repository has already cost us:
 1. **One task = one small commit**, message `phase-X.Y: what changed`. Say what changed and
    why; never "fix things".
 2. **Tests first** for logic (quota, routing, path jail, billing, anything with a limit).
+2a. **Commit as \`Nour-Yahyaoui <nourryahyaoui@gmail.com>\`.** A \`users.noreply.github.com\`
+   address attributes the work to nobody, and the merge log is the record of who built this.
+   Check before every push: \`git log --format='%an <%ae>' -1\`. Fix a wrong one with
+   \`git rebase origin/main --exec 'git commit --amend --no-edit --author="Nour-Yahyaoui <nourryahyaoui@gmail.com>"'\`
+   — on your own branch only, never on one someone else is building on.
+
 3. **Never commit secrets.** `.env.example` holds placeholders only. The Arena key is a bare
    `ARENA_API_KEY` in the environment — never in a file, never in a log line.
 4. **Never break an earlier phase.** Your branch must be green before you push.

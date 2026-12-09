@@ -152,6 +152,17 @@ impl Meter {
 
 /// The person the grant belongs to. Without sign-in, each visitor gets their own grant so
 /// one anonymous user cannot drain everyone else's share.
+/// The plan currently in force, from the environment rather than from the request.
+///
+/// `Pro` is unreachable while `BILLING_ENABLED` is off, which is the shipped default: the free
+/// grant is the whole product until a payment has actually been recorded somewhere. A request
+/// header never decides this — a plan is a property of an account, and the desk has no
+/// legitimate way to upgrade itself.
+pub fn current_plan() -> Plan {
+    let billing_on = std::env::var("BILLING_ENABLED").as_deref() == Ok("true");
+    Plan::parse(billing_on.then_some("pro"))
+}
+
 pub fn owner_for(account: Option<&str>, fingerprint: &str) -> String {
     match account.filter(|account| !account.trim().is_empty()) {
         Some(account) => format!("account:{account}"),
