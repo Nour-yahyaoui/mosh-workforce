@@ -12,17 +12,35 @@ describes the branch → review → merge loop.
 | 1.1 | Cargo workspace; `server/` → `crates/mosh-server`, `mosh-desk/` → `apps/desk` | **done** (CI green `ff1c6f7`) |
 | 1.2 | Empty crates from the target architecture, each with an owning doc comment | **done** (10 crates) |
 | 1.3 | Truthful README; `build.md` → `docs/ARCHITECTURE.md` marked future | **done** |
-| 1.4 | Split `ui.rs` into `ui/index.html`, `ui/app.js`, `ui/style.css` via `include_str!`; split `lib.rs` and `main.rs` by route group | **partly done** (`ui.rs` 2708→157, brain `ui.rs` 760→274; `lib.rs`/`main.rs` still owed) |
+| 1.4 | Split `ui.rs` into `ui/index.html`, `ui/app.js`, `ui/style.css` via `include_str!`; split `lib.rs` and `main.rs` by route group | **brain done, desk owed** — brain `ui.rs` 2708→157 and `main.rs` 769→257 (routes now in `chat_sse`, `planner`, `agent_routes`, `tools/`); `apps/desk/src/lib.rs` 1230 and `orchestrator.rs` 835 still to split |
 | 1.5 | Remove every `unwrap()`/`expect()` outside tests; `MoshError` with `thiserror` + `ResponseError` | **done** (25 → 1 documented invariant; `MoshError` in `mosh-types`) |
 | 1.6 | CI: fmt, clippy, tests, `cargo deny`, gitleaks, existing JS tests | **done** (deny advisory until a lockfile exists — ADR 0008) |
 | 1.7 | Dockerfile with a dependency cache layer (`cargo-chef`) | **done** (4 stages + a CI structural check; no image can be built here) |
 | 1.8 | `docs/DECISIONS.md`, `docs/QUESTIONS.md` | **done** (ADR 0001–0008, Q-0001–0003) |
 
+## How the work is split now
+
+Four sessions work this repository in lanes, reviewed and merged by Session A — see
+[SESSIONS.md](SESSIONS.md) for the ownership map and the merge loop. The split exists because
+the remaining work is mostly parallel: the brain (providers, security, quota), the desk app,
+the agent loop and tools, and the UI/i18n/browser tests touch almost disjoint files.
+
+Rules that came out of the first round of real PRs:
+
+- New sessions fork the **current branch**, not `main` while `main` is behind. A PR built on a
+  stale tree looks correct and is worthless.
+- A moved file is still held to 400 lines: after moving a block, the receiving file may need a
+  second cut in the same task.
+- Moving code by text slicing loses code; boundaries must be computed against the original
+  file in one pass, and the route/attribute validator must run before pushing.
+
 ## Phase 1 "Done when"
 
 - [x] `cargo test --workspace` green in CI
 - [x] CI green on the branch
-- [ ] No file exceeds the size limits — 9 legacy files still do (ratcheted in CI; task 1.4)
+- [ ] No file exceeds the size limits — **the brain is clean**; five desk files remain
+  ratcheted (`apps/desk/src/lib.rs` 1230, `orchestrator.rs` 835, `neon.rs` 521,
+  `storage.rs` 444, `crates/mosh-server/src/agent.rs` 683) — task 1.4, Sessions A and B
 - [x] Docker rebuild after a one-line change takes under 2 minutes — task 1.7
   *(structure done; the timing cannot be measured without a Docker daemon)*
 - [x] README matches reality

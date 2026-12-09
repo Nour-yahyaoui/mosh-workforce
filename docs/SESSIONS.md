@@ -238,8 +238,19 @@ Next tasks, in order:
 
 ## 7. How we work together — branches, review, merge
 
-Each session works on **its own `arena/<id>-mosh-workforce` branch** off `main` and **never
-pushes to another session's branch**. Nothing lands in `main` without review.
+Each session works on **its own `arena/<id>-mosh-workforce` branch** and **never pushes to
+another session's branch**. Nothing lands in `main` without review.
+
+**Fork from the branch that is ahead, not blindly from `main`.** At the time of writing
+`main` is 60 commits behind the rebuild: it still has `mosh-desk/` and `server/`, no Cargo
+workspace, no `docs/SESSIONS.md`. A session that forks `main` will do correct work on a tree
+that no longer exists — one already did. Start from the branch named in your brief and confirm
+it before writing code:
+
+```bash
+git checkout -B arena/<your-id>-mosh-workforce origin/<branch-named-in-your-brief>
+ls apps/desk/src/lib.rs docs/SESSIONS.md    # both must exist; if not, stop and ask
+```
 
 The loop:
 
@@ -262,6 +273,16 @@ The loop:
 
 Keep pull requests small (one task). A pull request that is green, under 400 lines per file,
 and touches only your lane is a five-minute review; a large one costs a day.
+
+### Two things the first round of real PRs taught us
+
+- **A moved file is still held to 400 lines.** Moving a 600-line block into a new file and
+  leaving it there fails the same gate the original failed. The receiving file gets its second
+  cut in the same task.
+- **A jail or boundary check must canonicalise before it compares.** Lexical containment is a
+  useful early exit, but the decision has to be made on the resolved path: a root reached
+  through a symlink, or an intermediate directory that is a symlink out, both slip past a
+  comparison of uncanonicalised paths.
 
 ### What gets a PR rejected, in the order it usually happens
 
