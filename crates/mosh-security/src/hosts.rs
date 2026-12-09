@@ -43,7 +43,7 @@ impl Hosts {
 
         let mut allowed: Vec<String> = Vec::new();
         let mut push = |name: String| {
-            let name = name.trim().trim_end_matches('.').to_ascii_lowercase();
+            let name = normalise(&name);
             if !name.is_empty() && !allowed.contains(&name) {
                 allowed.push(name);
             }
@@ -90,12 +90,10 @@ impl Hosts {
             // HTTP/1.1 requires a Host header. Its absence is not a name we know.
             return false;
         };
-        let candidate = raw.trim().trim_end_matches('.').to_ascii_lowercase();
+        let candidate = normalise(raw);
         if candidate.is_empty() {
             return false;
         }
-        // A port on the wire that we did not list is still the same host when the port is the
-        // one we are serving; allow both the bare and the qualified spelling of each name.
         self.allowed.iter().any(|name| name == &candidate)
     }
 
@@ -113,6 +111,26 @@ impl Hosts {
             // Userinfo in an origin is not a browser origin; refuse rather than strip it.
             return None;
         }
-        Some(authority.trim_end_matches('.').to_ascii_lowercase())
+        Some(normalise(authority))
+    }
+}
+
+/// One spelling for every name, so a comparison never depends on how it was written.
+///
+/// The host is lowercased and its trailing dot removed **before** the port is separated, because
+/// `mosh.example.:8080` is a fully-qualified name with a port and `mosh.example:8080` is not a
+/// name that ends in a dot. Normalising after the split leaves the dot in place and the two never
+/// compare equal — which is how a legitimate request was refused when this was first written.
+fn normalise(raw: &str) -> String {
+    let name = raw.trim().to_ascii_lowercase();
+    match name.rsplit_once(':') {
+        // An IPv6 literal keeps its brackets and its own colons; only the port comes off.
+        Some((host, port)) if !host.is_empty() && port.chars().all(|c| c.is_ascii_digit()) => {
+            match host.trim_end_matches('.') {
+                "" => format!("{host}:{port}"),
+                trimmed => format!("{trimmed}:{port}"),
+            }
+        }
+        _ => name.trim_end_matches('.').to_string(),
     }
 }
