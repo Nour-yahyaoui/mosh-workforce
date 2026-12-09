@@ -270,6 +270,28 @@ jobs:
                   sys.exit(result.returncode)
           PY
 
+      - name: The committed lockfile matches the manifests
+        # `--locked` on every build below turns drift into a hard failure instead of a silent
+        # re-resolution; this step says *why* before the wall of compiler output arrives.
+        run: |
+          set -euo pipefail
+          if [ ! -f Cargo.lock ]; then
+            echo "::error title=No lockfile::Cargo.lock is missing; lockfile.yml commits the one CI built."
+            exit 1
+          fi
+          if cargo metadata --locked --format-version 1 > /tmp/meta.json 2>/tmp/meta.err; then
+            python3 - <<'PY'
+          import json
+          meta = json.load(open("/tmp/meta.json"))
+          print(f"lockfile agrees with {len(meta['packages'])} packages "
+                f"and {len(meta['workspace_members'])} workspace members")
+          PY
+          else
+            echo "::error title=Cargo.lock is stale::A manifest changed without the lockfile. Run 'cargo update -p <crate>' locally, or let lockfile.yml regenerate it."
+            cat /tmp/meta.err
+            exit 1
+          fi
+
       - name: Lint the workspace (clippy)
         run: |
           python3 - <<'PY'
@@ -284,7 +306,7 @@ jobs:
           for package in names:
               print(f"=== Running clippy for {package} ===", flush=True)
               p = subprocess.run(
-                  ["cargo", "clippy", "-p", package, "--all-targets", "--all-features", "--message-format=json", "--", "-D", "warnings"],
+                  ["cargo", "clippy", "--locked", "-p", package, "--all-targets", "--all-features", "--message-format=json", "--", "-D", "warnings"],
                   capture_output=True, text=True,
               )
               for line in p.stdout.splitlines():
@@ -328,7 +350,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import subprocess, sys
-          p = subprocess.run(["cargo", "test", "--workspace"], capture_output=True, text=True)
+          p = subprocess.run(["cargo", "test", "--locked", "--workspace"], capture_output=True, text=True)
           print(p.stdout, flush=True)
           print(p.stderr, file=sys.stderr, flush=True)
           if p.returncode:
@@ -341,10 +363,10 @@ jobs:
           PY
 
       - name: Build mosh-brain (exact Render build command)
-        run: cargo build --manifest-path crates/mosh-server/Cargo.toml --release -p mosh-brain
+        run: cargo build --locked --manifest-path crates/mosh-server/Cargo.toml --release -p mosh-brain
 
       - name: Build mosh-desk (release)
-        run: cargo build --release -p mosh-desk
+        run: cargo build --locked --release -p mosh-desk
 
       - name: GitHub-only account login and cross-account isolation (offline provider)
         run: |
