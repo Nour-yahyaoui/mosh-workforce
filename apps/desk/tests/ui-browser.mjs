@@ -9,7 +9,7 @@ import { verifyOrchestrationCards } from './orchestration-checks.mjs';
 import { verifyProjectFolder } from './project-checks.mjs';
 import { verifyConversation } from './conversation-checks.mjs';
 import { verifyInstantSend, verifyLatestPrompt, verifyPromptPreference } from './instant-send-checks.mjs';
-import { step } from './route-guard.mjs';
+import { step, reportRouteLeaks } from './route-guard.mjs';
 import { verifyStreamingExperience } from './streaming-checks.mjs';
 import { verifyNeonUi } from './neon-ui-checks.mjs';
 import { verifyWallUi } from './wall-ui-checks.mjs';
@@ -209,6 +209,7 @@ try {
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
   await step('prompt preference', () => verifyPromptPreference(page));
   assert.deepEqual(errors, []);
+  reportRouteLeaks();
   console.log('PASS: desktop/mobile themes, accessibility, persistence, system preference, tools, files, skills, chat/history, agent approval, compact/growing composer geometry, safe Markdown, exact clipboard copies, reading scroll preservation, and legacy message contrast (7:1 minimum).');
 } catch (error) {
   // Surface browser assertions in check annotations even when signed log storage

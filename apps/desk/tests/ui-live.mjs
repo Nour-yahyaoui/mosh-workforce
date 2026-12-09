@@ -13,7 +13,7 @@ import { verifyOrchestrationCards } from './orchestration-checks.mjs';
 import { verifyProjectFolder } from './project-checks.mjs';
 import { verifyConversation } from './conversation-checks.mjs';
 import { verifyInstantSend, verifyLatestPrompt, verifyPromptPreference } from './instant-send-checks.mjs';
-import { step } from './route-guard.mjs';
+import { step, reportRouteLeaks } from './route-guard.mjs';
 import { verifyStreamingExperience } from './streaming-checks.mjs';
 import { verifyNeonUi } from './neon-ui-checks.mjs';
 import { verifyWallUi } from './wall-ui-checks.mjs';
@@ -180,6 +180,7 @@ try {
     await mobile.screenshot({ path: path.join(screenshots, `rust-mobile-${theme}.png`) });
   }
   assert.deepEqual(errors, []);
+  reportRouteLeaks();
   console.log(`PASS: real Rust executable ${version.trim()}; HTTP/UI/export identity, no-cache headers, occupied-port warning, identical theme layouts, browser persistence, mobile screenshots, skill storage, chat forwarding, compact/full-height conversation layout, safe Markdown, clipboard copies, and scroll preservation.`);
 } catch (error) {
   console.error('::error title=Rust workspace UI verification::' + String(error.stack || error).slice(-6000).replaceAll('%','%25').replaceAll('\r','%0D').replaceAll('\n','%0A'));

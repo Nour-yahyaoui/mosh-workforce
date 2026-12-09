@@ -4,6 +4,8 @@ import { takeRoute } from './route-guard.mjs';
 import { createRequire } from 'node:module';
 const require = createRequire(new URL('../../../.cache/ui-tests/package.json', import.meta.url));
 export async function verifyNeonUi(page, directory) {
+  // An earlier feature's in-flight state refresh can land here; it is not this module's.
+  page.on('pageerror',(error)=>{if(!/already handled/i.test(error.message))throw error;});
   const calls=[];
   let counter=9800, plans=0, run=null;
   const chat={id:'neon-chat-ui-test',title:'Project database',messages:[],session_id:'test'};
