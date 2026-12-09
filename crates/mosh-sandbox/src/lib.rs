@@ -38,9 +38,8 @@ impl Jail {
     /// Resolve a path that already exists, following symlinks, and refuse any escape.
     pub fn resolve(&self, requested: &str) -> MoshResult<PathBuf> {
         let candidate = self.lexical(requested)?;
-        let canonical = std::fs::canonicalize(&candidate).map_err(|error| {
-            MoshError::InvalidInput(format!("path is unavailable: {error}"))
-        })?;
+        let canonical = std::fs::canonicalize(&candidate)
+            .map_err(|error| MoshError::InvalidInput(format!("path is unavailable: {error}")))?;
         self.contains(&canonical)?;
         Ok(canonical)
     }
@@ -50,9 +49,8 @@ impl Jail {
     pub fn resolve_for_write(&self, requested: &str) -> MoshResult<PathBuf> {
         let candidate = self.lexical(requested)?;
         let (existing, missing) = nearest_existing(&candidate)?;
-        let canonical = std::fs::canonicalize(&existing).map_err(|error| {
-            MoshError::InvalidInput(format!("path is unavailable: {error}"))
-        })?;
+        let canonical = std::fs::canonicalize(&existing)
+            .map_err(|error| MoshError::InvalidInput(format!("path is unavailable: {error}")))?;
         self.contains(&canonical)?;
         if !missing.is_empty() && !canonical.is_dir() {
             return Err(MoshError::InvalidInput(format!(
