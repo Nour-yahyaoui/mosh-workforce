@@ -608,3 +608,34 @@ jobs:
             /tmp/server-long-response.log
             /tmp/mosh-desk-long-response.log
           if-no-files-found: ignore
+
+  # The desk's token sealing has a `cfg(windows)` path -- DPAPI -- and no CI job has ever compiled
+  # it. `main` did not build on Windows for a day, and it was found by a person typing
+  # `cargo build`, not by this pipeline. A check that only ever runs on the platform it was
+  # written on is not a check on the other one.
+  #
+  # Clippy and the tests, not a full build: this job exists to prove the Windows-only code
+  # compiles and behaves, and the Linux job already proves the rest of the workspace. Scoped in
+  # `paths` so it does not spend a Windows minute on a documentation commit.
+  windows:
+    name: Windows (DPAPI token sealing)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: windows
+
+      - name: The Windows-only code compiles and its tests pass
+        run: |
+          # `-p mosh-desk` is where the `cfg(windows)` code lives: DPAPI sealing, base64, and the
+          # credential store that depends on both.
+          cargo clippy -p mosh-desk --locked --all-targets -- -D warnings
+          cargo test -p mosh-desk --locked

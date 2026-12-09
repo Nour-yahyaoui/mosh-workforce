@@ -106,7 +106,7 @@ fn seal(token: &str) -> String {
     // The sealing itself is a Windows API call; when it is unavailable the token is written
     // plainly behind the marker rather than lost. See `docs/SECURITY.md`.
     match dpapi::protect(token.as_bytes()) {
-        Some(sealed) => format!("{DPAPI}{}", base64(sealed)),
+        Some(sealed) => format!("{DPAPI}{}", base64(&sealed)),
         None => format!("{PLAIN}{token}"),
     }
 }
@@ -185,7 +185,10 @@ mod dpapi {
     }
 }
 
-#[cfg(windows)]
+// Compiled on every platform on purpose: this is pure arithmetic with no Windows API in it,
+// and gating it behind `cfg(windows)` is how a type error in it survived to a user's machine.
+// Off Windows only the tests call it, hence the allow.
+#[cfg_attr(not(windows), allow(dead_code))]
 fn base64(bytes: &[u8]) -> String {
     const TABLE: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::new();
@@ -200,7 +203,7 @@ fn base64(bytes: &[u8]) -> String {
     out
 }
 
-#[cfg(windows)]
+#[cfg_attr(not(windows), allow(dead_code))]
 fn base64_decode(text: &str) -> Option<Vec<u8>> {
     fn value(c: u8) -> Option<u32> {
         match c {
@@ -304,6 +307,69 @@ mod tests {
         let raw = std::fs::read_to_string(path_for(&dir)).expect("read");
         assert!(raw.starts_with(MARKER), "unmarked token file: {raw}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // The Windows sealer seals with DPAPI and wraps the result in base64. These two functions
+    // were behind `#[cfg(windows)]`, which is why nothing on this project's only compiler ever
+    // checked them -- and why `base64(sealed)` shipped passing a `Vec<u8>` where a `&[u8]`
+    // belongs. They are pure arithmetic and belong to neither platform.
+
+    #[test]
+    fn base64_matches_the_reference_encoding() {
+        // RFC 4648 test vectors. If these pass, the alphabet, the padding and the 24-bit window
+        // are all right, which is everything the Windows sealer asks of it.
+        for (plain, encoded) in [
+            ("", ""),
+            ("f", "Zg=="),
+            ("fo", "Zm8="),
+            ("foo", "Zm9v"),
+            ("foob", "Zm9vYg=="),
+            ("fooba", "Zm9vYmE="),
+            ("foobar", "Zm9vYmFy"),
+        ] {
+            assert_eq!(base64(plain.as_bytes()), encoded, "{plain:?}");
+        }
+    }
+
+    #[test]
+    fn base64_round_trips_every_length_through_its_decoder() {
+        // Every remainder class mod 3, so each padding shape is exercised: none, one `=`, two.
+        for length in 0..64usize {
+            let bytes: Vec<u8> = (0..length).map(|i| (i * 37 % 256) as u8).collect();
+            let encoded = base64(&bytes);
+            assert_eq!(base64_decode(&encoded).as_deref(), Some(bytes.as_slice()), "len {length}");
+        }
+    }
+
+    #[test]
+    fn base64_covers_the_whole_byte_range() {
+        // A sealer output is binary, not text: all 256 values have to survive, including the
+        // ones that would break a naive string round-trip.
+        let bytes: Vec<u8> = (0..=255u8).collect();
+        assert_eq!(base64_decode(&base64(&bytes)).as_deref(), Some(bytes.as_slice()));
+    }
+
+    #[test]
+    fn base64_decode_refuses_what_it_cannot_decode() {
+        // A truncated payload must be `None`, not a shorter buffer that then fails DPAPI in a
+        // way nobody can diagnose.
+        assert_eq!(base64_decode("Zm9v"), Some(b"foo".to_vec()));
+        assert_eq!(base64_decode("Zm9"), None, "length not a multiple of four");
+        assert_eq!(base64_decode("Zm9v!"), None, "character outside the alphabet");
+        assert_eq!(base64_decode("Zm9v\n"), None, "whitespace is not in the alphabet");
+    }
+
+    #[test]
+    fn a_sealed_payload_survives_the_exact_wrapping_the_sealer_does() {
+        // The line that failed to compile was `format!("{DPAPI}{}", base64(sealed))`. The marker
+        // is spelled out here rather than referenced, so this runs on every platform; what is
+        // under test is the wrapping and the argument type, not the constant.
+        let marker = "dpapi:";
+        let sealed: Vec<u8> = vec![0xd0, 0x8c, 0x9d, 0x00, 0xff, 0x10];
+        // A `Vec<u8>`, exactly as `dpapi::protect` returns one: the type that did not compile.
+        let wrapped = format!("{marker}{}", base64(&sealed));
+        let payload = wrapped.strip_prefix(marker).expect("marker");
+        assert_eq!(base64_decode(payload).as_deref(), Some(sealed.as_slice()));
     }
 
     #[test]
