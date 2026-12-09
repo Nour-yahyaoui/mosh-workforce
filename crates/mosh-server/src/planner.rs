@@ -4,10 +4,11 @@
 //! to a deterministic heuristic when the model is unavailable, so planning always answers.
 
 use actix_web::{post, web, HttpResponse};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::agent;
+use crate::brain;
 use crate::AppState;
 
 #[derive(Deserialize)]
