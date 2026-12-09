@@ -20,6 +20,7 @@ mod proxies;
 mod ui;
 mod sse;
 mod brain_link;
+mod artifacts;
 mod boundary;
 
 use std::path::PathBuf;

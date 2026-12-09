@@ -414,15 +414,9 @@ pub async fn handle_local_agent_gateway(
 
     let reply = call_mosh_brain_for_agent(storage, &manifest.brain_id, &manifest.id, &req.task, &ctx, &skills).await;
 
-    // Extract any runnable code blocks (HTML, JS, CSS, etc.) into workspace files.
-    let extracted = extract_code_artifacts(&reply, &manifest.id);
-    let mut saved_artifacts = Vec::new();
-    for (fname, lang, code) in extracted {
-        let art = storage
-            .save_artifact(&req.chat_id, &fname, &lang, &code, &manifest.id)
-            .await;
-        saved_artifacts.push(art);
-    }
+    // Any runnable code becomes a named file the person can open and preview.
+    let saved_artifacts =
+        save_produced(storage, &req.chat_id, &reply, &req.task, &manifest.id).await;
 
     let memory_turns_used = mem.turns.len() + mem.agent_outputs.len();
     storage
@@ -686,75 +680,23 @@ fn offline_agent_synthesis(agent_id: &str, task: &str, skills: &[SkillFile]) -> 
     }
 }
 
-/// Extract fenced code blocks (` ```html `, ` ```js `, ` ```css `, etc.) so
-/// `mosh-desk` saves real previewable/downloadable files into the workspace!
-fn extract_code_artifacts(markdown: &str, agent_id: &str) -> Vec<(String, String, String)> {
-    let mut out = Vec::new();
-    let mut lines = markdown.lines();
-    let mut idx = 0usize;
-
-    while let Some(line) = lines.next() {
-        let trimmed = line.trim();
-        if let Some(fence_lang) = trimmed.strip_prefix("```") {
-            let lang = fence_lang
-                .split_whitespace()
-                .next()
-                .unwrap_or("txt")
-                .to_lowercase();
-            if lang.is_empty() {
-                continue;
-            }
-            let mut buf = Vec::new();
-            for inner in lines.by_ref() {
-                if inner.trim().starts_with("```") {
-                    break;
-                }
-                buf.push(inner);
-            }
-            if buf.is_empty() {
-                continue;
-            }
-            idx += 1;
-            let code = buf.join("\n");
-            let ext = match lang.as_str() {
-                "html" | "htm" => "html",
-                "javascript" | "js" | "mjs" => "js",
-                "css" => "css",
-                "rust" | "rs" => "rs",
-                "json" => "json",
-                "python" | "py" => "py",
-                "markdown" | "md" => "md",
-                _ => continue,
-            };
-            // Check first line comment for an explicit filename like `// shop.js` or `<!-- index.html -->`.
-            let hinted = buf.first().and_then(|first| {
-                let f = first
-                    .trim()
-                    .trim_start_matches("//")
-                    .trim_start_matches("<!--")
-                    .trim_start_matches('#')
-                    .trim_end_matches("-->")
-                    .trim();
-                let tok = f.split_whitespace().next().unwrap_or("");
-                if tok.contains('.') && tok.len() < 48 {
-                    Some(tok.to_string())
-                } else {
-                    None
-                }
-            });
-            let filename = hinted.unwrap_or_else(|| {
-                if ext == "html" && idx == 1 {
-                    "index.html".to_string()
-                } else if ext == "js" && idx == 1 {
-                    "shop.js".to_string()
-                } else {
-                    format!("{}_{}.{}", agent_id, idx, ext)
-                }
-            });
-            out.push((filename, ext.to_string(), code));
-        }
+/// Save the code blocks a model returned as named files.
+///
+/// The naming rules live in [`crate::artifacts`] with their tests; this only does the I/O. The
+/// task being worked on is passed through because it is the most human word available when a
+/// model returns three anonymous blocks.
+async fn save_produced(
+    storage: &DeskStorage,
+    chat_id: &str,
+    answer: &str,
+    task: &str,
+    agent: &str,
+) -> Vec<ArtifactFile> {
+    let mut saved = Vec::new();
+    for file in crate::artifacts::from_answer(answer, task, agent) {
+        saved.push(storage.save_artifact(chat_id, &file.name, &file.lang, &file.content, agent).await);
     }
-    out
+    saved
 }
 
 /// Build the final merged markdown report combining all sequential agents + skills.
