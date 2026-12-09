@@ -1,8 +1,8 @@
 name: CI
 
 # End-to-end Rust build, lint, unit test & live integration smoke test for:
-#   1. `server/`     (`mosh-brain` — Leader Brain + Postgres/NeonDB)
-#   2. `mosh-desk/`  (`mosh-desk`  — Local Rust Console + `/agents` gateway + skills + local memory)
+#   1. `crates/mosh-server/` (`mosh-brain` — Leader Brain + Postgres/NeonDB)
+#   2. `apps/desk/`  (`mosh-desk`  — local launcher, embedded UI, `/agents` gateway + skills + memory)
 
 on:
   push:
@@ -62,9 +62,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
-          workspaces: |
-            server
-            mosh-desk
+          workspaces: .
 
       - name: Wait for Postgres
         run: |
@@ -78,13 +76,185 @@ jobs:
           echo "Postgres did not come up"
           exit 1
 
+      - name: Check formatting of new code (rustfmt)
+        # The pre-move code is not rustfmt-shaped (single-line compact style), so a
+        # workspace-wide check would fail on day one. New crate sources must be
+        # formatted; the legacy files are formatted when task 1.4 splits them.
+        run: |
+          python3 - <<'PY'
+          import subprocess, sys
+          tracked = subprocess.run(["git", "ls-files", "crates/*/src/*.rs"],
+                                   capture_output=True, text=True).stdout.split()
+          # Only the new library crates: `crates/mosh-server` is the pre-move brain,
+          # which is formatted in task 1.4 when its routes are split.
+          files = [f for f in tracked if not f.startswith("crates/mosh-server/")]
+          failed = []
+          for f in files:
+              # `--config-path` makes the project style apply no matter where the file
+              # lives; without it rustfmt silently falls back to its own defaults.
+              style = ["--config-path", "rustfmt.toml"]
+              p = subprocess.run(["rustfmt", "--edition", "2021", *style, "--check", f],
+                                 capture_output=True, text=True)
+              print(p.stdout, p.stderr, flush=True)
+              if p.returncode:
+                  failed.append(f)
+                  # `--check` prints its own compact diff ("Diff in <file> at line N"),
+                  # and it follows submodules — so this names the exact line even when the
+                  # offending file is not the one listed. A whole formatted file would be
+                  # clipped by the annotation limit; a diff fits.
+                  body = (p.stdout or p.stderr or "").strip()
+                  encoded = body.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                  print(f"::error file={f},title=rustfmt wants this change::{encoded[:4000]}", flush=True)
+          sys.exit(1 if failed else 0)
+          PY
+
+      - name: Secret scan (gitleaks)
+        run: |
+          python3 - <<'PY'
+          import subprocess, sys, urllib.request
+          url = "https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz"
+          subprocess.run(["curl", "-sSfL", url, "-o", "/tmp/gitleaks.tgz"], check=True)
+          subprocess.run(["tar", "-xzf", "/tmp/gitleaks.tgz", "-C", "/tmp", "gitleaks"], check=True)
+          # Scan the git history of this ref; a committed key must fail the build.
+          p = subprocess.run(["/tmp/gitleaks", "detect", "--no-banner", "--redact", "--config", ".gitleaks.toml"],
+                             capture_output=True, text=True)
+          print(p.stdout, flush=True)
+          print(p.stderr, file=sys.stderr, flush=True)
+          if p.returncode:
+              detail = (p.stdout + p.stderr)[-8000:].replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print("::error title=Secret scan failed::" + detail, flush=True)
+          sys.exit(p.returncode)
+          PY
+
+      - name: License and advisory audit (cargo-deny)
+        # Advisory until Cargo.lock is committed: without a lockfile the resolver
+        # legitimately reports duplicate versions, and a new advisory can then break
+        # an unrelated push. Becomes blocking in task 1.8 (see docs/DECISIONS.md 0007).
+        continue-on-error: true
+        run: |
+          python3 - <<'PY'
+          import json, subprocess, sys
+          # 0.16 cannot parse CVSS 4.0 advisories; 0.22+ reads them.
+          subprocess.run(["cargo", "install", "cargo-deny", "--locked", "--version", "0.22.3"], check=True)
+          p = subprocess.run(["cargo", "deny", "--format", "json", "check",
+                              "licenses", "bans", "sources", "advisories"],
+                             capture_output=True, text=True)
+          findings = []
+          for line in p.stdout.splitlines():
+              try:
+                  obj = json.loads(line)
+              except Exception:
+                  continue
+              f = obj.get("fields") or {}
+              if obj.get("reason") != "diagnostic" or f.get("severity") != "error":
+                  continue
+              where = ", ".join(f.get("labels") or [])[:200]
+              findings.append(f"[{f.get('code','')}] {f.get('message','')} {where}".strip())
+          if findings:
+              print("cargo-deny findings:", flush=True)
+              for item in findings:
+                  print(" -", item, flush=True)
+              detail = "\n".join(findings[:60]).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print("::error title=cargo-deny: licence, ban or advisory failure::" + detail, flush=True)
+          if p.returncode:
+              # Always publish the tail: JSON parsing may miss a new diagnostic shape,
+              # and the failing summary line is always at the end of stderr.
+              tail = (p.stderr or p.stdout or "no output")[-6000:]
+              print(tail, file=sys.stderr, flush=True)
+              cleaned = tail.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print("::error title=cargo-deny exit " + str(p.returncode) + "::" + cleaned, flush=True)
+          if not findings and not p.returncode:
+              print("cargo-deny: no findings", flush=True)
+          sys.exit(p.returncode)
+          PY
+
+      - name: Enforce the per-file size limits
+        run: |
+          python3 - <<'PY'
+          import subprocess, sys
+          RUST_LIMIT, WEB_LIMIT = 400, 300
+          files = subprocess.run(["git", "ls-files", "*.rs", "*.ts", "*.tsx", "*.vue"],
+                                 capture_output=True, text=True).stdout.split()
+          bad = []
+          for f in files:
+              if not f.startswith(("crates/", "apps/")):
+                  continue
+              if f.endswith((".rs",)):
+                  limit, kind = RUST_LIMIT, "rust"
+              elif f.endswith((".ts", ".tsx", ".vue")):
+                  limit, kind = WEB_LIMIT, "ts/vue"
+              else:
+                  continue
+              with open(f, "rb") as fh:
+                  n = sum(1 for _ in fh)
+              if n > limit:
+                  bad.append((f, n, limit))
+          for f, n, limit in bad:
+              # Diagnostics are printed by the ratchet below, once ceilings are known.
+              pass
+          # Ratchet. These files predate the rebuild and task 1.4 splits them; each entry
+          # is deleted as it does. A recorded size is a ceiling as well as a floor: a
+          # grandfathered file may shrink but never grow, so the split cannot be financed
+          # with new lines. Reaching a limit still requires deleting the entry.
+          GRANDFATHERED = {
+              "apps/desk/src/lib.rs": 1230,
+              "apps/desk/src/neon.rs": 521,
+              "apps/desk/src/orchestrator.rs": 835,
+              "apps/desk/src/storage.rs": 444,
+              "crates/mosh-server/src/agent.rs": 683,
+          }
+          for f, n, limit in bad:
+              if f not in GRANDFATHERED:
+                  print(f"::error file={f},line={limit},title=File too large::"
+                        f"{f} has {n} lines, limit is {limit}; it is not grandfathered")
+              elif n > GRANDFATHERED[f]:
+                  print(f"::error file={f},line={GRANDFATHERED[f]},title=Grandfathered file grew::"
+                        f"{f} grew from {GRANDFATHERED[f]} to {n} lines")
+          hard = [b for b in bad
+                  if b[0] not in GRANDFATHERED or b[1] > GRANDFATHERED[b[0]]]
+          print(f"size check: {len(bad)} over limit, {len(hard)} beyond the ratchet")
+          sys.exit(1 if hard else 0)
+          PY
+
+      - name: Validate the container build holds together
+        # No image is built here (that job needs a registry); this catches the cheap
+        # breakages: a COPY of a path that no longer exists, a workspace member with
+        # no dependency-cache stub, or a missing cargo-chef stage.
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys, tomllib
+          df = pathlib.Path("Dockerfile").read_text()
+          errors = []
+          for m in re.finditer(r"^COPY (?!--from)(\S+) (\S+)$", df, re.M):
+              src = m.group(1).rstrip("/")
+              if src in (".", "./"): continue
+              if not pathlib.Path(src).exists():
+                  errors.append(f"COPY source missing: {src}")
+          # Alias is the second group; two stages legitimately share the `chef` base.
+          stages = {alias for _, alias in re.findall(r"^FROM (\S+) AS (\S+)", df, re.M)}
+          for need in ("chef", "planner", "builder", "runtime"):
+              if need not in stages:
+                  errors.append(f"missing stage: {need}")
+          members = tomllib.loads(pathlib.Path("Cargo.toml").read_text())["workspace"]["members"]
+          for member in members:
+              if f"COPY {member}/Cargo.toml" not in df:
+                  errors.append(f"workspace member not copied for caching: {member}")
+          for error in errors:
+              print("::error title=Dockerfile::" + error)
+          print("dockerfile validation:", "FAIL" if errors else "ok")
+          sys.exit(1 if errors else 0)
+          PY
+
+      - name: Verify layout paths resolve (embedded assets and test roots)
+        run: ./scripts/check-paths.sh
+
       - name: Verify mosh-desk browser interactions and accessibility
         run: |
           python3 - <<'PY'
           import subprocess,sys
           commands=[
               ["npm","install","--prefix",".cache/ui-tests","--no-audit","--no-fund","playwright-core@1.65.2","@sparticuz/chromium@158.0.1","lucide-static@1.88.0","axe-core@4.14.1"],
-              ["node","mosh-desk/tests/ui-browser.mjs"],
+              ["node","apps/desk/tests/ui-browser.mjs"],
           ]
           for command in commands:
               result=subprocess.run(command,capture_output=True,text=True)
@@ -96,19 +266,22 @@ jobs:
                   sys.exit(result.returncode)
           PY
 
-      - name: Lint mosh-brain & mosh-desk (clippy)
+      - name: Lint the workspace (clippy)
         run: |
           python3 - <<'PY'
           import json, subprocess, sys
 
           failed = False
-          for crate in ["server", "mosh-desk"]:
-              print(f"=== Running clippy for {crate} ===", flush=True)
+          # Lint the whole workspace, not just the two shipped binaries: a crate that
+          # nothing depends on yet is still built by `cargo test --workspace`.
+          packages = subprocess.run(["cargo", "metadata", "--no-deps", "--format-version", "1"],
+                                    capture_output=True, text=True)
+          names = [p["name"] for p in json.loads(packages.stdout)["packages"]] if packages.returncode == 0 else ["mosh-brain", "mosh-desk"]
+          for package in names:
+              print(f"=== Running clippy for {package} ===", flush=True)
               p = subprocess.run(
-                  ["cargo", "clippy", "--all-targets", "--all-features", "--message-format=json", "--", "-D", "warnings"],
-                  cwd=crate,
-                  capture_output=True,
-                  text=True,
+                  ["cargo", "clippy", "-p", package, "--all-targets", "--all-features", "--message-format=json", "--", "-D", "warnings"],
+                  capture_output=True, text=True,
               )
               for line in p.stdout.splitlines():
                   try:
@@ -124,42 +297,62 @@ jobs:
                       if level in ("error", "warning"):
                           spans = msg.get("spans") or []
                           primary = next((s for s in spans if s.get("is_primary")), spans[0] if spans else {})
-                          fname = f"{crate}/{primary.get('file_name', crate)}"
+                          fname = primary.get('file_name', package)
                           lno = primary.get("line_start", 1)
                           text = msg.get("message", "clippy diagnostic").replace("\n", " ")
-                          print(f"::error file={fname},line={lno},title={crate}::{text}", flush=True)
+                          print(f"::error file={fname},line={lno},title={package}::{text}", flush=True)
               if p.returncode != 0:
                   print(p.stderr, flush=True)
                   failed = True
           sys.exit(1 if failed else 0)
           PY
 
-      - name: Unit tests (mosh-brain)
-        working-directory: server
-        run: cargo test
+      - name: Publish unit test output for triage
+        if: failure()
+        env:
+          # Optional: set a `GIST_TOKEN` secret (gist scope) to upload failing output.
+          GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
+        run: |
+          cargo test --workspace --no-fail-fast > /tmp/unit-tests.log 2>&1 || true
+          tail -c 40000 /tmp/unit-tests.log
+          if [ -n "$GIST_TOKEN" ]; then
+            BODY=$(python3 -c 'import json;print(json.dumps({"files":{"unit-tests.log":{"content":open("/tmp/unit-tests.log").read()[-600000:]}}}))')
+            curl -sS -X POST https://api.github.com/gists               -H "Authorization: Bearer $GIST_TOKEN"               -H "Accept: application/vnd.github+json"               -d "$BODY" | python3 -c 'import json,sys;print("GIST:",json.load(sys.stdin).get("html_url"))'
+          fi
+
+      - name: Unit tests (workspace)
+        run: |
+          python3 - <<'PY'
+          import subprocess, sys
+          p = subprocess.run(["cargo", "test", "--workspace"], capture_output=True, text=True)
+          print(p.stdout, flush=True)
+          print(p.stderr, file=sys.stderr, flush=True)
+          if p.returncode:
+              # Surface the failing test names and assertion text in the check annotation.
+              lines = (p.stdout + p.stderr).splitlines()
+              keep = [l for l in lines if any(k in l for k in ("panicked", "FAILED", "failures:", "assertion", "test result:", "error[", "---- "))]
+              detail = "\n".join(keep[-80:]).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print("::error title=Workspace unit tests failed::" + detail, flush=True)
+          sys.exit(p.returncode)
+          PY
 
       - name: Build mosh-brain (exact Render build command)
-        run: cargo build --manifest-path server/Cargo.toml --release
-
-      - name: Unit tests (mosh-desk)
-        working-directory: mosh-desk
-        run: cargo test
+        run: cargo build --manifest-path crates/mosh-server/Cargo.toml --release -p mosh-brain
 
       - name: Build mosh-desk (release)
-        working-directory: mosh-desk
-        run: cargo build --release
+        run: cargo build --release -p mosh-desk
 
       - name: GitHub-only account login and cross-account isolation (offline provider)
         run: |
           python3 -m venv .cache/account-tests
           .cache/account-tests/bin/python -m pip install 'psycopg[binary]==3.3.9'
-          .cache/account-tests/bin/python server/tests/accounts.py
+          .cache/account-tests/bin/python crates/mosh-server/tests/accounts.py
 
       - name: Verify the real Rust workspace in Chromium
         run: |
           python3 - <<'PY'
           import subprocess,sys
-          result=subprocess.run(["node","mosh-desk/tests/ui-live.mjs"],capture_output=True,text=True)
+          result=subprocess.run(["node","apps/desk/tests/ui-live.mjs"],capture_output=True,text=True)
           print(result.stdout,flush=True)
           print(result.stderr,file=sys.stderr,flush=True)
           if result.returncode:
@@ -169,7 +362,7 @@ jobs:
           PY
 
       - name: Verify the online brain shared workspace in Chromium
-        run: node mosh-desk/tests/ui-hosted.mjs
+        run: node apps/desk/tests/ui-hosted.mjs
 
       - name: Upload real Rust workspace screenshots
         if: always()
@@ -184,7 +377,7 @@ jobs:
           set -euo pipefail
 
           # 1. Start mosh-brain on :8080
-          (cd server && ./target/release/mosh-brain) > /tmp/mosh-brain.log 2>&1 &
+          (cd crates/mosh-server && ../../target/release/mosh-brain) > /tmp/mosh-brain.log 2>&1 &
           BRAIN_PID=$!
 
           # 2. Start mosh-desk on :3000 with isolated /agents + data dir pointing at local mosh-brain
@@ -194,7 +387,7 @@ jobs:
           MOSH_DESK_DATA_DIR="$SMOKE_DIR/data" \
           MOSH_AGENTS_DIR="$SMOKE_DIR/agents" \
           MOSH_REGISTRY_DIR="$PWD/registry" \
-            ./mosh-desk/target/release/mosh-desk > /tmp/mosh-desk.log 2>&1 &
+            ./target/release/mosh-desk > /tmp/mosh-desk.log 2>&1 &
           DESK_PID=$!
 
           cleanup() {
@@ -329,7 +522,7 @@ jobs:
           for command in [
               [sys.executable, "-m", "venv", ".cache/neon-tests"],
               [".cache/neon-tests/bin/python", "-m", "pip", "install", "psycopg[binary]==3.3.9"],
-              [".cache/neon-tests/bin/python", "mosh-desk/tests/neon-flow.py"],
+              [".cache/neon-tests/bin/python", "apps/desk/tests/neon-flow.py"],
           ]:
               result = subprocess.run(command, capture_output=True, text=True)
               print(result.stdout, flush=True)
@@ -341,13 +534,13 @@ jobs:
           PY
 
       - name: Manual Arena Wall real brain and desk regression
-        run: python3 server/tests/wall_flow.py
+        run: python3 crates/mosh-server/tests/wall_flow.py
 
       - name: Groq model-first and six-key failover regressions (offline provider)
-        run: python3 server/tests/groq_failover.py
+        run: python3 crates/mosh-server/tests/groq_failover.py
 
       - name: Long response and interrupted stream regressions (offline mock model)
-        run: python3 server/tests/long_responses.py
+        run: python3 crates/mosh-server/tests/long_responses.py
 
       - name: Upload logs on failure
         if: failure()

@@ -1,0 +1,43 @@
+# Mosh Leader Brain — Render native config
+# Deploy: connect this repo to Render, then `render deploy` (or import render.yaml).
+# Render auto-detects the Rust runtime; this pins the build/start commands.
+
+services:
+  - type: web
+    name: mosh-brain
+    runtime: rust
+    plan: free
+    # Keep the repository root as Root Directory: server uses sibling mosh-desk.
+    buildCommand: cargo build --manifest-path crates/mosh-server/Cargo.toml --release -p mosh-brain
+    startCommand: ./target/release/mosh-brain
+    healthCheckPath: /api/health
+    autoDeploy: true
+    env:
+      # Replace with your real Groq keys (also set them in the Render dashboard).
+      GROQ_API_KEY_1: apikey-1
+      GROQ_API_KEY_2: apikey-2
+      GROQ_API_KEY_3: apikey-3
+      GROQ_API_KEY_4: apikey-4
+      GROQ_API_KEY_5: apikey-5
+      GROQ_API_KEY_6: apikey-6
+      GROQ_MODEL: openai/gpt-oss-120b
+      GROQ_BASE_URL: https://api.groq.com/openai/v1/chat/completions
+      PORT: "8080"
+      BIND: 0.0.0.0
+      # Free-plan files are ephemeral; configure a persistent disk for retention.
+      FILES_DIR: files
+      MOSH_REGISTRY_DIR: registry
+      RUST_LOG: info
+      # DATABASE_URL is injected automatically by the linked NeonDB add-on.
+      # Account mode requires a working database and GitHub OAuth configuration.
+      # Set GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, GITHUB_REDIRECT_URI and
+      # MOSH_DESK_CALLBACK_URLS securely in the deployment dashboard.
+      # --- WhatsApp Cloud API (Customer Support Agent) ---
+      # Set these in the Render dashboard (or here) to enable the support agent.
+      # Create a Meta app with the WhatsApp use case, connect a Messaging
+      # account, then create a system user + permanent access token.
+      WHATSAPP_PHONE_NUMBER_ID: ""
+      WHATSAPP_ACCESS_TOKEN: ""
+      WHATSAPP_VERIFY_TOKEN: ""
+      WHATSAPP_GRAPH_VERSION: v23.0
+      WHATSAPP_WEBHOOK_URL: ""

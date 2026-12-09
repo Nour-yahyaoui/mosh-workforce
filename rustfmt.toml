@@ -1,0 +1,11 @@
+# Formatting style for new code.
+#
+# rustfmt's default `struct_lit_width` is 18 characters, which turns a compact literal
+# like `Policy { free: 3, pro: 50 }` into four lines. The existing codebase — including
+# the moved sources this rebuild is splitting out — reads top-down because a small
+# literal stays on one line, so the width is raised to match rather than reformatting
+# every new file into a shape the rest of the repository does not use.
+max_width = 100
+struct_lit_width = 60
+struct_variant_width = 60
+use_small_heuristics = "Max"

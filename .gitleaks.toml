@@ -1,0 +1,22 @@
+# Secret scan. Extends the default rules with the providers this project uses.
+# Findings on these paths are ignored because they are documentation/placeholders.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Placeholders and fixtures that are not real credentials"
+paths = [
+  '''\.env\.example$''',
+  '''^docs/''',
+  '''^README\.md$''',
+  '''^AUTH\.md$''',
+  '''^build\.md$''',
+  '''tests/''',
+]
+regexes = [
+  '''GROQ_API_KEY_[0-9]=\s*$''',
+  '''ARENA_API_KEY_[0-9]=\s*$''',
+  '''dummy-key-[0-9]''',
+  '''sk-arena-test-[a-z0-9]+''',
+  '''offline-test-secret''',
+]

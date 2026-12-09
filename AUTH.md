@@ -126,7 +126,7 @@ processes for the authentication integration suite.
 ```sh
 # After building both release binaries and installing psycopg[binary]:
 DATABASE_URL=postgresql://test-user:test-pass@127.0.0.1:5432/test-db \
-  python3 server/tests/accounts.py
+  python3 crates/mosh-server/tests/accounts.py
 ```
 
 The suite uses real Rust services + disposable PostgreSQL + an offline GitHub
@@ -157,9 +157,9 @@ Legacy account-unsafe Wall/WhatsApp integrations remain disabled.
 - Set `MOSH_REGISTRY_DIR` to the repository's `registry` folder for native/source
   deployments if the checkout moves after compilation. The Docker image copies
   it to `/app/registry` and sets the variable. Native builds require the whole
-  repository: `server` now depends on the sibling `mosh-desk` Rust library.
+  repository: `server` now depends on the sibling `apps/desk` Rust library.
   For Render, leave **Root Directory** at the repository root, build with
-  `cargo build --manifest-path server/Cargo.toml --release`, and start
+  `cargo build --manifest-path crates/mosh-server/Cargo.toml --release`, and start
   `./server/target/release/mosh-brain` (`server/render.yaml` matches this).
 - Run a single replica (or sticky routing with shared durable disk). Streams,
   database approval grants, cancellation, account caches and live database

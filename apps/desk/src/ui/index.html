@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en" data-ui-design="monochrome-workspace-v2" data-ui-fingerprint="__UI_FINGERPRINT__" data-source-revision="__SOURCE_REVISION__">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
+  <title>mosh-desk — Your AI workspace</title>
+  <meta name="description" content="A quiet space for powerful ideas. Your local AI workspace for conversations, agents, and projects." />
+  <script>try{const p=localStorage.getItem("mosh-desk-theme");document.documentElement.dataset.theme=(p==="light"||p==="dark")?p:(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");}catch{document.documentElement.dataset.theme=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}</script>
+  <style>__STYLE__</style>
+</head>
+<body>
+<div class="app">
+  <a class="skip-link" href="#main-content">Skip to command input</a>
+  <aside class="sidebar" aria-label="Workspace navigation">
+    <button class="brand" data-home aria-label="mosh-desk home" title="mosh-desk">__MARK__</button>
+    <div class="rail-chat-controls">
+      <button class="icon-btn history-trigger" id="mobile-list-btn" aria-label="Open chat history" aria-controls="chat-list" aria-expanded="false" title="Chat history">__IC_HISTORY__</button>
+      <button class="icon-btn" id="header-new-chat-btn" aria-label="New chat" title="New chat">__IC_PLUS__</button>
+    </div>
+    <div class="rail-separator"></div>
+    <nav class="nav" aria-label="Main navigation">
+      <button type="button" class="nav-item active" data-home data-tab="chat" aria-label="Home" aria-current="page"><span class="nav-icon">__IC_HOME__</span><span class="nav-tooltip">Home</span></button>
+      <button type="button" class="nav-item" data-tab="agents" aria-label="Agents"><span class="nav-icon">__IC_CUBE__</span><span class="nav-tooltip">Agents</span></button>
+      <button type="button" class="nav-item" data-tab="activity" aria-label="Activity"><span class="nav-icon">__IC_CHART__</span><span class="nav-tooltip">Activity</span></button>
+    </nav>
+    <div class="rail-account">
+      <div class="rail-separator"></div>
+      <button class="avatar" data-tab="settings" id="user-avatar" aria-label="Profile and settings" title="Profile and settings">N</button>
+    </div>
+  </aside>
+
+      <aside class="chat-list" id="chat-list" aria-label="Chat history" inert>
+        <div class="chat-list-head">
+          <div class="chat-list-title">Your chats</div><button class="icon-btn" id="close-chats-btn" aria-label="Close chat history">__IC_CLOSE__</button>
+          <button class="btn sm" id="new-chat-btn">__IC_PLUS__ New</button>
+        </div>
+        <div class="rail-chat-details"><span class="hint">Current conversation</span><h2 id="chat-header-title">Mosh Desk</h2><p id="chat-header-sub" class="hint"></p></div>
+        <div class="chat-list-items" id="chat-list-items"></div>
+      </aside>
+      <div class="chat-overlay" id="chat-overlay"></div>
+
+
+  <main class="main" id="main-content" tabindex="-1">
+    <div class="topbar">
+      <h2 id="topbar-title" class="sr-only">Home · mosh-desk</h2>
+      <div class="spacer"></div>
+      <button class="pill" id="status-pill" aria-label="Check brain connection" title="Check brain connection"><span class="dot"></span><span id="status-label" role="status">Connecting</span><span class="status-refresh" aria-hidden="true">__IC_REFRESH__</span></button>
+      <button class="icon-btn settings-trigger" data-tab="settings" aria-label="Settings" title="Settings">__IC_SETTINGS__</button>
+    </div>
+
+    <!-- CHAT VIEW -->
+    <section class="view chat-view active" id="view-chat">
+
+      <div class="chat-main is-home">
+        <div class="home-welcome" id="home-welcome">
+          <div class="hero-mark">__MARK__</div>
+          <h1>Hello, <span id="greeting-name">there</span></h1>
+          <p>What do you want mosh to do today?</p>
+        </div>
+        <div class="messages" id="messages" role="log" aria-label="Conversation" aria-live="off"></div>
+
+        <div class="composer-wrap" id="composer-wrap">
+          <div id="latest-message-notice" class="latest-message-notice" hidden><span role="status">New content below</span><button type="button" class="btn sm" id="latest-prompt-jump">Go to latest message</button><button type="button" class="btn ghost sm" id="disable-latest-prompt">Don’t show again</button><button type="button" class="btn ghost sm" id="dismiss-latest-prompt" aria-label="Dismiss new-message prompt">×</button></div>
+          <div class="stream-toolbar" id="stream-toolbar" hidden><span id="stream-status" role="status">Mosh is writing…</span><div><button type="button" class="btn ghost sm" id="jump-latest-btn">Jump to latest</button><button type="button" class="btn ghost sm" id="reveal-now-btn">Show now</button></div></div>
+          <div class="skill-chips" id="pending-skills" style="display:none"></div>
+          <div class="composer-tier">
+            <button type="button" class="tier-toggle" id="tier-toggle" aria-pressed="false" title="Route this message to the coding tier for heavy work">
+              <span class="tier-dot" aria-hidden="true"></span>
+              <span id="tier-label">Planning</span>
+            </button>
+            <span class="tier-meter" id="tier-meter" hidden>
+              <span class="tier-meter-bar"><i id="tier-meter-fill"></i></span>
+              <span id="tier-meter-text" class="hint"></span>
+            </span>
+          </div>
+          <div class="composer">
+            <input type="file" id="skill-file-input" multiple accept=".md,.txt,.json,.js,.html,.css,.rs,.py,.toml,.yaml,.yml,.csv" hidden />
+            <button type="button" class="composer-attach" id="skill-btn" aria-label="Attach skill files" title="Attach skill files">__IC_SPARKLE__</button>
+            <button type="button" class="composer-attach" id="wall-open" aria-label="Open Arena Wall" title="Arena Wall · manual provider bridge"><svg class="wall-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 3v6m6 0v6m-6 0v6"/></svg></button>
+            <textarea id="chat-input" rows="1" aria-label="Ask mosh anything" aria-describedby="composer-help" placeholder="Ask mosh anything..."></textarea>
+            <span class="composer-toolbar-label">Skills &amp; context</span>
+            <button type="button" class="submit-command" id="send-btn" aria-label="Send message" title="Send message">__IC_ARROW__</button>
+          </div>
+          <div class="composer-hint" id="composer-help"><span>Attach skills with the sparkle or drop files here</span><span>Enter to send · Shift + Enter for a new line</span></div>
+        </div>
+        <div class="quick-actions" id="quick-actions">
+          <button class="quick-action" id="create-agent-action">__IC_ZAP__<span>Create agent</span></button>
+          <button class="quick-action" data-tab="tools">__IC_CUBE__<span>Run a tool</span></button>
+          <button class="quick-action" data-tab="files">__IC_FOLDER__<span>Open project</span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- AGENTS VIEW -->
+    <section class="view" id="view-agents" style="overflow-y:auto">
+      <header class="page-heading"><h1>Your agents</h1><p>Specialists for whatever comes next. You stay in control.</p></header>
+      <div class="card" style="margin-bottom:14px">
+        <div class="row" style="justify-content:space-between;margin-bottom:16px"><h3 style="margin:0">Local specialists <span class="tag" id="nav-agents-badge">0/13</span></h3><button class="btn ghost" onclick="openAgentPicker()">__IC_PLUS__ Add agent</button></div>
+        <p id="hosted-agents-note" style="font-size:12px;color:var(--muted);margin-bottom:12px">
+          Agents run locally and connect through mosh-desk. We always ask before downloading anything from GitHub.
+        </p>
+        <div class="grid" id="local-agents-grid"></div>
+      </div>
+
+      <details class="advanced-panel"><summary>Brain connection &amp; research tools</summary><div class="split" style="overflow:visible">
+        <div class="col" style="overflow:visible">
+          <div class="card">
+            <h3>Mosh Brain Remote Status</h3>
+            <div class="status-grid">
+              <div class="stat"><div class="k">Support (WhatsApp)</div><div class="v" id="ag-sup-status">—</div></div>
+              <div class="stat"><div class="k">Research (Brain)</div><div class="v" id="ag-res-status">—</div></div>
+              <div class="stat"><div class="k">Research Queries</div><div class="v" id="ag-res-queries">—</div></div>
+            </div>
+          </div>
+        </div>
+        <div class="col" style="overflow:visible">
+          <div class="card">
+            <h3>Direct Brain Research Test</h3>
+            <input id="res-topic" placeholder="Research topic…" style="margin-bottom:8px" />
+            <div class="row" style="margin-bottom:8px">
+              <input id="res-focus" placeholder="Focus (optional)" />
+              <select id="res-depth" style="width:auto">
+                <option value="brief">Brief</option>
+                <option value="standard" selected>Standard</option>
+                <option value="deep">Deep</option>
+              </select>
+            </div>
+            <button class="btn" onclick="runResearchTest()">Run Research</button>
+            <div class="reply empty" id="res-reply" style="margin-top:10px;min-height:80px">Report appears here.</div>
+          </div>
+        </div>
+      </div>
+      </details>
+    </section>
+
+    <!-- TOOLS VIEW -->
+    <section class="view" id="view-tools">
+      <header class="page-heading"><h1>A tool for every task</h1><p>Explore the toolkit. Choose a tool, give it input, and run it.</p></header>
+      <div class="split">
+        <div class="col">
+          <h3 style="font-size:11px;letter-spacing:1.5px;color:var(--muted);text-transform:uppercase;margin-bottom:10px">Mosh Brain Tools</h3>
+          <div class="list" id="tools-list"></div>
+        </div>
+        <div class="col">
+          <div class="card" style="flex:1;display:flex;flex-direction:column;min-height:0">
+            <b id="tool-sel-name" style="font-size:14px;margin-bottom:4px">Select a tool</b>
+            <p id="tool-sel-desc" style="font-size:12px;color:var(--muted);margin-bottom:10px">Pick a tool on the left to inspect and invoke it.</p>
+            <textarea id="tool-args" style="font-family:var(--mono);font-size:12px;min-height:100px" placeholder="{}"></textarea>
+            <div class="row" style="margin-top:10px">
+              <button class="btn" onclick="invokeSelectedTool()">Run tool</button>
+            </div>
+            <div class="reply empty" id="tool-out" style="margin-top:10px;font-family:var(--mono);font-size:12px">Tool output appears here.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FILES VIEW -->
+    <section class="view" id="view-files">
+      <header class="page-heading"><h1>Your workspace</h1><p>Projects, generated files, and the skills you bring along.</p><button class="text-link" data-tab="tools">Explore tools →</button></header>
+      <div class="card" style="margin-bottom:14px"><h3>Project folder · selected chat</h3><p id="project-workspace-status" class="hint" role="status" style="overflow-wrap:anywhere">Select a chat to inspect its project.</p><button type="button" class="btn ghost" id="create-project-btn" disabled>Create project folder</button><p class="hint">Folder setup only. File access, editing, terminal execution and app preview are not enabled yet.</p></div>
+      <div class="split">
+        <div class="col">
+          <h3 style="font-size:11px;letter-spacing:1.5px;color:var(--muted);text-transform:uppercase;margin-bottom:10px">Workspace Artifacts, Uploaded Skills &amp; Brain Files</h3>
+          <div class="list" id="files-list"></div>
+        </div>
+        <div class="col">
+          <div class="card" style="flex:1;display:flex;flex-direction:column;min-height:0">
+            <b id="file-title" style="font-size:14px;margin-bottom:10px">Select a file</b>
+            <div class="reply empty" id="file-content" style="font-family:var(--mono);font-size:12.5px">Open a generated shop file, uploaded skill, or server file.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ACTIVITY VIEW -->
+    <section class="view" id="view-activity">
+      <header class="page-heading"><h1>Workspace activity</h1><p>A clear record of what happened, and when.</p><div class="section-tabs"><button data-tab="activity">Activity</button><button data-tab="usage">Usage</button></div></header>
+      <div class="card" style="margin-bottom:14px">
+        <h3>Activity Log</h3>
+        <div class="row">
+          <input id="act-filter" placeholder="Filter by action, target or summary…" />
+          <button class="btn danger" id="act-clear-btn">Clear log</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="act">
+          <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Target</th><th>Summary</th></tr></thead>
+          <tbody id="act-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- USAGE VIEW -->
+    <section class="view" id="view-usage" style="overflow-y:auto">
+      <header class="page-heading"><h1>Usage & insights</h1><p>Your workspace, by the numbers.</p><div class="section-tabs"><button data-tab="activity">Activity</button><button data-tab="usage">Usage</button></div></header>
+      <div class="card">
+        <div class="row" style="margin-bottom:12px">
+          <h3 style="margin:0">Mosh Desk Usage</h3>
+          <button class="btn sm danger" id="usage-reset-btn" style="margin-left:auto">Reset usage</button>
+        </div>
+        <div class="status-grid" id="usage-stats"></div>
+      </div>
+    </section>
+
+    <!-- SETTINGS VIEW -->
+    <section class="view" id="view-settings" style="overflow-y:auto">
+      <header class="page-heading"><h1>Make it yours</h1><p>A workspace that works the way you do.</p></header>
+      <div class="settings-layout">
+      <div class="card appearance-card">
+        <h3>Appearance</h3>
+        <p class="settings-description">One workspace. Two perspectives.</p>
+        <div class="theme-options" role="group" aria-label="Color theme">
+          <button class="theme-option" data-theme-choice="light" aria-pressed="false"><span class="theme-swatch light-swatch"><i></i><b></b></span>Light</button>
+          <button class="theme-option" data-theme-choice="dark" aria-pressed="false"><span class="theme-swatch dark-swatch"><i></i><b></b></span>Dark</button>
+          <button class="theme-option" data-theme-choice="system" aria-pressed="true"><span class="theme-swatch system-swatch"><i></i><b></b></span>System</button>
+        </div>
+        <p class="hint">Your preference is saved on this device. System follows your device settings.</p>
+      </div>
+      <div class="card"><h3>Reading &amp; notifications</h3><label class="neon-check"><input type="checkbox" id="latest-prompt-setting" /> Show the “Go to latest message” prompt when new content arrives below</label><p class="hint">Dismiss a prompt for the current turn, or disable it here. Manual Jump to latest and work status stay available.</p></div>
+      <div class="card"><h3>Response streaming</h3><p class="settings-description">A calmer reading pace without slowing down generation or saving.</p><div class="field"><label for="stream-speed">Reading speed</label><select id="stream-speed"><option value="calm">Calm</option><option value="balanced">Balanced</option><option value="instant">Instant</option></select><span class="hint">Saved on this device. Show now skips the animation for the current reply. Reduced motion and background tabs show text immediately.</span></div></div>
+      <div class="card" style="max-width:620px">
+        <h3>Model tiers</h3>
+        <p class="settings-description">Planning runs on the thinking tier. Heavy work — code, diffs, refactors — runs on the coding tier.</p>
+        <div id="provider-tiers" class="provider-tiers" aria-live="polite">
+          <p class="hint" id="provider-tiers-empty">Connect to Mosh Brain to see which providers are configured.</p>
+        </div>
+        <p class="hint">A role with no key of its own falls back to thinking. Planning never falls back to the expensive tier.</p>
+      </div>
+      <div class="card" style="max-width:620px">
+        <h3>Mosh Brain Connection</h3>
+        <div class="field">
+          <label for="set-brain-url">Mosh Brain Server URL</label>
+          <input id="set-brain-url" placeholder="https://mosh-workforce.onrender.com" />
+          <span class="hint">Mosh Desk connects here for planning, streaming chat, and forwarding local <code>/agents</code> gateway requests.</span>
+        </div>
+        <div class="field">
+          <label for="set-user">Display User</label>
+          <input id="set-user" placeholder="local" />
+        </div>
+        <div class="field">
+          <label for="set-token">Auth Token (Optional)</label>
+          <input id="set-token" type="password" placeholder="(not set)" />
+        </div>
+        <div class="row">
+          <button class="btn" onclick="saveDeskSettings()">Save &amp; Verify</button>
+          <span id="set-saved-msg" style="font-size:12px;color:var(--success)"></span>
+        </div>
+      </div>
+      <div class="card build-card"><h3>About this build</h3><p class="hint">This identifies the executable serving this page—not another checkout or an old terminal process.</p><dl class="build-details"><dt>App</dt><dd>mosh-desk __APP_VERSION__</dd><dt>Design</dt><dd>Monochrome workspace v2</dd><dt>UI fingerprint</dt><dd><code>__UI_FINGERPRINT__</code></dd><dt>Source</dt><dd><code>__SOURCE_REVISION__</code></dd></dl><p class="hint">If you see the old teal dashboard: stop that process, update your checkout, and run <code>make desk</code> again. No chats or skills need to be deleted.</p></div>
+      <div class="card workspace-links"><h3>Workspace</h3><div class="row"><button class="btn ghost" data-tab="files">__IC_FOLDER__ Projects &amp; files</button><button class="btn ghost" data-tab="tools">__IC_CUBE__ Tools</button><button class="btn ghost" data-tab="usage">__IC_CHART__ Usage</button></div><p class="hint">mosh-desk · Rust-native local workspace</p><span id="foot-url" class="hint"></span><span id="foot-user" class="sr-only"></span></div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="bottom-nav" aria-label="Mobile navigation">
+    <button type="button" class="bottom-nav-item active" data-home data-tab="chat" aria-label="Home" aria-current="page">__IC_HOME__</button>
+    <button type="button" class="bottom-nav-item" id="mobile-history-btn" aria-label="Open chat history" aria-controls="chat-list" aria-expanded="false">__IC_HISTORY__</button>
+    <button type="button" class="bottom-nav-item" data-tab="agents" aria-label="Agents">__IC_CUBE__</button>
+    <button type="button" class="bottom-nav-item" data-tab="activity" aria-label="Activity">__IC_CHART__</button>
+    <button type="button" class="bottom-nav-item" data-tab="settings" aria-label="Settings">__IC_SETTINGS__</button>
+  </nav>
+  <dialog id="wall-dialog" aria-labelledby="wall-title" class="neon-dialog">
+    <div class="dialog-head"><div><span class="neon-eyebrow">MANUAL PROVIDER BRIDGE</span><h2 id="wall-title">Arena Wall</h2></div><button class="icon-btn" id="wall-close" aria-label="Close Arena Wall">__IC_CLOSE__</button></div>
+    <p>Send a hard problem from this chat, then tell your Arena conversation <b>“check the wall”</b>. Arena fetches the prompt and returns an answer when you ask. This is not an always-on Arena connection.</p>
+    <p class="hint">Answers are assistant text only. They cannot authorize agents, tools, deployments or SQL. Pairing identifies the holder of a scoped secret, not a verified Arena hostname.</p>
+    <p id="wall-status" role="status">Not paired</p>
+    <section id="wall-pair-stage"><label class="wall-consent"><input type="checkbox" id="wall-consent" /> I approve pairing this chat with the configured Mosh server for 30 minutes.</label><div class="dialog-actions"><button class="btn" id="wall-pair">Start wall · pair this chat</button></div><p class="hint">Server setup required: WALL_OWNER_KEY on the brain and matching MOSH_WALL_OWNER_KEY plus a pinned MOSH_WALL_URL on the desk. Keys stay in process environment, never saved desk settings.</p></section>
+    <section id="wall-bundle-stage" hidden><h3>Private worker pairing</h3><p>Download this one-time bundle and securely transfer it to the authorized worker environment. Do not paste its token into chat or commit it. Only its holder can read and answer this wall. Closing this dialog clears the bundle from this tab.</p><div class="dialog-actions"><button class="btn ghost" id="wall-download">Download private pairing bundle</button></div></section>
+    <section id="wall-send-stage" hidden><div class="field"><label for="wall-prompt">Problem for Arena</label><textarea id="wall-prompt" rows="5" maxlength="24000" placeholder="Describe the hard problem you want to send…"></textarea></div><button class="btn ghost" id="wall-preview">Preview this chat’s memory &amp; skills</button><div class="field"><label for="wall-context">Exact context preview (nothing is shared by default)</label><textarea id="wall-context" rows="5" readonly></textarea></div><label class="wall-consent"><input type="checkbox" id="wall-share" /> Include the context shown above with this prompt.</label><p class="hint">Review for secrets before sending. Database URLs are redacted, but arbitrary secrets are not automatically detectable. Only the selected chat is used. Pairing does not send any prompt.</p><div class="dialog-actions"><button class="btn" id="wall-send">Send to wall · wait for Arena</button></div></section>
+    <p class="neon-warning" id="wall-error" role="alert"></p><div class="dialog-actions"><button class="btn ghost" id="wall-revoke" hidden>Revoke wall &amp; cancel pending request</button></div>
+  </dialog>
+  <dialog id="neon-dialog" aria-labelledby="neon-title">
+    <div class="dialog-head"><h2 id="neon-title">Connect to Neon</h2><button class="icon-btn" id="neon-close" aria-label="Close private connection prompt">__IC_CLOSE__</button></div>
+    <p>Paste the connection string privately. Everything else—inspection, planning, changes and SQL approval—happens in your chat.</p>
+    <div class="field"><label for="neon-connection">Neon PostgreSQL connection string</label><input type="password" id="neon-connection" autocomplete="off" spellcheck="false" placeholder="postgresql://user:password@ep-example.neon.tech/neondb?sslmode=require" /></div>
+    <details class="neon-saved-options"><summary>Saved connection options</summary><p class="hint">Optional: save privately in this computer’s OS Secret Service keyring (requires secret-tool and an unlocked desktop keyring). Never saved in chat or browser storage. Reusing still requires your connection consent.</p><label class="neon-check"><input type="checkbox" id="neon-save-connection" /> Save this connection securely for this chat</label><label class="neon-check"><input type="checkbox" id="neon-use-saved" /> Use the saved connection instead of pasting</label><button type="button" class="btn ghost sm" id="neon-forget-saved">Forget saved connection</button></details>
+    <label class="neon-check"><input type="checkbox" id="neon-access-consent" /> I grant connection and read-only schema inspection access. This does not approve row-data sharing or SQL changes.</label>
+    <p class="hint">Use a least-privilege role. Verified TLS is required. Active credentials stay in expiring local process memory—not chat, model prompts or browser storage. Saving to the OS keyring is optional below. Uses the bundled local /agents/neon_db agent; no GitHub download. URLs with channel_binding=require are rejected because this connector cannot enforce it; never weaken that policy without authorization.</p>
+    <p id="neon-error" class="neon-warning" role="alert"></p>
+    <div class="dialog-actions"><button class="btn neon-plug" id="neon-plug">Plug in · inspect schema</button></div>
+  </dialog>
+  <dialog id="agent-picker" aria-labelledby="agent-picker-title">
+    <div class="dialog-head"><h2 id="agent-picker-title">Add a specialist</h2><button class="icon-btn" id="close-agent-picker" aria-label="Close agent picker">__IC_CLOSE__</button></div>
+    <p>Choose an agent for your workspace. You’ll confirm before anything is downloaded.</p>
+    <label for="agent-choice">Specialist</label><select id="agent-choice"></select>
+    <p class="hint" id="agent-choice-description"></p>
+    <div class="dialog-actions"><button class="btn ghost" id="cancel-agent-picker">Cancel</button><button class="btn" id="confirm-agent-picker">Download agent</button></div>
+  </dialog>
+  <div class="toast" id="desk-notice" role="status" hidden></div>
+</div>
+
+<script>__MARKDOWN_VENDOR__</script>
+<script>
+const ICONS = __ICONS_JSON__;
+__SCRIPT__
+__NEON_SCRIPT__
+__WALL_SCRIPT__
+</script>
+<script>
+(async()=>{try{const r=await fetch('/auth/me');if(!r.ok)return;const data=await r.json();if(!data.account)return;
+const bar=document.createElement('div');bar.style.cssText='position:fixed;right:18px;bottom:10px;z-index:1000;padding:7px 12px;border-radius:10px;background:#18181b;color:#fafafa;font:12px system-ui;display:flex;gap:12px;align-items:center';
+if(document.documentElement.dataset.workspaceHost==='brain')document.getElementById('wall-open').hidden=true;
+const user=document.createElement('span');user.textContent='GitHub · '+data.account.login;bar.appendChild(user);
+const originalFetch=window.fetch;window.fetch=async(...args)=>{const response=await originalFetch(...args);if(response.status===401 && String(args[0]).startsWith('/'))location.replace('/');return response;};
+const target=document.querySelector('#view-settings .settings-layout');if(target){bar.style.cssText='padding:18px;border:1px solid var(--border);border-radius:12px;display:flex;justify-content:space-between;align-items:center;gap:12px';target.prepend(bar);}
+const button=document.createElement('button');button.textContent='Sign out';button.style.cssText='background:#fafafa;color:#18181b;border:0;border-radius:6px;padding:5px 9px;cursor:pointer';button.onclick=async()=>{button.disabled=true;try{await fetch('/auth/logout',{method:'POST'});}finally{location.href='/';}};bar.appendChild(button);if(!target)document.body.appendChild(bar);
+for(const id of ['set-user','set-token','set-brain-url']){const el=document.getElementById(id);if(el){el.disabled=true;el.closest('.card').hidden=true;}}
+}catch{}})();
+</script></body>
+</html>

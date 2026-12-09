@@ -1,0 +1,34 @@
+[package]
+name = "mosh-brain"
+description = "Mosh — Leader Brain. Actix-web server: streaming chat, orchestration planning, accounts and the embedded workspace."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "mosh-brain"
+path = "src/main.rs"
+
+[dependencies]
+mosh-desk = { workspace = true }
+mosh-quota = { workspace = true }
+mosh-types = { workspace = true }
+actix-web = { workspace = true }
+actix-rt = { workspace = true }
+actix-cors = { workspace = true }
+actix-icons = { workspace = true }
+tokio = { workspace = true }
+reqwest = { workspace = true }
+futures-util = { workspace = true }
+async-stream = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+sha2 = { workspace = true }
+sqlx = { workspace = true }
+uuid = { workspace = true }
+log = { workspace = true }
+env_logger = { workspace = true }
+httpdate = { workspace = true }
