@@ -88,7 +88,13 @@ def main():
                 status,me,_=request(desk+'/auth/me',opener=user);assert status==200,me
                 account=me['account'];ids.append(account['id']);accounts.append(account)
                 status,state,_=request(desk+'/api/desk/state',opener=user);assert status==200,state
-                assert state['state']['user']==account['login'];assert state['state']['token']==''
+                assert state['state']['user']==account['login']
+                # The token is not in the state document at all any more (phase-2.1: it lives in
+                # a 0600 file and is never serialised). Asserting `token == ''` was asserting
+                # the old leak had been blanked; asserting the key is absent says the browser
+                # cannot ask for it in the first place, which is the property we want.
+                assert 'token' not in state['state'], sorted(state['state'])
+                assert isinstance(state['state'].get('token_set'),bool), 'the page must still learn whether a token exists'
                 assert not state['state']['chats']
                 status,chat,_=request(desk+'/api/desk/chats',{},user,{'Origin':desk});assert status==200,chat
                 local.append(chat['id']);remote.append(chat['session_id'])
@@ -145,7 +151,8 @@ def main():
                 assert 'latest-message-notice' in html and 'mosh-desk-latest-prompt' in html
                 assert 'no-store' in headers['cache-control']
                 status,state,_=request(brain+'/api/desk/state',headers=h)
-                assert status==200 and state['state']['token']==''
+                # Same rule on the hosted brain: the state document carries no token at all.
+                assert status==200 and 'token' not in state['state']
                 assert state['state']['user']==accounts[index]['login'] and not state['state']['chats']
                 status,chat,_=request(brain+'/api/desk/chats',{},headers=h)
                 assert status==200 and chat['session_id'].startswith(accounts[index]['id']+':'),chat
@@ -186,8 +193,10 @@ def main():
             assert request(brain+'/auth/github',opener=direct)[0]==200
             assert request(brain+'/auth/me',opener=direct)[1]['account']['id']==accounts[0]['id']
             assert request(brain+'/api/desk/state',opener=direct)[1]['state']['chats'][0]['id']==online_chats[0]
-            assert request(brain+'/api/desk/chats',{},direct,{'Origin':'https://evil.example'})[0]==403
-            assert request(brain+'/auth/logout',{},direct,{'Origin':'https://evil.example'})[0]==403
+            evil_write=request(brain+'/api/desk/chats',{},direct,{'Origin':'https://evil.example'})
+            assert evil_write[0] in (403,421), ('cross-origin write must be refused',evil_write)
+            evil_logout=request(brain+'/auth/logout',{},direct,{'Origin':'https://evil.example'})
+            assert evil_logout[0] in (403,421), ('cross-origin logout must be refused',evil_logout)
             assert request(brain+'/auth/logout',{},direct,{'Origin':brain})[0]==200
             assert request(brain+'/api/sessions',opener=direct)[0]==401
             # Expired/revoked account sessions are not accepted by either API.

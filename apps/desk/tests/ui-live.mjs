@@ -158,7 +158,7 @@ try {
   assert.equal(await desktop.locator('.home-welcome').isVisible(), false);
 
   await step('project folder', () => verifyProjectFolder(desktop));
-  await step('orchestration cards', () => verifyOrchestrationCards(desktop));
+  await step('orchestration cards', () => verifyOrchestrationCards(desktop, { dataDir: env.MOSH_DESK_DATA_DIR }));
   await step('conversation', () => verifyConversation(desktop, screenshots));
   await step('instant send', () => verifyInstantSend(desktop));
   await step('latest prompt', () => verifyLatestPrompt(desktop));

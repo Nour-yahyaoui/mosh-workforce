@@ -43,8 +43,21 @@ pub fn from_env() -> std::io::Result<Boundary> {
         runtime.origins.origins().len(),
         chat_limit
     );
+    // The names this brain answers to. A public deployment declares its hostname with
+    // MOSH_ALLOWED_HOSTS; without that, only the loopback names and the bind address qualify,
+    // which is the correct default: an operator who has not said what their name is has not
+    // said it is anything.
+    let bind = std::env::var("BIND").unwrap_or_else(|_| "127.0.0.1".to_string());
+    let port: u16 = std::env::var("PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8080);
+    let hosts = mosh_security::Hosts::new(
+        &bind,
+        port,
+        &std::env::var("MOSH_ALLOWED_HOSTS").unwrap_or_default(),
+    );
+    log::info!("Host allow-list: {:?}", hosts.names());
     Ok(Boundary {
         runtime,
+        hosts,
         limiter: std::sync::Mutex::new(limiter),
         // The brain renders the desk's workspace page, which is one inline script.
         scripts: Scripts::Inline,

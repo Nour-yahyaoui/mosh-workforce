@@ -131,11 +131,17 @@ mod tests {
 
     #[test]
     fn trims_a_long_task_on_a_word_boundary() {
+        // The echo of what was asked is the thing that gets cut, not the sentence around it.
+        // Measuring the whole line measured the sentence's own length and could never pass.
         let task = "please ".repeat(60);
+        let echoed = echo_task(&task);
+        assert!(echoed.chars().count() < 200, "echo was {} chars", echoed.chars().count());
+        assert!(echoed.ends_with('…'), "a cut must say it was cut: {echoed}");
+        // A cut lands between words, never inside one.
+        assert!(!echoed.trim_end_matches('…').ends_with("pleas"), "cut mid-word: {echoed}");
+        // And the sentence that carries it is still whole.
         let out = report(&task, &[], Reason::NoModel);
-        let first = out.lines().nth(2).unwrap_or_default();
-        assert!(first.chars().count() < 200, "line was {} chars", first.chars().count());
-        assert!(first.contains('…'));
+        assert!(out.contains(&echoed));
     }
 
     #[test]

@@ -247,8 +247,23 @@ pub(crate) async fn execute_run_route(app: web::Data<AppState>, id: web::Path<St
         sync_run_to_storage(&app.storage, &run).await;
         yield Ok::<Bytes, Infallible>(crate::sse(json!({ "type": "run", "run": run })));
 
-        run.merged_summary = orchestrator::build_merged_summary(&run);
+        // The stage is set first, because the summary is allowed to say "this is not ready" and
+        // has to see the truth to say it.
         run.stage = "ready".to_string();
+        run.merged_summary = orchestrator::build_merged_summary(&run);
+        // The summary is the run's message. It was built, logged and remembered but never put
+        // into the transcript, so the transcript fell back to the person's own prompt and the
+        // run read as though it had answered by repeating the question.
+        for chat in app.storage.state.lock().await.chats.iter_mut() {
+            if chat.id != run.chat_id {
+                continue;
+            }
+            for m in &mut chat.messages {
+                if m.run.as_ref().is_some_and(|existing| existing.id == run.id) {
+                    m.text = run.merged_summary.clone();
+                }
+            }
+        }
         run.progress = 100;
         let lid_ready = app.storage.next_id().await;
         let nothing_ran = run.answered_agents == 0;

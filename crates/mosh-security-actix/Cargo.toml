@@ -12,3 +12,5 @@ mosh-security = { workspace = true }
 actix-web = { workspace = true }
 serde_json = { workspace = true }
 log = { workspace = true }
+[dev-dependencies]
+actix-web = { workspace = true }

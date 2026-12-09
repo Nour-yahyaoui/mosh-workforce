@@ -79,6 +79,7 @@ pub const LIMITED: &[&str] = &[
 /// reachable bind.
 pub fn from_env(bind: String, port: u16, own: String) -> std::io::Result<Boundary> {
     let origin_list = allowed_origins(&own);
+    let declared_bind = bind.clone();
     let runtime = mosh_security::Runtime::declare(mosh_security::profile::Declaration {
         bind,
         port,
@@ -101,8 +102,16 @@ pub fn from_env(bind: String, port: u16, own: String) -> std::io::Result<Boundar
         runtime.origins.origins().len(),
         limiter.limit().map(|limit| (limit.requests, limit.window.as_secs()))
     );
+    // Built from the bind that was actually opened, so the names this desk answers to and the
+    // address it listens on can never disagree.
+    let hosts = mosh_security::Hosts::new(
+        &declared_bind,
+        port,
+        &std::env::var("MOSH_ALLOWED_HOSTS").unwrap_or_default(),
+    );
     Ok(Boundary {
         runtime,
+        hosts,
         limiter: std::sync::Mutex::new(limiter),
         // The desk's page is one inline script, exactly like the brain's workspace page.
         scripts: Scripts::Inline,

@@ -9,6 +9,9 @@ TND, and can run **in the cloud** or **entirely on your machine** with a local m
 > above. What runs today is a working chat brain plus a local workspace; the agent loop,
 > tools and memory arrive in phases 5–7. Everything this README says below is true of the
 > code in this branch — if you find a claim that is not, that is a bug.
+>
+> **CI is currently unable to start.** The account's Actions billing is blocked, so nothing is
+> compiled and this branch has no automated verification. See [docs/CI-RUNNING.md](docs/CI-RUNNING.md).
 
 ---
 
