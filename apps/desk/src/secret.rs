@@ -290,13 +290,19 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// The marker this platform's sealer writes: DPAPI on Windows, `plain:` elsewhere.
+    #[cfg(windows)]
+    const MARKER: &str = DPAPI;
+    #[cfg(not(windows))]
+    const MARKER: &str = PLAIN;
+
     #[test]
     fn the_token_is_not_written_in_the_clear_markerlessly() {
         // Whatever the platform, the file says how it is protected. A reader never has to guess.
         let dir = scratch();
         write(&dir, "Bearer abc").expect("write");
         let raw = std::fs::read_to_string(path_for(&dir)).expect("read");
-        assert!(raw.starts_with(PLAIN) || raw.starts_with(DPAPI), "unmarked token file: {raw}");
+        assert!(raw.starts_with(MARKER), "unmarked token file: {raw}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
