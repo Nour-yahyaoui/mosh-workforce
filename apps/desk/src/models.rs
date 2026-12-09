@@ -238,6 +238,10 @@ impl Default for UsageStats {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct DeskPersistedState {
     pub brain_url: String,
+    /// The bridge token, held in memory for this process only. It is never serialised: the
+    /// secret belongs in `secret.rs`, and a field that skips serialisation cannot leak into
+    /// `state.json` by someone later forgetting to clear it.
+    #[serde(skip_serializing, default)]
     pub token: String,
     pub user: String,
     pub activity: Vec<ActivityEntry>,

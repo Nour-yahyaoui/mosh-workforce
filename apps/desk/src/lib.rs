@@ -22,6 +22,7 @@ mod sse;
 mod brain_link;
 mod artifacts;
 mod offline;
+mod secret;
 mod boundary;
 
 use std::path::PathBuf;

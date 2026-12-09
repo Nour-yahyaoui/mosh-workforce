@@ -297,7 +297,8 @@ async function fetchDeskState() {
   const r = await fetch('/api/desk/state');
   const j = await r.json();
   STATE.brain_url = j.state.brain_url;
-  STATE.token = j.state.token;
+  STATE.token = j.state.token || '';
+  STATE.token_set = !!j.state.token_set;
   STATE.user = j.state.user;
   STATE.activity = j.state.activity || [];
   STATE.usage = j.state.usage || {};
@@ -1066,7 +1067,10 @@ function renderUsageView() {
 function hydrateSettingsView() {
   $('set-brain-url').value = STATE.brain_url || '';
   $('set-user').value = STATE.user || 'local';
-  $('set-token').value = STATE.token || '';
+  // The token is never sent to the page, so the field starts empty and says whether one is
+  // already stored. Leaving it blank keeps the stored token.
+  $('set-token').value = '';
+  $('set-token').placeholder = STATE.token_set ? 'Saved — leave blank to keep' : '(not set)';
 }
 
 window.saveDeskSettings = async function() {
@@ -1076,7 +1080,9 @@ window.saveDeskSettings = async function() {
     body: JSON.stringify({
       brain_url: $('set-brain-url').value.trim(),
       user: $('set-user').value.trim(),
-      token: $('set-token').value.trim(),
+      // Omit the token entirely when the field is blank, so saving the page does not wipe a
+      // token that is already stored and was never shown to us.
+      ...($('set-token').value.trim() ? { token: $('set-token').value.trim() } : {}),
     }),
   });
   if (r.ok) {
