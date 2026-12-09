@@ -13,7 +13,8 @@
 //!    send requests to: `POST http://127.0.0.1:<desk_port>/agents` on `mosh-desk`.
 //! 6. `mosh-desk` `/agents` attaches saved local memory + uploaded Skill files
 //!    and forwards the request to `mosh-brain`, then merges everything into a
-//!    clear deliverable + workspace files.
+//!    clear deliverable + workspace files. Every runnable block in the answer
+//!    becomes a file named after what it is (`artifacts.rs`), not after a chat id.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -448,7 +449,8 @@ pub async fn handle_local_agent_gateway(
 
     // Any runnable code becomes a named file the person can open and preview.
     let saved_artifacts =
-        save_produced(storage, &req.chat_id, &reply, &req.task, &manifest.id).await;
+        crate::artifacts::save_produced(storage, &req.chat_id, &reply, &req.task, &manifest.id)
+            .await;
 
     let memory_turns_used = mem.turns.len() + mem.agent_outputs.len();
     storage

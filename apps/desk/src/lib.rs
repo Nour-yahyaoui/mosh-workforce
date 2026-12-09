@@ -215,7 +215,6 @@ mod gateway_flow_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use uuid::Uuid;
 
     #[test]
     fn hosted_and_local_use_the_same_workspace_template() {

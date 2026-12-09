@@ -374,7 +374,7 @@ pub async fn model_gateway(storage: &DeskStorage, req: LocalAgentGatewayRequest)
     if !response.status().is_success() { return Err("Mosh planner/reviewer rejected the request. Update the brain server and check model quota. Nothing was executed.".into()); }
     let value: Value = response.json().await.map_err(|_| "Invalid Mosh response")?;
     let reply = value.get("reply").and_then(Value::as_str).filter(|s| !s.trim().is_empty()).ok_or("Empty Mosh planner response")?;
-    Ok(LocalAgentGatewayResponse { agent_id:"neon_db".into(),agent_name:"Neon database agent".into(),gateway:"/agents".into(),mechanics_applied:vec![req.phase],skills_injected:skills.iter().map(|s| s.name.clone()).collect(),memory_turns_used:chat.messages.len()+memory.turns.len(),reply:redact_db_urls(reply),artifacts:vec![] })
+    Ok(LocalAgentGatewayResponse { agent_id:"neon_db".into(),agent_name:"Neon database agent".into(),gateway:"/agents".into(),mechanics_applied:vec![req.phase],skills_injected:skills.iter().map(|s| s.name.clone()).collect(),memory_turns_used:chat.messages.len()+memory.turns.len(),reply:redact_db_urls(reply),artifacts:vec![],answered:true })
 }
 
 pub fn redact_db_urls(input: &str) -> String {

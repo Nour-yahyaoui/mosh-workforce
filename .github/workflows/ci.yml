@@ -203,8 +203,8 @@ jobs:
           # with new lines. Reaching a limit still requires deleting the entry.
           GRANDFATHERED = {
               "apps/desk/src/neon.rs": 521,
-              "apps/desk/src/orchestrator.rs": 835,
-              "apps/desk/src/storage.rs": 620,
+              "apps/desk/src/orchestrator.rs": 688,
+              "apps/desk/src/storage.rs": 619,
               "crates/mosh-server/src/agent.rs": 683,
           }
           for f, n, limit in bad:

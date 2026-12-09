@@ -367,3 +367,27 @@ mod tests {
         assert_eq!(Kind::from_fence(""), None);
     }
 }
+
+/// Turn a runnable answer into named files on disk, and return what was written.
+///
+/// Naming and saving live together on purpose: a file is only named when it is about to
+/// exist, and a name that never reaches the disk is a promise the surface cannot keep. The
+/// chat id stays in the directory — that is what keeps two conversations from overwriting
+/// each other — while the surface shows the file's own name.
+pub async fn save_produced(
+    storage: &crate::storage::DeskStorage,
+    chat_id: &str,
+    answer: &str,
+    task: &str,
+    agent_id: &str,
+) -> Vec<crate::models::ArtifactFile> {
+    let mut saved = Vec::new();
+    for file in from_answer(answer, task, agent_id) {
+        saved.push(
+            storage
+                .save_artifact(chat_id, &file.name, &file.lang, &file.content, agent_id)
+                .await,
+        );
+    }
+    saved
+}

@@ -19,6 +19,11 @@ describes the branch → review → merge loop.
 | 1.8 | `docs/DECISIONS.md`, `docs/QUESTIONS.md` | **done** (ADR 0001–0009, Q-0001–Q-0005) |
 | 2.1 | Security policy as a tested crate: origin allow-list, response headers, rate limit, runtime mode | **done** — `mosh-security`: 32 rules across `tests/boundary.rs` and `tests/limits.rs`, ADR 0009 |
 | 2.2 | Wire the policy into the brain: CORS allow-list replaces `Cors::permissive()`, headers on every response, per-client limit on `/api/chat`, unsafe start refused | **done** — `boundary` middleware; the grant now belongs to the resolved account, not to a header (see `QUOTA.md`) |
+| 2.3 | Secrets at rest, audit log, CSRF decision written down | **done** — bridge token in `.mosh-desk/token` at 0600 (DPAPI on Windows), never serialised, never returned to the page; append-only `audit.log`; no CSRF token, and `docs/SECURITY.md` says why |
+| 6.1 | A produced file is named after what it is | **done** — `artifacts.rs`, 10 tests; `q14261_chat.html` is gone |
+| 6.2 | The desk stops inventing work it never did | **done** — `offline.rs` replaces the hardcoded storefront; a run where nothing answered is never reported ready |
+| 6.3 | The run surface: a document, its files, and a preview panel | **done** — `renderRun` + `output.js`; the orchestration card is gone |
+| 10.1 | The output surface speaks four languages | **done** — catalogue 8 → 35 keys, en/fr/ar/derja |
 
 ## How the work is split now
 
@@ -40,9 +45,9 @@ Rules that came out of the first round of real PRs:
 
 - [x] `cargo test --workspace` green in CI
 - [x] CI green on the branch
-- [ ] No file exceeds the size limits — **the brain is clean and `apps/desk/src/lib.rs` has
-  left the ratchet at 390 lines** (the chat flow moved to `routes/chat.rs`); four files remain
-  grandfathered: `orchestrator.rs` 835, `neon.rs` 521, `storage.rs` 444 and
+- [ ] No file exceeds the size limits — **the brain is clean and `apps/desk/src/lib.rs` is off
+  the ratchet at 271 lines** (the end-to-end test moved to `gateway_flow_tests.rs`); four files
+  remain grandfathered: `orchestrator.rs` 688 (was 835), `neon.rs` 521, `storage.rs` 619 and
   `crates/mosh-server/src/agent.rs` 683
 - [x] Docker rebuild after a one-line change takes under 2 minutes — task 1.7
   *(structure done; the timing cannot be measured without a Docker daemon)*

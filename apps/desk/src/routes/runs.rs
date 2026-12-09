@@ -8,7 +8,7 @@ use actix_web::{post, web, HttpResponse};
 use serde_json::json;
 
 use crate::models::{self, LocalAgentGatewayRequest, LocalAgentGatewayResponse};
-use crate::storage::DeskStorage;
+use crate::storage::{DeskStorage, Outcome};
 use crate::{auth, orchestrator, registry, AppState};
 
 /// Approve permission -> download missing agents from GitHub into `/agents/<id>`
@@ -217,7 +217,7 @@ pub(crate) async fn execute_run_route(app: web::Data<AppState>, id: web::Path<St
                     app.storage
                         .audit(
                             "agent.run",
-                            crate::storage::Outcome::Failed,
+                            Outcome::Failed,
                             &ag_id,
                             &err,
                         )
