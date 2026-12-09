@@ -188,3 +188,27 @@ fn default_port(scheme: &str) -> Option<u16> {
         _ => None,
     }
 }
+
+/// The address a per-client limit should key on.
+///
+/// `X-Forwarded-For` is a **claim**, not a fact: anyone can send it, and keying a limit on a
+/// header the client controls turns the limiter into a way to hand yourself unlimited distinct
+/// identities. So the forwarded value is read only when the operator has declared that a
+/// proxy they control terminates in front of this process and rewrites it.
+///
+/// The value is read from the **right**, because a proxy appends the address it saw; everything
+/// further left may be client-supplied. A malformed or empty entry falls back to the address we
+/// actually observe.
+pub fn client_ip(peer: Option<&str>, forwarded_for: Option<&str>, trusted_proxy: bool) -> String {
+    let observed = peer.unwrap_or("unknown").trim().to_string();
+    if !trusted_proxy {
+        return observed;
+    }
+    let Some(chain) = forwarded_for else {
+        return observed;
+    };
+    match chain.rsplit(',').next().map(str::trim) {
+        Some(candidate) if candidate.parse::<std::net::IpAddr>().is_ok() => candidate.to_string(),
+        _ => observed,
+    }
+}
