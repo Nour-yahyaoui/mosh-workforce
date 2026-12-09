@@ -68,6 +68,9 @@ export function createFixture({ preview = false } = {}) {
     const json = (value, status = 200) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(value)); };
     if (route === '/') {
       let html = renderEmbeddedUi();
+      // A page-level exception used to be invisible to the suite: the window was still there,
+      // the globals were simply never defined. Record them so a check can fail on them.
+      html = html.replace('</head>', '<script>window.__moshPageErrors=[];addEventListener("error",(e)=>window.__moshPageErrors.push(String(e.message)));</script></head>');
       if (preview) html = html.replace('</body>', '<div style="position:fixed;bottom:8px;right:12px;font:10px system-ui;color:#888;pointer-events:none;z-index:90">Design preview · sample data · no real agent execution</div></body>');
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(html); return;
     }
@@ -78,7 +81,13 @@ export function createFixture({ preview = false } = {}) {
     if (route === '/api/desk/brain-proxy/tools') return json({ tools: [{ id: 'text_stats', name: 'Text statistics', description: 'Count words and characters.', category: 'Text' }] });
     if (route.startsWith('/api/desk/brain-proxy/tools/')) return json({ result: { words: (body.text || '').split(/\s+/).length } });
     if (route === '/api/desk/all-files') return json({ files: ['workspace:hello.html'] });
-    if (route === '/api/desk/local-file') return json({ content: '<h1>Hello from your workspace</h1>' });
+    if (route === '/api/desk/local-file') {
+      // A missing file is the ordinary 404 the panel has to handle; every other key returns a
+      // small page so the preview path can be exercised without a disk.
+      const key = url.searchParams.get('key') || '';
+      if (key.includes('missing')) { res.writeHead(404, { 'Content-Type': 'application/json' }); res.end('{"error":"file not found"}'); return; }
+      return json({ name: key.split('/').pop(), content: '<!doctype html><html><body><h1>Hello from your workspace</h1></body></html>' });
+    }
     if (route === '/api/desk/skills') return json({ id: `skill-${++counter}`, name: body.name, size: body.content.length });
     if (/\/local-agents\/[^/]+\/install$/.test(route)) {
       const agent = agents.find((a) => a.manifest.id === route.split('/').at(-2));
