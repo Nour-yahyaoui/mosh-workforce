@@ -561,6 +561,20 @@ jobs:
       - name: Long response and interrupted stream regressions (offline mock model)
         run: python3 crates/mosh-server/tests/long_responses.py
 
+      - name: Keep the resolved lockfile
+        # Q-0003: this repository has no Cargo.lock, so every deploy re-resolves its
+        # dependencies and `cargo-deny` can only advise. Nobody can generate one locally --
+        # there is no toolchain outside CI -- so the resolution this run built and tested is
+        # kept instead of discarded. A separate workflow commits it, because GITHUB_TOKEN
+        # pushes made here do not trigger further workflows.
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cargo-lock
+          path: Cargo.lock
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Upload logs on failure
         if: failure()
         uses: actions/upload-artifact@v4
