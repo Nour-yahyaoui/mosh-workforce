@@ -292,6 +292,27 @@ jobs:
             exit 1
           fi
 
+      - name: The documented desk address is the one the desk advertises
+        # The sign-in failure this guards against cost real hours twice: the README and the env
+        # example told people to open `localhost:3000` while the desk advertised `127.0.0.1`,
+        # and a browser files cookies per host, so the login cookie was never sent back.
+        # `own_origin` is the single place that decides, so this checks the docs agree with it
+        # rather than trusting anyone to remember.
+        run: |
+          set -euo pipefail
+          for doc in README.md AUTH.md .env.example crates/mosh-server/.env.example; do
+            test -f "$doc" || { echo "::error title=Missing $doc::$doc is referenced by this check"; exit 1; }
+          done
+          if grep -q 'MOSH_DESK_CALLBACK_URLS=http://localhost:3000/auth/callback$' .env.example; then
+            echo "::error title=Loopback allowlist is half-configured::.env.example lists only the localhost spelling. A browser files cookies per host, so a sign-in started on localhost and finished on 127.0.0.1 fails at the last step. List both."
+            exit 1
+          fi
+          if ! grep -q 'http://127.0.0.1:3000/auth/callback' .env.example; then
+            echo "::error title=Loopback allowlist is half-configured::.env.example no longer lists http://127.0.0.1:3000/auth/callback."
+            exit 1
+          fi
+          echo "documented desk allowlist covers both loopback spellings"
+
       - name: Lint the workspace (clippy)
         run: |
           python3 - <<'PY'

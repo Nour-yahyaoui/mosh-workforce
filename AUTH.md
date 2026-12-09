@@ -27,6 +27,20 @@ each trusted local desk callback explicitly, e.g.
 separate ports/callback entries as needed. Brain and desk use the same GitHub
 OAuth App: the callback always lands on the brain first.
 
+**List both loopback spellings.** `localhost` and `127.0.0.1` are different
+addresses to a browser, and a sign-in that starts on one and finishes on the
+other fails at the last step with "this browser did not send the sign-in
+cookie". A desk on the default port needs:
+
+```
+MOSH_DESK_CALLBACK_URLS=http://localhost:3000/auth/callback,http://127.0.0.1:3000/auth/callback
+```
+
+The desk advertises itself as `http://localhost:<port>` on a loopback bind and
+uses that same origin for the cookie, so starting from `localhost` is the path
+that always works. `MOSH_DESK_PUBLIC_URL` overrides it when the desk sits behind
+a proxy.
+
 Desk environment:
 
 ```sh

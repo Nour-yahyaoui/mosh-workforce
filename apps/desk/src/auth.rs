@@ -64,6 +64,18 @@ impl Auth{
     }
 }
 fn failure(text:&str)->HttpResponse{HttpResponse::BadRequest().insert_header(("Cache-Control","no-store")).json(json!({"error":text}))}
+
+/// Why the sign-in cookie was not there, in terms the person can act on.
+///
+/// The two loopback spellings are separate cookie domains, so starting a login on one and
+/// finishing it on the other is the overwhelmingly common cause -- and it fails at the very
+/// last step, after GitHub has already authenticated. Naming both spellings is the whole fix.
+pub fn sign_in_cookie_missing(origin:&str)->String{
+    let other=if origin.contains("127.0.0.1"){origin.replace("127.0.0.1","localhost")}
+        else if origin.contains("localhost"){origin.replace("localhost","127.0.0.1")}
+        else{return "This browser did not send the sign-in cookie. Start again at the same address, in the same browser, with cookies enabled.".to_string()};
+    format!("This browser did not send the sign-in cookie. It is set for the address you start on, and localhost and 127.0.0.1 are different addresses to a browser: start the sign-in from {origin} and finish it there, or open {other} instead and start again.")
+}
 #[get("/auth/login")]
 async fn login(auth:web::Data<Auth>)->HttpResponse{
     let browser=random();let state=random();let verifier=random();
@@ -78,7 +90,13 @@ async fn login(auth:web::Data<Auth>)->HttpResponse{
 struct Callback{code:Option<String>,state:Option<String>}
 #[get("/auth/callback")]
 async fn callback(req:HttpRequest,auth:web::Data<Auth>,q:web::Query<Callback>)->HttpResponse{
-    let Some(cookie)=req.cookie("mosh_desk_login")else{return failure("Login browser mismatch. Continue with GitHub again.");};
+    // Two different faults used to share one sentence here: no cookie at all, and a cookie
+    // whose login is gone. The first is almost always a host disagreement -- a cookie set for
+    // `localhost` is never sent to `127.0.0.1`, because a browser's jar is keyed by host and not
+    // by port -- so say that, rather than sending someone to retry a login that cannot work.
+    let Some(cookie)=req.cookie("mosh_desk_login")else{
+        return failure(&sign_in_cookie_missing(&auth.origin));
+    };
     let Some(pending_login)=auth.logins.lock().await.remove(&hash(cookie.value()))else{return failure("Login expired or already used");};
     if pending_login.expires<=Instant::now() || q.state.as_deref()!=Some(&pending_login.state){return failure("Login state mismatch");}
     let Some(code)=q.code.as_ref().filter(|s|s.len()==64)else{return failure("Login was cancelled");};
@@ -150,4 +168,26 @@ pub async fn gate(
         response.headers_mut().insert(actix_web::http::header::REFERRER_POLICY,actix_web::http::header::HeaderValue::from_static("no-referrer"));
     }
     Ok(response)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_missing_cookie_message_names_the_other_spelling() {
+        let local=sign_in_cookie_missing("http://localhost:3000");
+        assert!(local.contains("127.0.0.1:3000"), "{local}");
+        let loopback=sign_in_cookie_missing("http://127.0.0.1:3000");
+        assert!(loopback.contains("localhost:3000"), "{loopback}");
+        assert!(!local.to_lowercase().contains("expired"));
+    }
+
+    #[test]
+    fn a_hosted_desk_gets_a_message_that_invents_nothing() {
+        let hosted=sign_in_cookie_missing("https://desk.example");
+        assert!(!hosted.contains("localhost"), "{hosted}");
+        assert!(!hosted.contains("127.0.0.1"), "{hosted}");
+        assert!(hosted.contains("cookies enabled"), "{hosted}");
+    }
 }
