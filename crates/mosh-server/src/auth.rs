@@ -257,6 +257,6 @@ mod tests {
         assert!(!mosh_security::secret::equals(&hash(""),&challenge));
         // A wrong-length verifier is refused before any comparison happens; a 64-character
         // requirement is what keeps that check from being the leak instead.
-        assert!(mosh_security::secret::equals(&hash("short"),&challenge)==false);
+        assert!(!mosh_security::secret::equals(&hash("short"),&challenge));
     }
 }
