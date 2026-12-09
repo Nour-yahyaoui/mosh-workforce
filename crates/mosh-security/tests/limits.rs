@@ -132,7 +132,8 @@ fn inline_script_is_allowed_only_for_the_page_that_needs_it() {
         secure: Secure::On,
     });
     let policy = header_value(&inline, "Content-Security-Policy").expect("a CSP is always sent");
-    assert!(policy.contains("script-src 'self' 'unsafe-inline'"), "{policy}");
+    let scripts = directive(policy, "script-src").expect("a script-src directive");
+    assert!(scripts.contains("'unsafe-inline'"), "this page needs its inline script: {scripts}");
 
     let external = headers(&Policy {
         connect: &origins(""),
@@ -140,9 +141,14 @@ fn inline_script_is_allowed_only_for_the_page_that_needs_it() {
         secure: Secure::On,
     });
     let policy = header_value(&external, "Content-Security-Policy").expect("a CSP is always sent");
-    assert!(policy.contains("script-src 'self';"), "{policy}");
-    assert!(!policy.contains("unsafe-inline'"), "styles may be inline; scripts may not: {policy}");
-    assert!(policy.contains("unsafe-inline"), "the style allowance is still there: {policy}");
+    let scripts = directive(policy, "script-src").expect("a script-src directive");
+    assert_eq!(scripts.trim(), "'self'", "only this origin's scripts: {scripts}");
+    assert!(!scripts.contains("unsafe-inline"), "scripts may not be inline: {scripts}");
+    // A style attribute is not a script injection; the inline style allowance stays.
+    let styles = directive(policy, "style-src").expect("a style-src directive");
+    assert!(styles.contains("'unsafe-inline'"), "the style allowance is still there: {styles}");
+    let other = directive(policy, "default-src").expect("a default-src directive");
+    assert_eq!(other.trim(), "'self'", "{other}");
 }
 
 #[test]
@@ -203,6 +209,15 @@ fn connect_src_lists_the_allow_list_and_nothing_wildcards() {
 
 
 type Headers = [(Cow<'static, str>, Cow<'static, str>)];
+
+/// The named directive of a CSP, without its own name: `script-src 'self'` -> `'self'`.
+///
+/// Assertions about a policy have to look inside one directive. A whole-policy `contains` is
+/// how `style-src 'unsafe-inline'` made a test about scripts fail — the string was there, just
+/// not where the test meant.
+fn directive<'a>(policy: &'a str, name: &str) -> Option<&'a str> {
+    policy.split(';').map(str::trim).find_map(|part| part.strip_prefix(name))
+}
 
 fn header_value<'a>(list: &'a Headers, name: &str) -> Option<&'a str> {
     list.iter().find(|(key, _)| key == name).map(|(_, value)| value.as_ref())
