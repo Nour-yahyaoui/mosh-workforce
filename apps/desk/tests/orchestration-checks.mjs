@@ -18,6 +18,8 @@
 // top-level exception in `app.js` that silently stopped everything after it from initialising,
 // and a preview that rendered every page as source because it trusted a label over the file.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { takeRoute } from './route-guard.mjs';
 
 const RUN_ID = 'orchestration-regression-run';
@@ -57,7 +59,13 @@ function runFixture(chatId) {
   };
 }
 
-export async function verifyOrchestrationCards(page) {
+export async function verifyOrchestrationCards(page, options = {}) {
+  // The state document names a run's artifacts, but a preview is served by the binary from
+  // `workspaces/<chat>/<file>` on disk. Against the mocked fixture that path does not exist, so
+  // "could not be read" is the honest answer and the assertion would be testing the fixture's
+  // imagination. The live suite has a real data directory, so it seeds the file it previews;
+  // without one, the preview assertions are skipped and the artifact list is still checked.
+  const dataDir = options.dataDir || null;
   // A page that threw at parse time still answers `typeof renderRun` -- as "undefined". That is
   // exactly how a dead app.js passed for a working one, so check the functions the surface is
   // built from, by name, before checking anything they draw.
@@ -145,18 +153,24 @@ export async function verifyOrchestrationCards(page) {
     assert.equal(wired.chatId, chat.id, 'the approval button does not carry the chat id');
 
     // 4. The preview panel opens beside the conversation and renders a page as a page.
-    await page.evaluate((key) => openPreview(key, 'pricing-page.html'), `${chat.id}/pricing-page.html`);
-    await page.waitForFunction(() => !document.getElementById('preview-panel').hidden, null, { timeout: 5000 });
-    const preview = await page.evaluate(() => ({
-      title: document.getElementById('preview-title').textContent,
-      isFrame: !document.getElementById('preview-frame').hidden,
-      empty: document.getElementById('preview-empty').hidden ? '' : document.getElementById('preview-empty').textContent,
-      srcdoc: document.getElementById('preview-frame').srcdoc,
-    }));
-    assert.equal(preview.title, 'pricing-page.html', 'the panel must name the file');
-    assert.equal(preview.isFrame, true, `an html file must preview as a page, not as source (${preview.empty})`);
-    assert.match(preview.srcdoc, /<h1>/, 'the page body did not reach the frame');
-    await page.evaluate(() => closePreview());
+    if (dataDir) {
+      const pageDir = path.join(dataDir, 'workspaces', chat.id);
+      fs.mkdirSync(pageDir, { recursive: true });
+      fs.writeFileSync(path.join(pageDir, 'pricing-page.html'),
+        '<!doctype html><html><body><h1>A pricing page</h1></body></html>');
+      await page.evaluate((key) => openPreview(key, 'pricing-page.html'), `${chat.id}/pricing-page.html`);
+      await page.waitForFunction(() => !document.getElementById('preview-panel').hidden, null, { timeout: 5000 });
+      const preview = await page.evaluate(() => ({
+        title: document.getElementById('preview-title').textContent,
+        isFrame: !document.getElementById('preview-frame').hidden,
+        empty: document.getElementById('preview-empty').hidden ? '' : document.getElementById('preview-empty').textContent,
+        srcdoc: document.getElementById('preview-frame').srcdoc,
+      }));
+      assert.equal(preview.title, 'pricing-page.html', 'the panel must name the file');
+      assert.equal(preview.isFrame, true, `an html file must preview as a page, not as source (${preview.empty})`);
+      assert.match(preview.srcdoc, /<h1>/, 'the page body did not reach the frame');
+      await page.evaluate(() => closePreview());
+    }
     assert.equal(await page.evaluate(() => document.getElementById('preview-panel').hidden), true, 'the panel must close');
 
     // 5. Reading a missing file says so instead of showing a blank panel.
