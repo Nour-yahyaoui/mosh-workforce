@@ -1,0 +1,133 @@
+//! Desk state, account configuration, brain-health, and chat-lifecycle routes.
+//! These handlers share workspace state and session setup concerns.
+
+use actix_web::{delete, get, post, web, HttpResponse};
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+use crate::{auth, neon, registry, AppState};
+
+#[get("/api/desk/state")]
+pub(crate) async fn get_desk_state(app: web::Data<AppState>) -> HttpResponse {
+    let mut snap = app.storage.snapshot().await;
+    if !auth::disabled() || app.hosted {snap.token.clear();}
+    let local_agents = registry::list_local_agents(&app.storage.agents_dir).await;
+    let skills = app.storage.list_skills().await;
+    HttpResponse::Ok().json(json!({
+        "state": snap,
+        "local_agents": local_agents,
+        "skills": skills,
+    }))
+}
+
+#[derive(Deserialize)]
+pub(crate) struct ConfigPatch {
+    brain_url: Option<String>,
+    token: Option<String>,
+    user: Option<String>,
+}
+
+#[post("/api/desk/config")]
+pub(crate) async fn update_config(app: web::Data<AppState>, body: web::Json<ConfigPatch>) -> HttpResponse {
+    let p = body.into_inner();
+    if !auth::disabled(){return HttpResponse::Forbidden().json(json!({"error":"Account identity and brain URL are managed by GitHub sign-in and server configuration"}));}
+    let updated = app.storage.update_config(p.brain_url, p.token, p.user).await;
+    app.storage
+        .record_activity("settings.save", "brain_url", &updated.brain_url)
+        .await;
+    HttpResponse::Ok().json(json!({ "ok": true, "state": updated }))
+}
+
+#[get("/api/desk/brain-health")]
+pub(crate) async fn brain_health(app: web::Data<AppState>) -> HttpResponse {
+    let snap = app.storage.snapshot().await;
+    let url = format!("{}/api/health", snap.brain_url.trim_end_matches('/'));
+    let client = match reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(6))
+        .build()
+    {
+        Ok(c) => c,
+        Err(e) => return HttpResponse::Ok().json(json!({ "ok": false, "error": e.to_string() })),
+    };
+    let response = match client.get(&url).send().await {
+        Ok(r) if r.status() == reqwest::StatusCode::NOT_FOUND => {
+            client
+                .get(format!("{}/health", snap.brain_url.trim_end_matches('/')))
+                .send()
+                .await
+        }
+        response => response,
+    };
+    match response {
+        Ok(r) if r.status().is_success() => {
+            let detail = r.json::<Value>().await.unwrap_or_else(|_| json!({}));
+            HttpResponse::Ok().json(json!({ "ok": true, "brain": detail }))
+        }
+        Ok(r) => HttpResponse::Ok().json(json!({ "ok": false, "status": r.status().as_u16() })),
+        Err(e) => HttpResponse::Ok().json(json!({ "ok": false, "error": e.to_string() })),
+    }
+}
+
+// ============================================================================
+// Chat Lifecycle
+// ============================================================================
+
+#[post("/api/desk/chats")]
+pub(crate) async fn create_chat_route(app: web::Data<AppState>) -> HttpResponse {
+    let snap = app.storage.snapshot().await;
+    let mut remote_sid = String::new();
+    if let Ok(client) = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(5))
+        .build()
+    {
+        let mut req = client
+            .post(format!("{}/api/sessions", snap.brain_url.trim_end_matches('/')))
+            .json(&json!({ "title": "New chat" }));
+        if !snap.token.is_empty() {
+            req = req.header("Authorization", &snap.token);
+        }
+        if let Ok(resp) = req.send().await {
+            if let Ok(v) = resp.json::<Value>().await {
+                if let Some(s) = v
+                    .get("session_id")
+                    .or_else(|| v.get("id"))
+                    .and_then(|x| x.as_str())
+                {
+                    remote_sid = s.to_string();
+                }
+            }
+        }
+    }
+    let chat = app.storage.create_chat(remote_sid, "New chat").await;
+    app.storage
+        .record_activity("chat.new", &chat.id, "Created new chat with local memory")
+        .await;
+    HttpResponse::Ok().json(chat)
+}
+
+#[delete("/api/desk/chats/{id}")]
+pub(crate) async fn delete_chat_route(app: web::Data<AppState>, id: web::Path<String>) -> HttpResponse {
+    let chat_id = id.into_inner();
+    if !neon::revoke_for_chat(&app,&chat_id).await { return HttpResponse::Conflict().json(json!({"error":"SQL is executing in this chat. Wait for its result before deleting the conversation."})); }
+    if let Some(remote_sid) = app.storage.delete_chat(&chat_id).await {
+        let snap = app.storage.snapshot().await;
+        if let Ok(client) = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(4))
+            .build()
+        {
+            let _ = client
+                .delete(format!(
+                    "{}/api/sessions/{}",
+                    snap.brain_url.trim_end_matches('/'),
+                    remote_sid
+                )).header("Authorization", &snap.token)
+                .send()
+                .await;
+        }
+    }
+    app.storage
+        .record_activity("chat.delete", &chat_id, "Deleted chat & local memory")
+        .await;
+    HttpResponse::Ok().json(json!({ "ok": true }))
+}
+
