@@ -72,6 +72,11 @@ pub struct Produced {
 pub fn from_answer(answer: &str, task: &str, agent: &str) -> Vec<Produced> {
     let mut out: Vec<Produced> = Vec::new();
     let mut used: HashSet<String> = HashSet::new();
+    // The first name produced for each kind. A later block of the same kind that names itself
+    // nothing continues that stem (`index.html` then `index-2.html`) instead of falling through
+    // to the task name, which would file two halves of one page as `index.html` and
+    // `shop-page.html` — two names a person would not connect.
+    let mut first_of_kind: std::collections::HashMap<String, String> = std::collections::HashMap::new();
     let mut fences = blocks(answer);
     // A page sorts first: when a model returns html, css and js for one small site, the page is
     // the thing a person opens, and the preview should default to it.
@@ -86,9 +91,11 @@ pub fn from_answer(answer: &str, task: &str, agent: &str) -> Vec<Produced> {
         }
         let wanted = declared_name(block, kind)
             .or_else(|| kind.is_page().then(|| title_name(&block.code)).flatten())
+            .or_else(|| first_of_kind.get(ext).cloned())
             .or_else(|| task_name(task))
             .unwrap_or_else(|| positional(kind, index, agent));
         let name = unique(&wanted, ext, &mut used);
+        first_of_kind.entry(ext.to_string()).or_insert_with(|| name.clone());
         out.push(Produced { name, lang: ext.to_string(), content: block.code.clone() });
     }
     if let Some(page) = out.iter().position(|file| file.lang == "html") {
