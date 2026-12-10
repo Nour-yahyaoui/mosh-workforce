@@ -86,31 +86,16 @@ pub async fn chat(req: actix_web::HttpRequest, body: web::Json<ChatRequest>, sta
 
     if !state.db.allowed(&session_id){return HttpResponse::NotFound().json(json!({"error":"Session not found"}));}
 
-    // Build context from THIS session's history only. Always inject the Mosh
-    // system prompt first so the model stays in character.
+    // Build context from THIS session's history only.
     let prior = state.db.get_messages(&session_id).await;
     let was_empty = prior.is_empty();
-    let mut messages = crate::prompts::fit_to_context(vec![brain::ChatMsg {
-        role: "system".into(),
-        content: crate::prompts::system_prompt(body.mode.as_deref()),
-    }]);
-    let start = prior.len().saturating_sub(20);
-    for m in prior.into_iter().skip(start) {
-        messages.push(brain::ChatMsg {
-            role: m.role,
-            content: m.content,
-        });
-    }
+    let messages = transcript(body.mode.as_deref(), &prior, &user_msg);
     state.db.save_message(&session_id, "user", &user_msg).await;
     // Auto-title the session from the first message.
     if was_empty {
         let title: String = user_msg.chars().take(40).collect();
         state.db.rename_session(&session_id, &title).await;
     }
-    messages.push(brain::ChatMsg {
-        role: "user".into(),
-        content: user_msg.clone(),
-    });
 
     // Open the stream on the provider this role resolved to.
     let account = match state.providers.account(role) {
@@ -206,6 +191,47 @@ pub async fn chat(req: actix_web::HttpRequest, body: web::Json<ChatRequest>, sta
         .streaming(s)
 }
 
+/// The transcript a turn is answered from: system prompt, the last 20 stored messages, and
+/// the message being answered.
+///
+/// Each of those is cheap to name and expensive to get wrong. `fit_to_context` used to be
+/// called on the system prompt alone, before history was appended, so it measured a prompt and
+/// then let a fifteen-turn conversation through unfitted — the 413 the trimming was written to
+/// prevent. The budget is applied to the assembled transcript now, which is the only thing that
+/// is actually sent.
+pub const HISTORY_TURNS: usize = 20;
+
+fn transcript(
+    mode: Option<&str>,
+    prior: &[crate::db::SessionMessage],
+    user_msg: &str,
+) -> Vec<brain::ChatMsg> {
+    let mut messages = vec![brain::ChatMsg {
+        role: "system".into(),
+        content: crate::prompts::system_prompt(mode),
+    }];
+    let start = prior.len().saturating_sub(HISTORY_TURNS);
+    // The opening request is the context for everything after it — "shorten it" means nothing
+    // without it. It is carried as an anchor ahead of the recent turns, because the window
+    // below would otherwise drop it exactly when the conversation became worth reading.
+    if start > 0 {
+        if let Some(opening) = prior.iter().find(|m| m.role == "user") {
+            messages.push(brain::ChatMsg {
+                role: "user".into(),
+                content: opening.content.clone(),
+            });
+        }
+    }
+    for m in prior.iter().skip(start) {
+        messages.push(brain::ChatMsg {
+            role: m.role.clone(),
+            content: m.content.clone(),
+        });
+    }
+    messages.push(brain::ChatMsg { role: "user".into(), content: user_msg.to_string() });
+    crate::prompts::fit_to_context(messages)
+}
+
 // ---------------------------------------------------------------------------
 // Chat sessions — separate, persisted chats so each one keeps its own context.
 // (Verified by CI: lint + build + smoke test.)
@@ -264,3 +290,70 @@ pub fn sse_error(msg: &str) -> HttpResponse {
         .streaming(s)
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::SessionMessage;
+    use crate::prompts::{TRANSCRIPT_BUDGET, MESSAGE_CEILING};
+
+    fn stored(role: &str, content: String) -> SessionMessage {
+        SessionMessage { role: role.into(), content }
+    }
+
+    /// The live bug: `fit_to_context` ran on a vec that held only the system prompt, so it
+    /// measured one message and then let twenty turns through. A conversation that had produced
+    /// a page then failed every turn afterwards with `HTTP 413`.
+    #[test]
+    fn an_oversized_history_reaches_the_provider_inside_the_budget() {
+        let mut prior = vec![stored("user", "build an olive press page".into())];
+        for turn in 0..19 {
+            let role = if turn % 2 == 0 { "assistant" } else { "user" };
+            prior.push(stored(role, "x".repeat(MESSAGE_CEILING)));
+        }
+        let messages = transcript(Some("build"), &prior, "now shorten the hero");
+        let total: usize = messages.iter().map(|m| m.content.len()).sum();
+        assert!(total <= TRANSCRIPT_BUDGET, "{total} bytes left unfitted");
+        assert_eq!(messages[0].role, "system");
+        assert_eq!(messages.last().map(|m| m.content.as_str()), Some("now shorten the hero"));
+    }
+
+    /// The first thing a person said is what the whole conversation is about, so it survives
+    /// trimming even when it is the oldest turn in the room.
+    #[test]
+    fn the_first_ask_and_the_newest_turn_survive() {
+        let mut prior = vec![stored("user", "the original request".into())];
+        for _ in 0..24 {
+            prior.push(stored("assistant", "y".repeat(MESSAGE_CEILING)));
+            prior.push(stored("user", "and again"));
+        }
+        let messages = transcript(None, &prior, "the newest thing");
+        assert_eq!(messages[1].content, "the original request");
+        assert_eq!(messages.last().map(|m| m.content.as_str()), Some("the newest thing"));
+    }
+
+    /// A short conversation is not rewritten on its way to the model: trimming is a ceiling,
+    /// not a habit.
+    #[test]
+    fn a_short_conversation_passes_through_whole() {
+        let prior = vec![stored("user", "hi".into()), stored("assistant", "hello".into())];
+        let messages = transcript(None, &prior, "how are you");
+        assert_eq!(messages.len(), 4, "system + two stored + the new message");
+        assert_eq!(messages[1].content, "hi");
+        assert!(!messages.iter().any(|m| m.content.contains("omitted")));
+    }
+
+    /// History is capped at 20 turns before the budget is even considered, so a conversation of
+    /// a thousand small messages does not grow the request without bound.
+    #[test]
+    fn only_the_last_twenty_stored_messages_are_sent() {
+        let prior: Vec<SessionMessage> = (0..100)
+            .map(|n| stored("user", format!("message {n}")))
+            .collect();
+        let messages = transcript(None, &prior, "latest");
+        // system + the opening ask as an anchor + the last twenty + the new message
+        assert_eq!(messages.len(), HISTORY_TURNS + 3);
+        assert_eq!(messages[1].content, "message 0", "the opening ask is kept as an anchor");
+        assert_eq!(messages[2].content, "message 80", "the window is the last twenty");
+    }
+}
