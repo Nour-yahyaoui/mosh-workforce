@@ -883,6 +883,9 @@ async function streamDirectBrainChat(chatId, assistantMsgId, message, skillIds) 
     body: JSON.stringify({
       assistant_msg_id: assistantMsgId, message, skill_ids: skillIds,
       role: selectedMode() === 'build' ? 'coding' : 'thinking',
+      // The brain needs the mode to know whether to answer or to propose. Without it, plan mode
+      // is only a client-side decision not to orchestrate, and the model still writes a document.
+      mode: selectedMode(),
     }),
   });
   if (!resp.ok || !resp.body) throw new Error('Chat HTTP ' + resp.status);

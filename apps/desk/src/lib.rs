@@ -25,6 +25,7 @@ mod proxies;
 mod ui;
 mod sse;
 mod brain_link;
+mod artifact_files;
 mod artifacts;
 mod offline;
 mod secret;

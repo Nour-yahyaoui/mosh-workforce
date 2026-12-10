@@ -92,7 +92,7 @@ pub async fn chat(req: actix_web::HttpRequest, body: web::Json<ChatRequest>, sta
     let was_empty = prior.is_empty();
     let mut messages = vec![brain::ChatMsg {
         role: "system".into(),
-        content: brain::MOSH_SYSTEM_PROMPT.to_string(),
+        content: crate::prompts::system_prompt(body.mode.as_deref()),
     }];
     let start = prior.len().saturating_sub(20);
     for m in prior.into_iter().skip(start) {
