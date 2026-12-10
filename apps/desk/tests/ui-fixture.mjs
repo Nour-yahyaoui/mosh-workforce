@@ -138,7 +138,10 @@ export function createFixture({ preview = false } = {}) {
       message.text = 'Your workspace is ready. This is a browser-test response, not a live model answer.';
       message.status = 'done';
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-      res.end(`data: ${JSON.stringify({ type: 'word', word: message.text })}\n\ndata: {"type":"done"}\n\n`); return;
+      // The model id rides on the done event, the way the brain sends it: a failover is
+      // invisible to the person unless the answer says which model produced it.
+      const done = { type: 'done', model: 'openai/gpt-oss-120b' };
+      res.end(`data: ${JSON.stringify({ type: 'word', word: message.text })}\n\ndata: ${JSON.stringify(done)}\n\n`); return;
     }
     return json({ error: 'No test fixture for ' + route }, 404);
   });

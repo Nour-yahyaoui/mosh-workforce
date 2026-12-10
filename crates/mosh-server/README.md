@@ -28,7 +28,11 @@ Default model order on **each key**:
 1. `openai/gpt-oss-120b`
 2. `openai/gpt-oss-20b`
 3. `qwen/qwen3.8-27b`
-4. `openai/gpt-oss-safeguard-20b`
+
+`openai/gpt-oss-safeguard-20b` is deliberately absent. It is a safety classifier rather
+than a chat model: a failover onto it does not answer the question worse, it answers a
+different question. Add it to `GROQ_MODELS` yourself if you want it, but taking a
+classifier out of the chain is the point of the default list.
 
 A successful request stays on the same key. On HTTP 429 (TPM/TPD/RPM/RPD), only
 that **key + model** is cooled down and the next available model on that key is
@@ -60,7 +64,7 @@ Configuration:
 
 ```bash
 # Optional: an explicit ordered list replaces the defaults (even one model).
-GROQ_MODELS=openai/gpt-oss-120b,openai/gpt-oss-20b,qwen/qwen3.8-27b,openai/gpt-oss-safeguard-20b
+GROQ_MODELS=openai/gpt-oss-120b,openai/gpt-oss-20b,qwen/qwen3.8-27b
 # Legacy GROQ_MODEL is still supported as the preferred model if GROQ_MODELS
 # is unset/blank; the remaining defaults are appended without duplicates.
 GROQ_MODEL=openai/gpt-oss-120b
@@ -68,15 +72,13 @@ GROQ_MODEL=openai/gpt-oss-120b
 
 Model availability and quota windows are provider/account-specific. The supplied
 model IDs are used as configured; enable them in your Groq account or replace the
-list if a model is unavailable. The safeguard model is specialized for safety
-classification and may not be suitable for normal chat; omit it from `GROQ_MODELS`
-if you only want general-purpose fallbacks. Adding Qwen to this list does **not**
-add image upload support: the current chat API still accepts text only.
+list if a model is unavailable. Adding Qwen to this list does **not** add image upload
+support: the current chat API still accepts text only.
 
 Groq may share limits between keys in the **same organization**. Rotating keys
 cannot bypass a shared account/model limit. The provider's rate-limit responses,
 not hardcoded estimates of the supplied 30 RPM / 1K RPD / 8K TPM / 200K TPD
-(or safeguard 3 RPM / 2K TPM), determine cooldowns. Output budgets remain controlled
+determine cooldowns. Output budgets remain controlled
 by `GROQ_MAX_COMPLETION_TOKENS`; a context/request too large for a model must be
 reduced, not solved by swapping credentials.
 

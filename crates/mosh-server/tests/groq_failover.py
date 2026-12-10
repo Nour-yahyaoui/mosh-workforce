@@ -13,7 +13,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = Path(__file__).resolve().parents[3]
-MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b", "openai/gpt-oss-safeguard-20b"]
+MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"]
 KEYS = [f"offline-secret-{i}" for i in range(1, 7)]
 
 
@@ -133,6 +133,9 @@ def run(scenario):
                 assert result[-1]["type"] == "error", result
             else:
                 assert result[-1]["type"] == "done", result
+                # The model that answered travels with the answer: the pool fails over
+                # silently, so this is the only honest way to report which one replied.
+                assert result[-1].get("model"), result[-1]
                 text = "".join(ev["word"] for ev in result if ev["type"] == "word")
                 assert text == ("part one part two" if scenario == "continuation" else "ok"), text
 
