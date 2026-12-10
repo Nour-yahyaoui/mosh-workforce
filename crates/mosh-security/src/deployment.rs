@@ -37,10 +37,8 @@ pub const HOSTED_GITHUB_CALLBACK: &str = "https://mosh-workforce.onrender.com/au
 pub const HOSTED_DESK_CALLBACK: &str = "https://mosh-workforce.onrender.com/auth/callback";
 
 /// Loopback spellings a developer's desk uses, in both forms a browser can produce.
-pub const LOCAL_DESK_CALLBACKS: &[&str] = &[
-    "http://localhost:3000/auth/callback",
-    "http://127.0.0.1:3000/auth/callback",
-];
+pub const LOCAL_DESK_CALLBACKS: &[&str] =
+    &["http://localhost:3000/auth/callback", "http://127.0.0.1:3000/auth/callback"];
 
 /// The origins this build knows without being told: the workspace, and the page that links to it.
 /// The page makes no cross-origin calls today; naming it costs nothing and means a future fetch

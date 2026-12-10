@@ -22,6 +22,14 @@
 //!   custom DNS entry on the operator's own machine is their business, and rebinding a
 //!   loopback port gains an attacker nothing they could not already do.
 
+/// Are this build's deployed names allowed without the operator restating them?
+///
+/// Reads `MOSH_NO_BUILTIN_ORIGINS` once per call; a fork under another name sets it to `1` and
+/// lists its own hosts instead.
+fn builtins_allowed() -> bool {
+    super::deployment::builtins_enabled(|name| std::env::var(name).ok())
+}
+
 /// The names a request's `Host` header may carry.
 #[derive(Clone, Debug)]
 pub struct Hosts {
@@ -45,12 +53,7 @@ impl Hosts {
     ///
     /// `include_deployment` exists so a test can describe a deployment without depending on the
     /// environment of the machine running the suite; production passes `true` through `new`.
-    pub fn with_builtins(
-        bind: &str,
-        port: u16,
-        declared: &str,
-        include_deployment: bool,
-    ) -> Self {
+    pub fn with_builtins(bind: &str, port: u16, declared: &str, include_deployment: bool) -> Self {
         let bind = bind.trim();
         let loopback = super::profile::is_loopback_bind(bind);
 
@@ -93,9 +96,7 @@ impl Hosts {
         // name without the operator restating it. Host and Origin are two different lists and
         // both have to contain it: naming the origin alone leaves a server that sends CORS
         // permission and then refuses the request with 421 for its own hostname.
-        let builtins = include_deployment
-            && super::deployment::builtins_enabled(|name| std::env::var(name).ok());
-        if builtins {
+        if include_deployment && builtins_allowed() {
             for origin in super::deployment::BUILTIN_ORIGINS {
                 if let Ok(parsed) = super::Origin::parse(origin) {
                     push(parsed.host().to_string());
@@ -178,7 +179,8 @@ impl Hosts {
 /// Does this already carry a port? An IPv6 literal's own colons do not count, which is why the
 /// suffix has to be numeric rather than merely present.
 fn has_port(name: &str) -> bool {
-    matches!(name.rsplit_once(':'), Some((host, port)) if !host.is_empty() && port.chars().all(|c| c.is_ascii_digit()))
+    matches!(name.rsplit_once(':'),
+        Some((host, port)) if !host.is_empty() && port.chars().all(|c| c.is_ascii_digit()))
 }
 
 /// One spelling for every name, so a comparison never depends on how it was written.
