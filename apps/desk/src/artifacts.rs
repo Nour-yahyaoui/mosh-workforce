@@ -12,14 +12,15 @@
 //! 2. Otherwise the page's own `<title>` becomes the name, because that is the word a person
 //!    uses to talk about the file.
 //! 3. Otherwise the task being performed names it: "build a pricing page" produces
-//!    `pricing-page.html`.
-//! 4. Only when none of those exist does a positional fallback apply, and it is still a word a
-//!    person can read (`page.html`, `app.js`) rather than an identifier.
+//!    `pricing-page.html`. Only when none of those exist does a positional fallback apply, and it
+//!    is still a word a person can read (`page.html`, `app.js`) rather than an identifier.
 //!
-//! Names are file names, never paths: everything goes through [`slug`], which keeps letters,
-//! digits and a single dot for the extension, so a model cannot write `../../etc/passwd`.
+//! Names are file names, never paths: everything goes through [`slug`] so a model cannot write
+//! `../../etc/passwd`.
 
 use std::collections::HashSet;
+
+use crate::naming::{declared_name, positional, task_name, title_name, unique};
 
 /// The kinds of block worth writing to a file. A ```` ```rust ```` block in a chat answer is
 /// usually an illustration, not a deliverable, and is left in the conversation.
@@ -82,6 +83,18 @@ pub fn from_answer(answer: &str, task: &str, agent: &str) -> Vec<Produced> {
     // the thing a person opens, and the preview should default to it.
     fences.sort_by_key(|block| !Kind::from_fence(&block.tag).map(|(kind, _)| kind.is_page()).unwrap_or(false));
 
+    // What the page says its own files are called. This is the interface between the blocks, and
+    // ignoring it is how a page came to ask for `styles.css` while its stylesheet was saved as
+    // `elevate-every-moment-your-clothing-brand.css`: the file existed, the page could not find
+    // it, and the result rendered unstyled as though the model had written bad CSS.
+    let page_html = fences
+        .iter()
+        .find(|block| Kind::from_fence(&block.tag).is_some_and(|(kind, _)| kind.is_page()))
+        .map(|block| block.code.clone())
+        .unwrap_or_default();
+    let references = crate::assets_link::wanted(&page_html);
+    let mut claimed: HashSet<String> = HashSet::new();
+
     for (index, block) in fences.iter().enumerate() {
         let Some((kind, ext)) = Kind::from_fence(&block.tag) else {
             continue;
@@ -91,10 +104,19 @@ pub fn from_answer(answer: &str, task: &str, agent: &str) -> Vec<Produced> {
         }
         let wanted = declared_name(block, kind)
             .or_else(|| kind.is_page().then(|| title_name(&block.code)).flatten())
+            // The page's own reference outranks every guess: a name the markup already uses is
+            // the only one that makes the two files work together.
+            .or_else(|| {
+                references
+                    .iter()
+                    .find(|r| r.kind.extension() == ext && !claimed.contains(&r.name))
+                    .map(|r| r.name.clone())
+            })
             .or_else(|| first_of_kind.get(ext).cloned())
             .or_else(|| task_name(task))
             .unwrap_or_else(|| positional(kind, index, agent));
         let name = unique(&wanted, ext, &mut used);
+        claimed.insert(name.clone());
         first_of_kind.entry(ext.to_string()).or_insert_with(|| name.clone());
         out.push(Produced { name, lang: ext.to_string(), content: block.code.clone() });
     }
@@ -104,9 +126,33 @@ pub fn from_answer(answer: &str, task: &str, agent: &str) -> Vec<Produced> {
     out
 }
 
-struct Block {
-    tag: String,
-    code: String,
+/// Turn a runnable answer into named files on disk, and return what was written. Naming and saving
+/// live together because a name that never reaches the disk is a promise the surface cannot keep.
+pub async fn save_produced(
+    storage: &crate::storage::DeskStorage,
+    chat_id: &str,
+    answer: &str,
+    task: &str,
+    agent_id: &str,
+    run_id: &str,
+) -> Vec<crate::models::ArtifactFile> {
+    // One answer, one folder. Without it, two answers that both produce `index.html` are the same
+    // file: the second silently replaced the first and the preview showed whichever arrived last.
+    let folder = crate::preview::folder_for(task, run_id);
+    let mut saved = Vec::with_capacity(3);
+    for file in from_answer(answer, task, agent_id) {
+        saved.push(
+            storage
+                .save_published(chat_id, &folder, &file.name, &file.lang, &file.content, agent_id)
+                .await,
+        );
+    }
+    saved
+}
+
+pub(crate) struct Block {
+    pub(crate) tag: String,
+    pub(crate) code: String,
 }
 
 /// Split a markdown answer into fenced blocks. An unterminated fence ends at the end of the
@@ -132,168 +178,10 @@ fn blocks(answer: &str) -> Vec<Block> {
     out
 }
 
-/// A name the model declared: a leading comment, or the page's own title, or an `id` on the
-/// root element. Only what is unambiguous; anything else falls through rather than misleads.
-fn declared_name(block: &Block, kind: Kind) -> Option<String> {
-    let first = block.code.lines().next()?.trim();
-    let stripped = first
-        .strip_prefix("//")
-        .or_else(|| first.strip_prefix("<!--"))
-        .or_else(|| first.strip_prefix("/*"))
-        .or_else(|| first.strip_prefix("#"))
-        .unwrap_or("")
-        .trim()
-        .trim_end_matches("-->")
-        .trim_end_matches("*/")
-        .trim();
-    if let Some(name) = file_like(stripped) {
-        return Some(name);
-    }
-    if kind.is_page() {
-        if let Some(name) = attribute(&block.code, "title") {
-            let name = file_like(&name).unwrap_or_else(|| slug(&name));
-            if !name.is_empty() {
-                return Some(name);
-            }
-        }
-    }
-    None
-}
-
-/// A page's `<title>` element, which is what a browser tab would say.
-fn title_name(html: &str) -> Option<String> {
-    let lower = html.to_ascii_lowercase();
-    let start = lower.find("<title")?;
-    let open_end = lower[start..].find('>')? + start;
-    let close = lower[open_end..].find("</title>")? + open_end;
-    let text = html[open_end + 1..close].trim();
-    let name = slug(text);
-    (!name.is_empty()).then_some(name)
-}
-
-/// The value of `attribute="…"`, when it is present and short enough to be a name.
-fn attribute(source: &str, attribute: &str) -> Option<String> {
-    let lower = source.to_ascii_lowercase();
-    let at = lower.find(&format!("{attribute}=\""))? + attribute.len() + 2;
-    let end = source[at..].find('"')? + at;
-    let value = source[at..end].trim();
-    (!value.is_empty() && value.len() < 60).then(|| value.to_string())
-}
-
-/// Treat a declared string as a file name when it looks like one: something, a dot, an extension.
-fn file_like(candidate: &str) -> Option<String> {
-    if candidate.is_empty() || candidate.len() > 64 || candidate.contains(' ') {
-        return None;
-    }
-    let (stem, ext) = candidate.rsplit_once('.')?;
-    let plausible = !stem.is_empty()
-        && !ext.is_empty()
-        && ext.len() <= 8
-        && ext.chars().all(|c| c.is_ascii_alphanumeric());
-    if !plausible {
-        return None;
-    }
-    let stem = slug(stem);
-    (!stem.is_empty()).then(|| format!("{stem}.{}", ext.to_ascii_lowercase()))
-}
-
-/// The task as a file name: "build me a pricing page for the shop" → `pricing-page-shop`.
-///
-/// Stop words are dropped and the result is capped at four words, because a file name made of a
-/// whole sentence is no better than an identifier.
-fn task_name(task: &str) -> Option<String> {
-    const STOP: &[&str] = &[
-        "a", "an", "the", "me", "my", "our", "please", "build", "make", "create", "generate",
-        "write", "add", "for", "with", "to", "of", "and", "in", "on", "using", "use", "that",
-        "this", "can", "you", "i", "want", "need", "it", "is", "be", "some", "new",
-    ];
-    let words: Vec<String> = task
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .map(|word| word.to_ascii_lowercase())
-        .filter(|word| !STOP.contains(&word.as_str()) && word.len() > 1)
-        .take(4)
-        .collect();
-    let joined = slug(&words.join("-"));
-    (!joined.is_empty()).then_some(joined)
-}
-
-/// The last resort: a readable word for the kind, numbered only if that word is taken.
-fn positional(kind: Kind, index: usize, _agent: &str) -> String {
-    let base = match kind {
-        Kind::Html => "page",
-        Kind::Js => "script",
-        Kind::Css => "styles",
-        Kind::Json => "data",
-        Kind::Other => "file",
-    };
-    if index == 0 {
-        base.to_string()
-    } else {
-        format!("{base}-{}", index + 1)
-    }
-}
-
-/// Deduplicate within one answer: two files cannot both be `index.html`, and silently
-/// overwriting the first is the kind of data loss that is only noticed later.
-///
-/// Uniqueness is by full name, not by stem: one deliverable is normally a page, a stylesheet and
-/// a script sharing a name, and `shop-page.css` beside `shop-page.html` is what a person
-/// expects. Only a second file of the *same* extension is numbered.
-fn unique(wanted: &str, ext: &str, used: &mut HashSet<String>) -> String {
-    let stem = wanted.rsplit_once('.').map_or(wanted, |(stem, _)| stem);
-    let stem = if stem.is_empty() { "file" } else { stem };
-    let mut name = format!("{stem}.{ext}");
-    let mut count = 1;
-    while used.contains(&name) {
-        count += 1;
-        name = format!("{stem}-{count}.{ext}");
-    }
-    used.insert(name.clone());
-    name
-}
-
-/// Lowercase, ASCII-only words joined by single hyphens. The one place a name is made safe:
-/// path separators and dots cannot survive it, so a file can never escape its directory.
-pub fn slug(raw: &str) -> String {
-    let mut out = String::new();
-    for ch in raw.chars() {
-        if ch.is_ascii_alphanumeric() {
-            out.push(ch.to_ascii_lowercase());
-        } else if !out.is_empty() && !out.ends_with('-') {
-            out.push('-');
-        }
-    }
-    out.trim_matches('-').to_string()
-}
-
-/// Turn a runnable answer into named files on disk, and return what was written.
-///
-/// Naming and saving live together on purpose: a file is only named when it is about to
-/// exist, and a name that never reaches the disk is a promise the surface cannot keep. The
-/// chat id stays in the directory — that is what keeps two conversations from overwriting
-/// each other — while the surface shows the file's own name.
-pub async fn save_produced(
-    storage: &crate::storage::DeskStorage,
-    chat_id: &str,
-    answer: &str,
-    task: &str,
-    agent_id: &str,
-) -> Vec<crate::models::ArtifactFile> {
-    let mut saved = Vec::new();
-    for file in from_answer(answer, task, agent_id) {
-        saved.push(
-            storage
-                .save_artifact(chat_id, &file.name, &file.lang, &file.content, agent_id)
-                .await,
-        );
-    }
-    saved
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::naming::slug;
 
     fn names(answer: &str, task: &str) -> Vec<String> {
         from_answer(answer, task, "ui-designer").into_iter().map(|f| f.name).collect()
@@ -301,10 +189,47 @@ mod tests {
 
     #[test]
     fn a_declared_name_wins_over_everything_else() {
-        let answer = "```html\n<!-- index.html -->\n<!doctype html><title>Shop</title>\n```";
-        assert_eq!(names(answer, "build a shop"), vec!["index.html"]);
-        let js = "```js\n// cart.js\nconsole.log(1)\n```";
-        assert_eq!(names(js, "build a shop"), vec!["cart.js"]);
+        let page = "```html\n<!-- index.html -->\n<!doctype html><title>Shop</title>\n```";
+        assert_eq!(names(page, "build a shop"), vec!["index.html"]);
+        assert_eq!(names("```js\n// cart.js\nconsole.log(1)\n```", "build a shop"), vec!["cart.js"]);
+    }
+
+    #[test]
+    fn the_page_names_its_own_stylesheet_and_script() {
+        // The reported bug, exactly. The page asks for `styles.css` and `script.js`; the blocks
+        // name themselves nothing. Before this, those two files were saved as
+        // `clothing-brand-page.css` and `clothing-brand-page.js` -- derived from the task -- and
+        // the page could not find them, so it rendered unstyled while its console filled with
+        // 404s and nothing anywhere said the two names had disagreed.
+        let answer = "```html\n<link rel=\"stylesheet\" href=\"styles.css\"><script src=\"script.js\"></script>\n```\n```css\nbody{color:red}\n```\n```js\nconsole.log(1)\n```";
+        // The page takes the task name (it declares none and has no <title>); the stylesheet and
+        // script are named by what the markup asks for. Before this change those two were
+        // `clothing-brand-page.css` and `clothing-brand-page.js`, and the page asked for
+        // `styles.css` -- the files existed, the page could not find them.
+        assert_eq!(
+            names(answer, "build a clothing brand page"),
+            vec!["clothing-brand-page.html", "styles.css", "script.js"]
+        );
+    }
+
+    #[test]
+    fn the_page_naming_its_files_beats_the_task_naming_them() {
+        // The same answer without a page to consult: the task names the stylesheet, which is how
+        // the mismatch happened in the first place. This is the contrast that makes the fix
+        // legible rather than a coincidence.
+        assert_eq!(
+            names("```css\nbody{color:red}\n```", "build a clothing brand page"),
+            vec!["clothing-brand-page.css"]
+        );
+    }
+
+    #[test]
+    fn a_reference_does_not_beat_a_declared_name() {
+        // A model that writes `/* brand.css */` and links `brand.css` is being consistent, so the
+        // declared name wins. The page's reference is the tiebreaker for an unnamed block, not an
+        // override of a file the author named.
+        let answer = "```html\n<link href=\"brand.css\">\n```\n```css\n/* brand.css */\nbody{}\n```";
+        assert_eq!(names(answer, "build a shop"), vec!["shop.html", "brand.css"]);
     }
 
     #[test]

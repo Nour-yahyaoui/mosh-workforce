@@ -171,12 +171,19 @@ async function openPreview(fileKey, label) {
   }
   const data = await response.json();
   const content = data.content || '';
-  if (/\.html?$/i.test(name) || /\.html?$/i.test(fileKey)) {
+  // A page is opened by URL, never by `srcdoc`. A `srcdoc` document has no base URL, so the
+  // page's own `<link href="styles.css">` and `<script src="script.js">` resolve against the
+  // desk and 404: the preview renders unstyled and it looks as though the model wrote bad CSS.
+  // The route serves those sibling files at their real paths, which is what makes the page work.
+  const url = data.preview_url || '';
+  if (url && (/\.html?$/i.test(name) || /\.html?$/i.test(fileKey))) {
     el.frame.hidden = false;
     el.empty.hidden = true;
-    el.frame.srcdoc = content;
+    el.frame.removeAttribute('srcdoc');
+    el.frame.src = url;
   } else {
     el.frame.hidden = true;
+    el.frame.removeAttribute('src');
     el.empty.hidden = false;
     el.empty.innerHTML = `<pre class="preview-code"><code>${esc(content)}</code></pre>`;
   }
@@ -188,7 +195,7 @@ function closePreview() {
   PREVIEW.file = null;
   if (!el.panel) return;
   el.panel.hidden = true;
-  if (el.frame) el.frame.srcdoc = '';
+  if (el.frame) { el.frame.removeAttribute('srcdoc'); el.frame.removeAttribute('src'); }
   setPreviewWide(false);
   document.querySelector('.chat-main')?.classList.remove('preview-open');
 }

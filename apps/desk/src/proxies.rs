@@ -54,7 +54,18 @@ pub async fn get_local_file(
     query: web::Query<LocalFileQuery>,
 ) -> HttpResponse {
     match app.storage.read_local_file(&query.key).await {
-        Some((name, content)) => HttpResponse::Ok().json(json!({ "name": name, "content": content })),
+        Some((name, content)) => {
+            // The key minus its source prefix is the stored path (`<chat>/<folder>/<file>`);
+            // `preview::url_for` decides whether the preview route can serve it, so the panel
+            // never builds a URL the route would refuse.
+            let stored = query.key.strip_prefix("workspace:").unwrap_or_default();
+            let preview = crate::preview::url_for(stored);
+            HttpResponse::Ok().json(json!({
+                "name": name,
+                "content": content,
+                "preview_url": preview,
+            }))
+        }
         None => HttpResponse::NotFound().json(json!({ "error": "file not found" })),
     }
 }
