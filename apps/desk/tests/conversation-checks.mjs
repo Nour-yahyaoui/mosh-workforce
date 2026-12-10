@@ -125,7 +125,10 @@ export async function verifyConversation(page, directory) {
       await page.locator('.code-block code').evaluate((el, text) => { el.textContent = text; }, originalCode);
       await page.locator('#chat-input').fill('Line one\nLine two\nLine three\nLine four\nLine five\nLine six\nLine seven');
       const expanded = await page.locator('#chat-input').evaluate((el) => el.getBoundingClientRect().height);
-      assert(expanded > metrics.input && expanded <= 133, `${width}: input grows only with draft content`);
+      // The field grows with the draft and stops at a ceiling, so a long prompt cannot push the
+      // transcript off the screen. The ceiling is the CSS max-height, measured rather than assumed.
+      const ceiling = await page.locator('#chat-input').evaluate((el) => parseFloat(getComputedStyle(el).maxHeight));
+      assert(expanded > metrics.input && expanded <= ceiling, `${width}: input grows only with draft content`);
       await page.locator('#chat-input').fill('');
       await page.locator('#chat-input').blur();
       await page.evaluate(() => { document.querySelector('#messages').scrollTop = 0; document.querySelector('#desk-notice').hidden = true; });

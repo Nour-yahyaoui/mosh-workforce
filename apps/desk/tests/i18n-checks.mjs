@@ -9,53 +9,53 @@ export async function verifyTierI18n(page) {
   const en = bundle.catalogue.en;
   const ar = bundle.catalogue.ar;
   const seen = await page.evaluate(() => {
-    const toggle = document.getElementById('tier-toggle');
-    const label = document.getElementById('tier-label');
     const meter = document.getElementById('tier-meter');
     const text = document.getElementById('tier-meter-text');
-    const original = { pressed: toggle.getAttribute('aria-pressed'), hidden: meter.hidden };
-    const out = { startupLabel: label.textContent, defaultLanguage: uiLanguage() };
+    const original = { hidden: meter.hidden, mode: selectedMode() };
+    const out = { startupMode: selectedMode(), modes: [...document.querySelectorAll('.mode-option')].map((b) => b.dataset.mode) };
     const quota = { percent_used: 34, remaining: 2, allowance: 3, resets_at: '00:00' };
     const spent = { percent_used: 100, remaining: 0, allowance: 3, resets_at: '00:00' };
-    toggle.setAttribute('aria-pressed', 'true');
-    renderTierToggle('ar-TN');
-    out.ar = { codingLabel: label.textContent, codingTitle: toggle.title, labelDir: label.dir };
-    toggle.setAttribute('aria-pressed', 'false');
-    renderTierToggle('ar-TN');
-    Object.assign(out.ar, { planningLabel: label.textContent, planningTitle: toggle.title });
+    // A plan is the default, and it hides the coding meter: the allowance is not spent by talking.
     renderTierMeter(quota, 'ar-TN');
-    out.ar.meterLeft = text.textContent;
-    out.ar.meterDir = text.dir;
+    out.planMeterHidden = meter.hidden;
+    setMode('build', 'ar-TN');
+    renderTierMeter(quota, 'ar-TN');
+    out.ar = { meterVisible: !meter.hidden, meterLeft: text.textContent, meterDir: text.dir };
     renderTierMeter(spent, 'ar-TN');
     out.ar.meterSpent = text.textContent;
+    out.ar.labels = [...document.querySelectorAll('.mode-option')].map((b) => b.textContent);
+    out.ar.modeDir = document.querySelector('.mode-option').dir;
     out.ar.notices = [uiText('tier.coding_on', 'ar-TN'), uiText('tier.planning_on', 'ar-TN')];
     out.ar.unknown = uiText('tier.no_such_key', 'ar-TN');
+    out.ar.planHint = uiText('mode.plan_hint', 'ar-TN');
+    out.ar.buildHint = uiText('mode.build_hint', 'ar-TN');
     out.mirror = {
       arTag: uiLanguage('ar-TN'),
       frTag: uiLanguage('fr-FR'),
       deTag: uiLanguage('de-DE'),
-      frLabel: uiText('tier.coding_label', 'fr-FR'),
+      frPlan: uiText('mode.plan', 'fr-FR'),
       frDir: uiDirection('fr-FR'),
       arDir: uiDirection('ar-TN'),
       enTitle: uiText('tier.heavy_title', 'en'),
     };
-    // Restore the page exactly as the suite found it.
-    toggle.setAttribute('aria-pressed', original.pressed);
-    renderTierToggle();
+    document.querySelectorAll('.mode-option').forEach((b) => { b.dir = ''; });
+    setMode(original.mode);
     meter.hidden = original.hidden;
     text.textContent = '';
     text.removeAttribute('dir');
     return out;
   });
-  // Startup is the browser's English, straight from the catalogue.
-  assert.equal(seen.defaultLanguage, 'en', 'fixture browser reports en-US');
-  assert.equal(seen.startupLabel, en['tier.planning_label']);
+  // Plan is where the desk starts: a first message should get an answer, not an install dialog.
+  assert.equal(seen.startupMode, 'plan');
+  assert.deepEqual(seen.modes, ['plan', 'build']);
+  assert.equal(seen.planMeterHidden, true, 'a plan never shows the coding meter');
+  assert.equal(seen.ar.meterVisible, true, 'build shows the meter it spends');
   // Arabic, straight from the catalogue — never a hardcoded literal.
-  assert.equal(seen.ar.codingLabel, ar['tier.coding_label']);
-  assert.notEqual(seen.ar.codingLabel, en['tier.coding_label']);
-  assert.equal(seen.ar.codingTitle, ar['tier.heavy_title']);
-  assert.equal(seen.ar.planningLabel, ar['tier.planning_label']);
-  assert.equal(seen.ar.planningTitle, ar['tier.planning_title']);
+  assert.deepEqual(seen.ar.labels, [ar['mode.plan'], ar['mode.build']]);
+  assert.notEqual(seen.ar.labels[0], en['mode.plan']);
+  assert.equal(seen.ar.modeDir, 'rtl');
+  assert.equal(seen.ar.planHint, ar['mode.plan_hint']);
+  assert.equal(seen.ar.buildHint, ar['mode.build_hint']);
   assert.equal(seen.ar.meterLeft, ar['tier.requests_left'].replace('{left}', '2').replace('{allowance}', '3'));
   assert.equal(seen.ar.meterDir, 'rtl');
   assert.equal(seen.ar.meterSpent, ar['tier.no_requests_left'].replace('{resets_at}', '00:00'));
@@ -69,13 +69,12 @@ export async function verifyTierI18n(page) {
     arTag: 'ar',
     frTag: 'fr',
     deTag: 'en',
-    frLabel: bundle.catalogue.fr['tier.coding_label'],
+    frPlan: bundle.catalogue.fr['mode.plan'],
     frDir: 'ltr',
     arDir: 'rtl',
     enTitle: en['tier.heavy_title'],
   });
 }
-
 // Derja is the fourth language and nothing detects it, so the only proof that matters is that
 // a person can reach it: pick it, see Derja render, and have the choice survive a reload.
 export async function verifyLanguageChoice(page, bundle) {
@@ -99,8 +98,8 @@ export async function verifyLanguageChoice(page, bundle) {
       pressed: [...picker.querySelectorAll('button[data-language]')]
         .filter((b) => b.getAttribute('aria-pressed') === 'true')
         .map((b) => b.dataset.language),
-      label: document.getElementById('tier-label').textContent,
-      title: document.getElementById('tier-toggle').title,
+      label: document.querySelector('.mode-option[data-mode="plan"]').textContent,
+      title: document.querySelector('.mode-option[data-mode="plan"]').title,
       notice: uiText('tier.coding_on'),
       htmlLang: document.documentElement.lang,
       dir: document.documentElement.dir,
@@ -126,8 +125,7 @@ export async function verifyLanguageChoice(page, bundle) {
   assert.equal(out.after.htmlLang, 'derja', 'the document declares the language it is in');
   assert.equal(out.after.dir, 'rtl', 'Derja reads right to left like Arabic');
   assert.equal(out.after.pickerDir, 'rtl');
-  assert.equal(out.after.label, derja['tier.planning_label'], 'the tier control speaks Derja');
-  assert.equal(out.after.title, derja['tier.planning_title']);
+  assert.equal(out.after.label, derja['mode.plan'], 'the mode control speaks Derja');
   assert.equal(out.after.notice, derja['tier.coding_on']);
   assert.notEqual(out.after.notice, en['tier.coding_on'], 'Derja is not English with a label');
   assert.deepEqual(out.after.explicit, ['en', 'fr'], 'an explicit tag beats the remembered one');

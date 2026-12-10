@@ -8,6 +8,8 @@
 //! flat shape older workspaces still hold. A workspace from before the folders is not migrated —
 //! moving someone's files to serve a directory convention is a worse trade than reading both.
 
+use crate::storage::sanitize_filename;
+
 impl crate::storage::DeskStorage {
     /// Every produced file, as `(chat, Some(project), file)` or `(chat, None, file)` for the older
     /// flat layout.
@@ -47,11 +49,42 @@ impl crate::storage::DeskStorage {
         }
         out
     }
-}
 
-use crate::storage::sanitize_filename;
+    /// The workspace as the panel shows it: conversations, projects, files with size and language.
+    ///
+    /// One walk, and every reader asks it. The tree is assembled by `file_tree::build` from these
+    /// rows, so there is a single place that decides what exists and a single place that decides
+    /// what it looks like.
+    pub async fn workspace_tree(&self) -> crate::file_tree::WorkspaceTree {
+        let mut rows = Vec::new();
+        for (chat, project, file) in self.walk_workspaces().await {
+            let path = match &project {
+                Some(project) => self
+                    .workspace_dir(&chat)
+                    .join(sanitize_filename(project))
+                    .join(sanitize_filename(&file)),
+                None => self.workspace_dir(&chat).join(sanitize_filename(&file)),
+            };
+            // Metadata, not the file: a 40 MB asset should not be read to show its size.
+            let (size, mtime) = match tokio::fs::metadata(&path).await {
+                Ok(meta) => {
+                    let mtime = meta
+                        .modified()
+                        .ok()
+                        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                        .map(|since| since.as_millis() as i64)
+                        .unwrap_or(0);
+                    (meta.len(), mtime)
+                }
+                // It was there when the walk saw it; a race with a delete is not an error worth a
+                // row, and a row with no size would be a file nobody can account for.
+                Err(_) => continue,
+            };
+            rows.push((chat, project, file, size, mtime));
+        }
+        crate::file_tree::build(rows)
+    }
 
-impl crate::storage::DeskStorage {
     /// Write one file of a project into `<workspace>/<chat>/<project>/`.
     pub async fn save_published(
         &self,

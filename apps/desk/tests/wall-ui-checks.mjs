@@ -67,6 +67,20 @@ export async function verifyWallUi(page, directory) {
   await page.locator('#wall-send').click();
   await page.locator('#wall-status').filter({hasText:'Waiting for Arena'}).waitFor();
   assert.equal(calls.filter((c) => c.action === 'send')[1].body.context, 'Only this chat: reviewed context preview.');
+  // The wall lives behind the composer's "More" menu, so every reopen is: open the menu, click it.
+  const openWall = async () => {
+    // The button is hidden at phone widths on purpose, so the menu is reached in the chat layout
+    // where it exists; the desktop width is briefly restored to do it.
+    const width = page.viewportSize().width;
+    if (width <= 520) {
+      await page.setViewportSize({ width: 1200, height: 900 });
+      await page.waitForFunction(() => document.querySelector('#composer-more')?.offsetParent !== null);
+    }
+    const more = page.locator('#composer-more');
+    if (!(await more.evaluate((el) => el.open))) await more.locator('summary').click();
+    await page.locator('#wall-open').click();
+    if (width <= 520) await page.setViewportSize({ width, height: 844 });
+  };
   await page.setViewportSize({ width:390,height:844 });
   await audit();
   assert.equal(await page.locator('#wall-dialog').evaluate((el) => el.scrollWidth <= el.clientWidth), true);
@@ -75,19 +89,19 @@ export async function verifyWallUi(page, directory) {
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => WALL.bundle === null && !document.querySelector('#wall-dialog').open);
   assert.equal(await page.evaluate(() => WALL.bundle), null, 'closing clears worker credential bundle');
-  await page.locator('#wall-open').click();
+  await openWall();
   await page.locator('#wall-revoke').click();
   await page.locator('#wall-pair-stage').waitFor();
   await page.keyboard.press('Escape');
   // A pairing response arriving after Escape must not restore the secret bundle.
-  await page.locator('#wall-open').click();
+  await openWall();
   await page.locator('#wall-consent').check();
   slowPair = true;
   await page.locator('#wall-pair').click();
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !WALL.busy);
   assert.equal(await page.evaluate(() => WALL.bundle), null);
-  await page.locator('#wall-open').click();
+  await openWall();
   await page.locator('#wall-revoke').click();
   await page.locator('#wall-pair-stage').waitFor();
   await page.keyboard.press('Escape');

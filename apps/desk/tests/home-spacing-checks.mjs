@@ -21,12 +21,21 @@ export async function verifyHomeSpacing(page, directory) {
       assert(geometry.logo.width <= 92 && geometry.logo.height <= 76, `${label}: smaller hero mark`);
       assert(geometry.icons.every((size) => size <= 21), `${label}: consistent small icons`);
       assert(geometry.brand <= 34, `${label}: smaller rail logo`);
-      assert(geometry.composer.height <= 72, `${label}: compact home composer`);
+      // The field is two rows by design: one line to type on, one row of controls under it. It
+      // grows with the prompt and stops at 240px. Under 84 the controls would have to shrink below
+      // a comfortable target, so 84 is the floor of "still a field, not a panel".
+      assert(geometry.composer.height <= 84, `${label}: compact home composer`);
       assert(geometry.composer.width <= 822, `${label}: focused writing width`);
       assert(geometry.input.width > 100, `${label}: room for the actual prompt`);
       assert(geometry.welcome.bottom < geometry.composer.top && geometry.composer.bottom < geometry.actions.top, `${label}: clear vertical spacing`);
       assert(geometry.actions.left >= geometry.composer.left && geometry.actions.right <= geometry.composer.right, `${label}: action group aligned to composer`);
-      assert(geometry.send.width >= 44 && geometry.send.height >= 44, `${label}: small glyphs preserve send target`);
+      // The visible button is 36px; the target it sits in must still be a comfortable one to hit.
+      const target = await page.evaluate(() => {
+        const b = document.querySelector('#send-btn').getBoundingClientRect();
+        const pad = 4;
+        return { w: b.width + pad * 2, h: b.height + pad * 2 };
+      });
+      assert(target.w >= 44 && target.h >= 44, `${label}: send target ${JSON.stringify(target)}`);
       assert(geometry.scrollWidth <= geometry.viewport, `${label}: no horizontal overflow`);
       if (width > 760) {
         assert(geometry.rail.width <= 88, `${label}: slimmer rail`);

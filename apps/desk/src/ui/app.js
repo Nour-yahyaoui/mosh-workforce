@@ -55,50 +55,216 @@ function highlightSql(source) {
   }
   return result + esc(source.slice(end));
 }
+// Display-only lexers. Escape every token; an unfinished string or comment is valid while the
+// model is still streaming a code block, so nothing here may throw or drop text.
+//
+// One generic lexer driven by a per-language rules table: keywords, types, comments and strings
+// are the only categories that matter for reading, and a table makes a new language a data change
+// rather than a new function. HTML and CSS get their own small passes because their structure is
+// not token-by-token — a tag is punctuation, an attribute is a name, a value is a string.
+const LEXERS = {
+  javascript: {
+    keywords: 'as async await break case catch class const continue debugger default delete do else export extends finally for from function get if implements import in instanceof interface let new of return set static super switch this throw try typeof var void while with yield',
+    types: 'any unknown string number boolean bigint symbol object Array Object Promise Map Set JSON Math Date RegExp Error Number String Boolean Function Record Partial Required Readonly Pick Omit',
+    line: '//', block: ['/*', '*/'], quotes: '"\'`',
+  },
+  typescript: null,
+  json: { keywords: 'true false null', types: '', line: '', block: null, quotes: '"' },
+  rust: {
+    keywords: 'as async await break const continue crate dyn else enum extern false fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait true type unsafe use where while',
+    types: 'bool char str String Vec Option Result Some None Ok Err Box usize isize u8 u16 u32 u64 u128 i8 i16 i32 i64 i128 f32 f64',
+    line: '//', block: ['/*', '*/'], quotes: '"', raw: true,
+  },
+  python: {
+    keywords: 'and as assert async await break class continue def del elif else except False finally for from global if import in is lambda None nonlocal not or pass raise return True try while with yield',
+    types: 'int float str bool list dict set tuple bytes object type range len print',
+    line: '#', block: null, quotes: '"\'',
+  },
+  bash: {
+    keywords: 'if then else elif fi for while do done case esac function return local export echo cd exit set unset source',
+    types: '', line: '#', block: null, quotes: '"\'',
+  },
+  sql: {
+    keywords: 'SELECT FROM WHERE AS AND OR NOT NULL TRUE FALSE CREATE ALTER TABLE SCHEMA INDEX UNIQUE ON ADD COLUMN DEFAULT PRIMARY KEY FOREIGN REFERENCES CHECK CONSTRAINT IF EXISTS BEGIN COMMIT ROLLBACK INSERT INTO VALUES UPDATE SET DELETE DROP JOIN LEFT RIGHT INNER OUTER ORDER BY GROUP HAVING LIMIT OFFSET RETURNING DISTINCT WITH ASC DESC CASCADE',
+    types: 'UUID TEXT VARCHAR CHAR BOOLEAN BOOL INTEGER INT BIGINT SMALLINT NUMERIC DECIMAL REAL DOUBLE PRECISION DATE TIMESTAMP TIMESTAMPTZ TIME JSON JSONB BYTEA SERIAL BIGSERIAL',
+    line: '--', block: ['/*', '*/'], quotes: "'\"", sql: true,
+  },
+  toml: { keywords: 'true false', types: '', line: '#', block: null, quotes: '"' },
+  yaml: { keywords: 'true false null yes no on off', types: '', line: '#', block: null, quotes: '"\'', yaml: true },
+  markdown: { keywords: '', types: '', line: '', block: null, quotes: '' },
+  text: null,
+};
+LEXERS.typescript = LEXERS.javascript;
+
+function lexerFor(language) {
+  const key = String(language || '').toLowerCase();
+  const aliases = {
+    js: 'javascript', mjs: 'javascript', cjs: 'javascript', jsx: 'javascript',
+    ts: 'typescript', tsx: 'typescript', rs: 'rust', py: 'python', sh: 'bash', shell: 'bash',
+    pgsql: 'sql', postgres: 'sql', postgresql: 'sql', yml: 'yaml', md: 'markdown',
+  };
+  return LEXERS[aliases[key] || key] || null;
+}
+
+/// Emit a highlighted span. Every branch escapes; no branch trusts the source.
+function tokenSpan(kind, value) {
+  return kind ? `<span class="syntax-${kind}">${esc(value)}</span>` : esc(value);
+}
+
+/// The generic token walk: strings and comments first (they swallow keywords), then numbers,
+/// words and everything else. Written as one pass so a keyword inside a string cannot be coloured.
+function highlightGeneric(source, rules) {
+  // Anchored, non-global: a `g` flag here carries `lastIndex` between the test and the match,
+  // which silently eats the first character of every identifier.
+  const word = /^[A-Za-z_$][\w$]*/;
+  const keywords = new Set(String(rules.keywords || '').split(/\s+/).filter(Boolean));
+  const types = new Set(String(rules.types || '').split(/\s+/).filter(Boolean));
+  const quotes = String(rules.quotes || '');
+  let out = '', i = 0;
+  while (i < source.length) {
+    const rest = source.slice(i);
+    const atLine = rules.line && rest.startsWith(rules.line);
+    const atBlock = rules.block && rest.startsWith(rules.block[0]);
+    if (atLine) {
+      const end = rest.indexOf('\n');
+      const text = end === -1 ? rest : rest.slice(0, end);
+      out += tokenSpan('comment', text); i += text.length; continue;
+    }
+    if (atBlock) {
+      // Block comments nest in Rust (`/* outer /* inner */ still */`), so the scan counts depth
+      // rather than stopping at the first close. An unterminated comment takes the rest, which is
+      // what an editor shows too.
+      const open = rules.block[0], close = rules.block[1];
+      let depth = 0, at = i;
+      while (at < source.length) {
+        if (source.startsWith(open, at)) { depth += 1; at += open.length; continue; }
+        if (source.startsWith(close, at)) {
+          depth -= 1; at += close.length;
+          if (depth === 0) break;
+          continue;
+        }
+        at += 1;
+      }
+      out += tokenSpan('comment', source.slice(i, at)); i = at; continue;
+    }
+    const first = source[i];
+    if (quotes.includes(first)) {
+      let j = i + 1;
+      while (j < source.length) {
+        if (source[j] === '\\') { j += 2; continue; }
+        if (source[j] === first) { j++; break; }
+        j++;
+      }
+      out += tokenSpan('string', source.slice(i, j)); i = j; continue;
+    }
+    if (/\d/.test(first)) {
+      const match = /^\d[\w.]*/.exec(rest);
+      out += tokenSpan('number', match[0]); i += match[0].length; continue;
+    }
+    if (/[A-Za-z_$]/.test(first)) {
+      const match = word.exec(rest);
+      const value = match ? match[0] : first;
+      const kind = keywords.has(rules.sql ? value.toUpperCase() : value) ? 'keyword'
+        : types.has(rules.sql ? value.toUpperCase() : value) || /^[A-Z]/.test(value) ? 'type' : '';
+      out += tokenSpan(kind, value); i += value.length; continue;
+    }
+    out += esc(first); i += 1;
+  }
+  return out;
+}
+
+/// A tag: `<div class="x">`, `</span>`, `<!-- comment -->`. Attributes are named, values are
+/// strings, and the braces are punctuation — which is what makes markup readable at a glance.
+function highlightMarkup(source) {
+  let out = '', i = 0;
+  while (i < source.length) {
+    if (source.startsWith('<!--', i)) {
+      const end = source.indexOf('-->', i + 4);
+      const stop = end === -1 ? source.length : end + 3;
+      out += tokenSpan('comment', source.slice(i, stop)); i = stop; continue;
+    }
+    if (source[i] === '<' && source.startsWith('<!', i)) {
+      const end = source.indexOf('>', i);
+      const stop = end === -1 ? source.length : end + 1;
+      out += tokenSpan('punct', source.slice(i, stop)); i = stop; continue;
+    }
+    if (source[i] === '<') {
+      const end = source.indexOf('>', i);
+      const stop = end === -1 ? source.length : end + 1;
+      const tag = source.slice(i, stop);
+      out += tag.replace(/^(<\/?)([\w:-]*)|([\w:-]+)(=)("[^"]*"|'[^']*')|(\/?>)$|(\s+)/g,
+        (_match, open, name, attr, equals, value, close, space) => {
+          if (open !== undefined) return `<span class="syntax-punct">${esc(open)}</span>${name ? `<span class="syntax-tag">${esc(name)}</span>` : ''}`;
+          if (attr) return `<span class="syntax-attr">${esc(attr)}</span>${esc(equals)}${tokenSpan('string', value)}`;
+          if (close) return `<span class="syntax-punct">${esc(close)}</span>`;
+          return space || esc(_match);
+        });
+      i = stop; continue;
+    }
+    out += esc(source[i]); i += 1;
+  }
+  return out;
+}
+
+/// CSS: selectors, `{ }` blocks, properties, and values. Enough to read a stylesheet fluently.
+function highlightCss(source) {
+  const rules = /(\/\*[\s\S]*?(?:\*\/|$))|("(?:\\.|[^"\\])*(?:"|$)|'(?:\\.|[^'\\])*(?:'|$))|([{};])|(?:^|(?<=[};\n]))\s*(-?[a-zA-Z][a-zA-Z-]*)(\s*:)|(#[0-9a-fA-F]{3,8})|(\b\d+(?:\.\d+)?(?:px|rem|em|%|vh|vw|s|ms)?\b)/g;
+  let out = '', end = 0, match;
+  while ((match = rules.exec(source))) {
+    out += esc(source.slice(end, match.index));
+    if (match[1]) out += tokenSpan('comment', match[1]);
+    else if (match[2]) out += tokenSpan('string', match[2]);
+    else if (match[3]) out += tokenSpan('punct', match[3]);
+    else if (match[4]) out += `<span class="syntax-prop">${esc(match[4])}</span>${esc(match[5])}`;
+    else if (match[6]) out += tokenSpan('number', match[6]);
+    else if (match[7]) out += tokenSpan('number', match[7]);
+    end = rules.lastIndex;
+  }
+  return out + esc(source.slice(end));
+}
+
 // Lightweight display lexer, not a compiler. Escape every token; unfinished
 // strings/comments are valid while the model is streaming a code block.
 function highlightCode(source, language) {
-  if (/^(sql|pgsql|postgres|postgresql)$/i.test(language)) return highlightSql(source);
-  const rust = /^(rs|rust)$/i.test(language);
-  if (!rust && !/^(ts|typescript|tsx)$/i.test(language)) return esc(source);
-  const keywords = new Set((rust
-    ? 'as async await break const continue crate dyn else enum extern false fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait true type unsafe use where while'
-    : 'abstract as async await break case catch class const continue declare default delete do else enum export extends false finally for from function get if implements import in infer instanceof interface is keyof let namespace never new null of private protected public readonly return satisfies set static super switch this throw true try type typeof undefined var void while yield').split(' '));
-  const types = new Set((rust
-    ? 'bool char str String Vec Option Result Some None Ok Err Box usize isize u8 u16 u32 u64 u128 i8 i16 i32 i64 i128 f32 f64'
-    : 'any unknown string number boolean bigint symbol object Array Promise Record Partial Required Readonly Pick Omit').split(' '));
-  const tokens = rust
-    ? /\/\/[^\r\n]*|\/\*|(?:br|cr|r)(#{0,255})"[\s\S]*?(?:"\1|$)|(?:b|c)?"(?:\\[\s\S]|[^"\\])*(?:"|$)|b?'(?:\\(?:u\{[\da-fA-F_]+\}|x[\da-fA-F]{2}|[\s\S])|[^'\\\r\n])'|'[A-Za-z_]\w*|\b\d[\w.]*|\b[A-Za-z_]\w*/g
-    : /\/\/[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$)|"(?:\\[\s\S]|[^"\\])*(?:"|$)|'(?:\\[\s\S]|[^'\\])*(?:'|$)|`(?:\\[\s\S]|[^`\\])*(?:`|$)|\b\d[\w.]*|\b[A-Za-z_$][\w$]*/g;
-  let result = '', end = 0, match;
-  while ((match = tokens.exec(source))) {
-    let value = match[0];
-    if (rust && value === '/*') {
-      // Rust block comments nest; do not interpret their contents as code.
-      let depth = 1, at = tokens.lastIndex;
-      while (depth && at < source.length) {
-        const pair = source.slice(at, at + 2);
-        if (pair === '/*') { depth++; at += 2; }
-        else if (pair === '*/') { depth--; at += 2; }
-        else at++;
-      }
-      value = source.slice(match.index, at); tokens.lastIndex = at;
-    }
-    const kind = value.startsWith('//') || value.startsWith('/*') ? 'comment'
-      : /^(?:(?:br|cr|r)#{0,255}"|[bc]?["']|`)/.test(value) && !(rust && /^'[A-Za-z_]\w*$/.test(value)) ? 'string'
-      : /^\d/.test(value) ? 'number' : keywords.has(value) ? 'keyword'
-      : types.has(value) || /^[A-Z]/.test(value) ? 'type'
-      : /^'/.test(value) || /^\s*[!(]/.test(source.slice(tokens.lastIndex)) ? 'identifier' : '';
-    result += esc(source.slice(end, match.index)) + (kind ? `<span class="syntax-${kind}">${esc(value)}</span>` : esc(value));
-    end = tokens.lastIndex;
+  const key = String(language || '').toLowerCase();
+  if (/^(html?|xhtml|vue|svg)$/.test(key)) return highlightMarkup(source);
+  if (/^(css|scss|less)$/.test(key)) return highlightCss(source);
+  const rules = lexerFor(key);
+  if (!rules) return esc(source);
+  try {
+    return highlightGeneric(source, rules);
+  } catch {
+    // A lexer that fails must never eat the user's code: show it plainly instead.
+    return esc(source);
   }
-  return result + esc(source.slice(end));
+}
+
+// A code block is a producible artifact, not a wall of text. The header says what it is; the
+// actions let a person take it (copy), keep it (download) or — for anything a browser can run —
+// run it: the green button turns this answer's code into workspace files and opens the page in the
+// panel beside the conversation. That button is the difference between reading a generated app and
+// using one.
+const RUNNABLE = new Set(['html', 'htm']);
+function fenceActions(language) {
+  const lang = String(language || '').toLowerCase();
+  const label = typeof fenceLabel === 'function' ? fenceLabel(lang) : esc(lang);
+  const runnable = RUNNABLE.has(lang);
+  return { label, runnable };
 }
 markdown.renderer.rules.fence = (tokens, idx) => {
   const token = tokens[idx];
   const language = token.info.trim().split(/\s+/)[0] || 'text';
-  const label = typeof fenceLabel === 'function' ? fenceLabel(language) : esc(language);
-  return `<div class="code-block"><div class="code-block-header"><span class="code-lang">${esc(label)}</span><div class="code-actions"><button type="button" class="msg-copy-btn" data-copy-code>Copy</button><button type="button" class="msg-copy-btn" data-download-code="${esc(language)}">Save as file</button></div></div><pre tabindex="0" aria-label="${esc(label)} code"><code>${highlightCode(token.content, language)}</code></pre></div>`;
+  const { label, runnable } = fenceActions(language);
+  const code = token.content;
+  const source = attr(code);
+  return `<div class="code-block" data-lang="${attr(language)}">`
+    + `<div class="code-block-header"><span class="code-lang">${esc(label)}</span>`
+    + `<div class="code-actions">`
+    + `<button type="button" class="code-action" data-copy-code data-code="${source}" title="Copy this code">${ICONS['copy'] || ''}<span>Copy</span></button>`
+    + `<button type="button" class="code-action" data-download-code="${esc(language)}" data-code="${source}" title="Save this code as a file">${ICONS['download'] || ''}<span>Save as file</span></button>`
+    + (runnable ? `<button type="button" class="code-run" data-run-code="${source}" title="Write these files to your workspace and open the page">${ICONS['play'] || ''}<span>Run</span></button>` : '')
+    + `</div></div>`
+    + `<pre tabindex="0" aria-label="${esc(label)} code"><code>${highlightCode(code, language)}</code></pre></div>`;
 };
 // Indented code gets the same copy affordance as fenced code, including while
 // a model is still streaming an unfinished fence.
@@ -236,13 +402,18 @@ function updateStreamToolbar() {
   toolbar.hidden= !entry && !work && !pending;
   toolbar.dataset.state=running?'running':work?.failed?'error':'done';
   toolbar.setAttribute('aria-busy',String(running));
-  const label=entry ? entry.networkDone?'Finishing reply — still revealing received content…':entry.visible?'Writing response — job still in progress…':'Thinking — waiting for the first response…' : pending?.text && pending.author?.includes('Neon') ? pending.text : work?.running ? work.label : pending ? 'Agents working — job still in progress…' : work?.label;
+  // "Finishing reply" during the drain is a real state: the text has all arrived and is still
+  // being revealed. The rest says only what is happening, in one word where one word will do.
+  const label=entry ? entry.networkDone?'Finishing reply…':entry.visible?'Replying…':'Thinking…' : pending?.text && pending.author?.includes('Neon') ? pending.text : work?.running ? work.label : pending ? 'Working…' : work?.label;
   const elapsed=work?.running ? ` · ${Math.floor((Date.now()-work.started)/1000)}s` : '';
   $('stream-status').textContent=(running?'':work?.failed?'! ':'✓ ')+(label||'Working…')+elapsed;
   $('reveal-now-btn').hidden=!entry;
   const box=$('messages');
   const away=box.scrollHeight-box.scrollTop-box.clientHeight>80;
   $('jump-latest-btn').textContent=away&&running?'Live work below ↓':'Jump to latest';
+  // A quiet status line above the composer, not a banner: one dot, one sentence, no border
+  // fighting the conversation for attention.
+  toolbar.dataset.streaming = entry ? 'true' : 'false';
 }
 setInterval(updateStreamToolbar,1000);
 $('messages').addEventListener('scroll',updateStreamToolbar,{passive:true});
@@ -559,10 +730,6 @@ function renderActiveChat(forceLatest = false) {
       if (m.run) {
         return `
           <div class="msg assistant" id="msg-${m.id}">
-            <div class="msg-meta">
-              <span class="role-pill">MOSH-DESK · ORCHESTRATOR</span>
-              <span>${fmtTime(m.ts)}</span>
-            </div>
             ${renderRun({ chatId: chat.id, id: m.id }, m.run)}
           </div>`;
       }
@@ -570,22 +737,28 @@ function renderActiveChat(forceLatest = false) {
       const displayedText = live ? live.visible : m.text;
       const isUser = m.role === 'user';
       const copyBtn = m.text && !String(m.id).startsWith('pending-')
-        ? `<div class="message-actions"><button type="button" class="msg-copy-btn" data-copy-message="${messageIndex}" aria-label="${isUser ? 'Copy message' : 'Copy response'}">${ICONS['copy'] || ''} ${isUser ? 'Copy message' : 'Copy response'}</button></div>`
+        ? `<div class="message-actions"><button type="button" class="msg-copy-btn" data-copy-message="${messageIndex}" aria-label="${isUser ? 'Copy message' : 'Copy response'}">${ICONS['copy'] || ''} Copy</button></div>`
         : '';
       const bodyHtml =
         m.status === 'streaming' && !displayedText
-          ? '<div class="bubble work-placeholder"><div class="typing" aria-hidden="true"><span></span><span></span><span></span></div><span>Thinking · preparing a response…</span><div class="work-skeleton" aria-hidden="true"><i></i><i></i><i></i></div></div>'
+          ? `<div class="bubble work-placeholder">
+              <div class="work-placeholder-line"><div class="typing" aria-hidden="true"><span></span><span></span><span></span></div><span>Thinking…</span></div>
+              <div class="work-skeleton" aria-hidden="true"><i></i><i></i><i></i></div>
+            </div>`
           : isUser
             ? `<div class="bubble">${esc(m.text)}</div>`
             : `<div class="bubble">${renderMarkdown(displayedText)}</div>`;
       return `
         <div class="msg ${isUser ? 'user' : 'assistant'}" id="msg-${m.id}" aria-busy="${m.status === 'streaming'}">
           <div class="msg-meta">
-            <span class="role-pill">${esc(m.author || (isUser ? 'YOU' : 'MOSH BRAIN'))}</span>
-            <span>${fmtTime(m.ts)}</span>${m.status === 'sending' ? '<span class="delivery-state">Sending…</span>' : m.role === 'user' && m.status === 'error' ? '<span class="delivery-state">Not confirmed</span>' : ''}
+            <span class="msg-author">${esc(isUser ? 'You' : (m.author || 'Mosh'))}</span>
+            <span class="msg-time">${fmtTime(m.ts)}</span>
+            ${m.status === 'sending' ? '<span class="delivery-state">Sending…</span>' : m.role === 'user' && m.status === 'error' ? '<span class="delivery-state">Not confirmed</span>' : ''}
+            ${!isUser && m.status === 'streaming' ? '<span class="msg-streaming" aria-hidden="true"></span>' : ''}
+            ${m.status === 'error' ? '<span class="delivery-state">· needs attention</span>' : ''}
           </div>
+          ${m.interaction?.outcome === 'success' ? '<div class="message-work-state work-success">✓ SQL transaction committed</div>' : ''}
           ${skillBadges ? `<div class="skill-chips">${skillBadges}</div>` : ''}
-          ${!isUser && m.status === 'streaming' ? '<div class="message-work-state"><span class="work-orbit" aria-hidden="true"></span> In progress · ' + (displayedText ? 'working / writing' : 'thinking') + '</div>' : m.interaction?.outcome === 'success' ? '<div class="message-work-state work-success">✓ SQL transaction committed</div>' : m.status === 'error' ? '<div class="message-work-state work-error">! Needs attention</div>' : ''}
           ${bodyHtml}
           ${renderNeonChatInteraction(m, chat)}
           ${copyBtn}
@@ -677,7 +850,7 @@ async function sendMessage() {
     }
     const response=await fetch(`/api/desk/chats/${encodeURIComponent(chatId)}/send`,{
       method:'POST',headers:{'Content-Type':'application/json','X-Mosh-Neon-Intent':'user-granted'},
-      body:JSON.stringify({message:text,skill_ids:skillIds}),
+      body:JSON.stringify({message:text,skill_ids:skillIds,mode:selectedMode()}),
     });
     const data=await response.json();
     if (!response.ok) throw new Error(data.error||'Could not send your message');
@@ -709,7 +882,7 @@ async function streamDirectBrainChat(chatId, assistantMsgId, message, skillIds) 
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       assistant_msg_id: assistantMsgId, message, skill_ids: skillIds,
-      role: tierSelected() ? 'coding' : 'thinking',
+      role: selectedMode() === 'build' ? 'coding' : 'thinking',
     }),
   });
   if (!resp.ok || !resp.body) throw new Error('Chat HTTP ' + resp.status);
@@ -987,37 +1160,167 @@ $('create-project-btn').addEventListener('click',async()=>{
 });
 async function loadFilesTab(autoOpenKey) {
   loadProjectWorkspace();
-  const r = await fetch('/api/desk/all-files');
-  const j = await r.json();
-  const items = j.files || [];
-  $('files-list').innerHTML = items.length
-    ? items
-        .map(
-          (f) => `
-        <button class="list-item" onclick="openAnyFile('${esc(f)}')">
-          <div class="li-head"><span class="li-name">${esc(f)}</span></div>
-        </button>`
-        )
-        .join('')
-    : '<div class="chat-list-empty">No files yet. Upload a skill or run a build in Chat!</div>';
+  const [treeResponse, allResponse] = await Promise.all([
+    fetch('/api/desk/workspace'),
+    fetch('/api/desk/all-files'),
+  ]);
+  const tree = await treeResponse.json();
+  const all = await allResponse.json();
+  const chats = tree.chats || [];
+  STATE.workspaceTree = tree;
+  $('files-count').textContent = tree.file_count
+    ? `${tree.file_count} file${tree.file_count === 1 ? '' : 's'}`
+    : '';
+
+  // A tree, because that is the shape of the thing: a conversation holds projects, a project
+  // holds the files one answer produced. Folders remember being open, so coming back to the tab
+  // lands where the person left off instead of collapsing everything again.
+  const open = workspaceOpenFolders();
+  const branch = (node, depth) => {
+    const id = node.key || node.name;
+    const expanded = open.has(id);
+    return `<li class="tree-node" data-depth="${depth}">
+      <div class="tree-row tree-folder ${expanded ? 'is-open' : ''}" data-tree-toggle="${attr(id)}" role="button" tabindex="0">
+        <span class="tree-caret" aria-hidden="true">${ICONS['chevron-right'] || ''}</span>
+        <span class="tree-icon" aria-hidden="true">${ICONS['folder'] || ''}</span>
+        <span class="tree-name">${esc(node.name)}</span>
+        <span class="tree-meta">${node.files.length}</span>
+      </div>
+      <ul class="tree-children" ${expanded ? '' : 'hidden'}>
+        ${node.files.map((file) => `
+          <li class="tree-node" data-depth="${depth + 1}">
+            <div class="tree-row tree-file ${PREVIEW.file === file.key ? 'is-selected' : ''}">
+              <span class="tree-icon lang-${attr(file.lang)}" aria-hidden="true">${ICONS['file-text'] || ''}</span>
+              <button type="button" class="tree-name tree-open" data-open-file="${attr(file.key)}" title="Open ${attr(file.name)}">${esc(file.name)}</button>
+              <span class="tree-actions">
+                ${file.lang === 'html' ? `<button type="button" class="tree-run" data-preview-file="${attr(file.key)}" title="Preview ${attr(file.name)}">${ICONS['play'] || ''}</button>` : ''}
+              </span>
+            </div>
+          </li>`).join('')}
+      </ul>
+    </li>`;
+  };
+
+  const workspaceHtml = chats.map((chat) => `<li class="tree-node" data-depth="0">
+    <div class="tree-row tree-chat ${open.has('chat:' + chat.name) ? 'is-open' : ''}" data-tree-toggle="chat:${attr(chat.name)}" role="button" tabindex="0">
+      <span class="tree-caret" aria-hidden="true">${ICONS['chevron-right'] || ''}</span>
+      <span class="tree-icon" aria-hidden="true">${ICONS['message-circle'] || ''}</span>
+      <span class="tree-name">${esc(chatTitleFor(chat.name))}</span>
+      <span class="tree-meta">${chat.projects.reduce((n, p) => n + p.files.length, 0) + chat.loose_files.length}</span>
+    </div>
+    <ul class="tree-children" ${open.has('chat:' + chat.name) ? '' : 'hidden'}>
+      ${chat.projects.map((project) => branch(project, 1)).join('')}
+      ${chat.loose_files.length ? branch({ name: 'Loose files', key: `loose:${chat.name}`, files: chat.loose_files }, 1) : ''}
+    </ul>
+  </li>`).join('');
+
+  const skills = (all.files || []).filter((key) => key.startsWith('skill:'));
+  const brainFiles = (all.files || []).filter((key) => key.startsWith('brain:')).length;
+  $('files-list').innerHTML = chats.length || skills.length
+    ? `<ul class="file-tree">${workspaceHtml}</ul>`
+      + (skills.length ? `<div class="tree-section-label">Skills</div><ul class="file-tree">${skills.map((key) => `
+        <li class="tree-node" data-depth="0"><div class="tree-row tree-file">
+          <span class="tree-icon lang-markdown" aria-hidden="true">${ICONS['file-text'] || ''}</span>
+          <button type="button" class="tree-name tree-open" data-open-file="${attr(key)}">${esc(skillName(key))}</button>
+        </div></li>`).join('')}</ul>` : '')
+      + (brainFiles ? `<p class="hint tree-note">${brainFiles} file(s) on Mosh Brain.</p>` : '')
+    : '<div class="chat-list-empty">No files yet. Ask for a page, then press <strong>Run</strong> on its code block.</div>';
   if (autoOpenKey) openAnyFile(autoOpenKey);
 }
 
+/// The conversation title for a chat folder, when the folder name is an id nobody recognises.
+function chatTitleFor(name) {
+  const chat = STATE.chats.find((c) => c.id === name);
+  return chat?.title || name;
+}
+
+function skillName(key) {
+  const raw = key.slice('skill:'.length);
+  return raw.includes('_') ? raw.slice(raw.indexOf('_') + 1) : raw;
+}
+
+function workspaceOpenFolders() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('mosh-desk-open-folders') || '[]');
+    return new Set(Array.isArray(saved) ? saved : []);
+  } catch { return new Set(); }
+}
+
+function toggleWorkspaceFolder(id) {
+  const open = workspaceOpenFolders();
+  if (open.has(id)) open.delete(id); else open.add(id);
+  try { localStorage.setItem('mosh-desk-open-folders', JSON.stringify([...open])); } catch {}
+  const row = document.querySelector(`[data-tree-toggle="${id.replace(/"/g, '')}"]`);
+  const list = row?.parentElement?.querySelector(':scope > .tree-children');
+  if (list) list.hidden = !open.has(id);
+  row?.classList.toggle('is-open', open.has(id));
+}
+
+$('files-list').addEventListener('click', (event) => {
+  const toggle = event.target.closest('[data-tree-toggle]');
+  if (toggle) { toggleWorkspaceFolder(toggle.dataset.treeToggle); return; }
+  const preview = event.target.closest('[data-preview-file]');
+  if (preview) {
+    event.stopPropagation();
+    openPreview(preview.dataset.previewFile, preview.dataset.previewFile.split('/').pop());
+    return;
+  }
+  const file = event.target.closest('[data-open-file]');
+  if (file) { openProducedFile(file.dataset.openFile); }
+});
+// A file can arrive while the tab is open — a run finishing, a green button pressed in the panel.
+// The button is the honest way to see it; nothing polls.
+$('workspace-refresh')?.addEventListener('click', () => loadFilesTab());
+$('files-list').addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' && event.key !== ' ') return;
+  const row = event.target.closest('[role="button"]');
+  if (!row) return;
+  event.preventDefault();
+  row.click();
+});
+
+/// A produced page opens in the panel beside the conversation, where it runs; anything else lands
+/// in the reader, where its text is the point.
+function openProducedFile(key) {
+  const name = String(key).split('/').pop();
+  if (/^workspace:.+\.html?$/i.test(String(key)) && typeof openPreview === 'function') {
+    // The key may not carry the source prefix (the Files tab sends it without one, the run cards
+    // send it with), and a page with no preview URL would be shown as source. So the prefix is
+    // added rather than assumed, and the sentence the route returns is what the panel displays.
+    openPreview(key.startsWith('workspace:') ? key : 'workspace:' + key, name);
+    return;
+  }
+  openAnyFile(key);
+}
+window.openProducedFile = openProducedFile;
+
 window.openAnyFile = async function(key) {
-  $('file-title').textContent = key;
+  // The name, not the storage key: what a person calls the file is the last segment.
+  const name = String(key).split('/').pop();
+  $('file-title').textContent = name;
+  $('file-meta').textContent = key.startsWith('workspace:') ? key.slice('workspace:'.length) : key;
   const view = $('file-content');
   view.textContent = 'Loading…';
   view.className = 'reply';
+  $('file-preview-btn').hidden = true;
   if (key.startsWith('workspace:') || key.startsWith('skill:')) {
     const r = await fetch('/api/desk/local-file?key=' + encodeURIComponent(key));
     const j = await r.json();
-    view.textContent = j.content || j.error || '';
-  } else {
-    const name = key.replace(/^brain:/, '');
-    const r = await fetch('/api/desk/brain-proxy/file?name=' + encodeURIComponent(name));
-    const j = await r.json();
-    view.textContent = j.content || j.error || '';
+    if (!r.ok) { view.textContent = j.error || 'This file could not be read.'; return; }
+    // Coloured by the same lexer as a reply, so a file reads the same wherever it is opened.
+    view.innerHTML = `<pre class="file-code"><code>${highlightCode(j.content || '', name)}</code></pre>`;
+    if (j.preview_url && /\.html?$/i.test(name)) {
+      const button = $('file-preview-btn');
+      button.hidden = false;
+      button.onclick = () => openPreview(key, name);
+      button.innerHTML = `${ICONS['play'] || ''}<span>Open preview</span>`;
+    }
+    return;
   }
+  const remote = key.replace(/^brain:/, '');
+  const r = await fetch('/api/desk/brain-proxy/file?name=' + encodeURIComponent(remote));
+  const j = await r.json();
+  view.innerHTML = `<pre class="file-code"><code>${highlightCode(j.content || j.error || '', name)}</code></pre>`;
 };
 
 // ---- Activity & Usage & Settings ------------------------------------------
@@ -1183,7 +1486,54 @@ function resizeChatInput() {
   input.style.height = Math.min(input.scrollHeight, limit) + 'px';
 }
 $('chat-input').addEventListener('input', resizeChatInput);
+
+// ---- Running a code block -------------------------------------------------
+//
+// The green button on a page block does the thing a person actually wants: it writes this answer's
+// files to the workspace and opens the page in the panel, where its stylesheet and script are
+// served beside it. It is the same path a run's files take — the server names and saves them — so
+// there is one writer, one layout, and one place a bug can live.
+async function runCodeBlock(button) {
+  const chat = STATE.chats.find((c) => c.id === STATE.activeChatId);
+  const message = chat?.messages.findLast((m) => m.role === 'assistant');
+  if (!message) { notify('Open the answer you want to run first.'); return; }
+  const task = lastUserText(chat) || chat.title || 'answer';
+  const label = button.querySelector('span');
+  const original = label ? label.textContent : '';
+  button.disabled = true;
+  if (label) label.textContent = 'Writing…';
+  button.classList.add('is-running');
+  try {
+    const response = await fetch(`/api/desk/chats/${encodeURIComponent(chat.id)}/materialise`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message_id: message.id, task }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Could not write the files');
+    const files = data.files || [];
+    const page = files.find((file) => file.lang === 'html');
+    if (!page) { notify('This answer has no page to run.'); return; }
+    await openPreview(`workspace:${page.name}`, page.name.split('/').pop());
+    if (label) label.textContent = 'Opened';
+    await loadFilesTab();
+  } catch (error) {
+    notify('Could not run this block: ' + error.message);
+    if (label) label.textContent = original;
+  } finally {
+    button.disabled = false;
+    button.classList.remove('is-running');
+    setTimeout(() => { if (button.isConnected && label) label.textContent = original; }, 2200);
+  }
+}
+
+/// The most recent thing the person asked for — the honest name for the folder a click produces.
+function lastUserText(chat) {
+  return chat?.messages.findLast((m) => m.role === 'user')?.text || '';
+}
+
 $('messages').addEventListener('click', (event) => {
+  const runButton = event.target.closest('[data-run-code]');
+  if (runButton) { runCodeBlock(runButton); return; }
   const download=event.target.closest('[data-download-code]');
   if (download) {
     const language=download.dataset.downloadCode.toLowerCase();
@@ -1334,6 +1684,8 @@ function renderLanguagePicker(language = uiLanguage()) {
     button.classList.toggle('active', chosen);
   }
   picker.dir = uiDirection(language);
+  // The mode switch is translated too, and it is not part of the picker's DOM.
+  paintModeSwitch(language);
 }
 
 document.addEventListener('click', (event) => {
@@ -1345,27 +1697,74 @@ document.addEventListener('click', (event) => {
 document.documentElement.lang = uiLanguage();
 document.documentElement.dir = uiDirection();
 
-// ---- Tier control ---------------------------------------------------------
-// The message goes to "planning" or "coding". Coding is heavy work (code, diffs,
-// refactors) and is metered per day; the meter is shown before it runs out, not after.
-function tierSelected() {
-  return $('tier-toggle')?.getAttribute('aria-pressed') === 'true';
+// ---- Plan or build --------------------------------------------------------
+//
+// One question, answered before the message is sent, because it changes what comes back:
+//
+//   Plan  — answer in words. A plan, an explanation, a review. No agent, no download, no prompt.
+//   Build — build it. Mosh may plan specialists, and asks before it downloads or spends a request.
+//
+// The switch is not a model tier. The tier still exists and still decides which provider answers;
+// it is chosen by the desk from the mode, so a person never has to know what a tier is to get a
+// plan instead of an install dialog.
+function selectedMode() {
+  const active = [...document.querySelectorAll('.mode-option')].find(
+    (button) => button.getAttribute('aria-pressed') === 'true',
+  );
+  return active?.dataset.mode === 'build' ? 'build' : 'plan';
 }
 
-function renderTierToggle(lang = uiLanguage()) {
-  const toggle = $('tier-toggle'), label = $('tier-label');
-  if (!toggle || !label) return;
-  const coding = tierSelected();
-  toggle.setAttribute('aria-pressed', coding ? 'true' : 'false');
-  toggle.title = coding ? uiText('tier.heavy_title', lang) : uiText('tier.planning_title', lang);
-  label.textContent = coding ? uiText('tier.coding_label', lang) : uiText('tier.planning_label', lang);
-  label.dir = uiDirection(lang);
+const MODE_KEYS = { plan: 'mode.plan', build: 'mode.build' };
+const MODE_HINT_KEYS = { plan: 'mode.plan_hint', build: 'mode.build_hint' };
+
+/// Paint the switch from state. Called on load, on click, and whenever the language changes, so
+/// the labels can never drift into a half-translated state.
+function paintModeSwitch(lang) {
+  const active = selectedMode();
+  const language = lang || uiLanguage();
+  document.querySelectorAll('.mode-option').forEach((button) => {
+    const mode = button.dataset.mode === 'build' ? 'build' : 'plan';
+    button.setAttribute('aria-pressed', mode === active ? 'true' : 'false');
+    button.textContent = uiText(MODE_KEYS[mode], language);
+    button.title = uiText(MODE_HINT_KEYS[mode], language);
+    button.dir = uiDirection(language);
+  });
+}
+
+function setMode(mode, language = uiLanguage()) {
+  const next = mode === 'build' ? 'build' : 'plan';
+  document.querySelectorAll('.mode-option').forEach((button) => {
+    button.setAttribute('aria-pressed', button.dataset.mode === next ? 'true' : 'false');
+  });
+  try { localStorage.setItem('mosh-desk-mode', next); } catch {}
+  paintModeSwitch(language);
+  renderTierToggle();
+  // The picker repaints the mode switch too, so it is given the same language — otherwise the
+  // second paint would quietly fall back to the browser's own.
+  renderLanguagePicker(language);
+  if (next === 'build') loadQuota();
+  return next;
+}
+
+/// Build is the heavy tier; plan is not. Kept as a function because the stream call asks it.
+function tierSelected() {
+  return selectedMode() === 'build';
+}
+
+function renderTierToggle() {
+  // The build mode is metered, so the meter belongs to it. In plan mode it is hidden, because a
+  // plan does not spend the allowance.
+  const meter = $('tier-meter');
+  if (meter) meter.hidden = selectedMode() !== 'build' || meter.dataset.available !== 'true';
 }
 
 function renderTierMeter(quota, lang = uiLanguage()) {
   const wrap = $('tier-meter'), fill = $('tier-meter-fill'), text = $('tier-meter-text');
   if (!wrap || !fill || !text || !quota) return;
-  wrap.hidden = false;
+  // Only meaningful in build mode: a plan does not spend the coding allowance, so showing the
+  // meter there would imply it does.
+  wrap.dataset.available = 'true';
+  wrap.hidden = selectedMode() !== 'build';
   fill.style.width = Math.max(0, Math.min(100, quota.percent_used || 0)) + '%';
   const left = quota.remaining ?? 0;
   text.textContent = left > 0
@@ -1387,14 +1786,14 @@ async function loadQuota() {
 }
 
 fetchDeskState().catch(() => { renderActiveChat(); notify('Could not load your workspace. Check the connection in Settings.'); });
-renderTierToggle();
-$('tier-toggle')?.addEventListener('click', () => {
-  const next = !tierSelected();
-  $('tier-toggle').setAttribute('aria-pressed', next ? 'true' : 'false');
-  renderTierToggle();
-  renderLanguagePicker();
-  if (next) loadQuota();
-  notify(next ? uiText('tier.coding_on') : uiText('tier.planning_on'));
+let startMode = 'plan';
+try { startMode = localStorage.getItem('mosh-desk-mode') === 'build' ? 'build' : 'plan'; } catch {}
+setMode(startMode);
+document.querySelectorAll('.mode-option').forEach((button) => {
+  button.addEventListener('click', () => {
+    if (selectedMode() === button.dataset.mode) return;
+    setMode(button.dataset.mode);
+  });
 });
 checkBrainHealth();
 setInterval(checkBrainHealth, 30000);

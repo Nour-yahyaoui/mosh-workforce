@@ -41,17 +41,24 @@ function fenceLabel(language) {
 }
 
 /// Files a run produced, as a list a person can act on.
+///
+/// A produced app is usually a page and the two files it needs. The page gets the green button
+/// because a page is the thing that runs; the stylesheet and script get a quiet row, because
+/// pressing "run" on a stylesheet is not a thing anyone wants to do.
 function artifactChips(artifacts, runId) {
   if (!artifacts || !artifacts.length) return '';
   const items = artifacts.map((file) => {
     const name = String(file.name || '').split('/').pop() || 'file';
     const previewable = file.lang === 'html';
-    return `<li>
-      <span class="artifact-name">${ICONS['file-text'] || ''}${esc(name)}</span>
-      <span class="artifact-actions">
-        ${previewable ? `<button type="button" class="artifact-btn" data-preview-run="${attr(runId)}" data-preview-file="${attr(file.name)}">${esc(runText('preview.title'))}</button>` : ''}
-        <button type="button" class="artifact-btn" data-open-file="workspace:${attr(file.name)}">${esc(runText('preview.open'))}</button>
-      </span>
+    const size = typeof file.size === 'number' ? formatBytes(file.size) : '';
+    return `<li class="artifact-row">
+      <span class="artifact-icon lang-${attr(file.lang)}">${ICONS['file-text'] || ''}</span>
+      <button type="button" class="artifact-name" data-open-file="workspace:${attr(file.name)}">
+        ${esc(name)}${size ? `<span class="artifact-size">${esc(size)}</span>` : ''}
+      </button>
+      ${previewable
+        ? `<button type="button" class="artifact-run" data-preview-run="${attr(runId)}" data-preview-file="${attr(file.name)}">${ICONS['play'] || ''}<span>Preview</span></button>`
+        : `<span class="artifact-actions"><button type="button" class="artifact-btn" data-open-file="workspace:${attr(file.name)}">${esc(runText('preview.open'))}</button></span>`}
     </li>`;
   });
   return `<div class="artifacts">
@@ -60,33 +67,59 @@ function artifactChips(artifacts, runId) {
   </div>`;
 }
 
-/// The number of steps that ran, and what produced them — one line, closed by default.
+/// Bytes as a person reads them. A page is 8 KB, not 8192 B.
+function formatBytes(size) {
+  if (!Number.isFinite(size) || size < 0) return '';
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(size < 10240 ? 1 : 0)} KB`;
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/// The steps that ran, folded into one line a person can ignore.
 ///
-/// `summary` is a short log of what the run did; when it is missing the line still reports the
-/// count, because the count is the honest part.
+/// The old card showed every mechanic name of every agent while the run was still going, which is
+/// a machine describing itself. What is useful afterwards is: how many steps, what each did, and
+/// whether any failed — so the line says the count and the details are one click away.
 function traceDetails(run) {
   const agents = run.agents || [];
   if (!agents.length) return '';
   const failed = agents.filter((agent) => agent.status === 'error').length;
   const running = agents.filter((agent) => agent.status === 'running').length;
+  const skipped = agents.filter((agent) => agent.status === 'skipped').length;
   const n = agents.length;
   const steps = runText(n === 1 ? 'run.step_one' : 'run.step_many', { n });
   const label = running
     ? runText('run.steps_running', { steps, n: running })
     : failed
       ? runText('run.steps_failed', { steps, n: failed })
-      : steps;
+      : skipped && skipped === n
+        ? runText('run.status_not_run')
+        : steps;
   const rows = agents
     .map((agent) => {
       const mark = agent.status === 'done' ? 'ok' : agent.status === 'error' ? 'error' : agent.status === 'running' ? 'run' : 'wait';
+      const name = esc(agent.name || agent.id);
+      // The agent's own words, when it has any. A step that produced nothing says so quietly
+      // instead of showing an empty box.
+      const body = agent.output
+        ? renderMarkdown(agent.output)
+        : `<p class="hint">${esc(runText(agent.status === 'skipped' ? 'run.skipped' : 'run.no_output_yet'))}</p>`;
       return `<details class="trace-step trace-${mark}">
-        <summary><span class="trace-dot" aria-hidden="true"></span>${esc(agent.name || agent.id)}<span class="trace-role">${esc(agent.role || '')}</span></summary>
-        <div class="trace-output">${agent.output ? renderMarkdown(agent.output) : `<p class="hint">${esc(runText('run.no_output_yet'))}</p>`}</div>
+        <summary><span class="trace-dot" aria-hidden="true"></span><span class="trace-name">${name}</span><span class="trace-role">${esc(agent.role || '')}</span></summary>
+        <div class="trace-output">${body}</div>
       </details>`;
     })
     .join('');
   const answered = typeof run.answered_agents === 'number' ? run.answered_agents : null;
-  const status = run.stage === 'ready' && answered === 0 ? runText('run.status_not_run') : (run.stage || '');
+  // Say the stage in a word instead of the machine's own vocabulary (`merging`, `proposal`).
+  const stageKey = {
+    proposal: 'run.status_working', downloading: 'run.status_working', running: 'run.status_working',
+    merging: 'run.status_working', ready: 'run.status_done', cancelled: 'run.status_stopped',
+    error: 'run.status_failed',
+  }[run.stage];
+  const status = run.stage === 'ready' && answered === 0
+    ? runText('run.status_not_run')
+    : stageKey ? runText(stageKey) : '';
   return `<details class="trace">
     <summary><span class="trace-caret" aria-hidden="true"></span>${esc(label)}<span class="trace-when">${esc(status)}</span></summary>
     <div class="trace-body">${rows}</div>
@@ -119,17 +152,30 @@ function renderRun(msg, run) {
   </div>`;
 }
 
-/// A run that genuinely needs the person's permission — one sentence and two buttons.
+/// A run that genuinely needs the person's agreement — said as three things, in order:
+/// what will be downloaded, where it goes, and what will happen after. The old bar said "download
+/// and run 3 agents", which is a sentence about our architecture; this is a sentence about the
+/// person's machine.
+///
+/// Two buttons, and the safe one is the default: nothing leaves this step without a press, and
+/// "Not now" costs nothing.
 function decisionBar(msg, run) {
   const chatId = msg.chatId || STATE.activeChatId;
-  const count = (run.missing_agents || []).length;
-  const what = runText(
-    count ? (count === 1 ? 'decision.missing_one' : 'decision.missing_many') : 'decision.heavy',
-    { n: count },
-  );
+  const missing = run.missing_agents || [];
+  const count = missing.length;
+  const names = missing.slice(0, 3).map((id) => `<code>${esc(id)}</code>`).join(', ')
+    + (count > 3 ? ` +${count - 3}` : '');
+  const rows = count
+    ? `<p>${esc(runText(count === 1 ? 'decision.ask_one' : 'decision.ask_many', { n: count })).replace('{agents}', names)}</p>
+       <ul class="decision-facts">
+         <li>${ICONS['download'] || ''}<span>${esc(runText('decision.fact_download'))}</span></li>
+         <li>${ICONS['folder'] || ''}<span>${esc(runText('decision.fact_folder'))}</span></li>
+         <li>${ICONS['shield'] || ''}<span>${esc(runText('decision.fact_nothing'))}</span></li>
+       </ul>`
+    : `<p>${esc(runText('decision.heavy'))}</p>`;
   const label = runText(count ? 'decision.download_run' : 'decision.run');
-  return `<div class="decision">
-    <p>${esc(what)}</p>
+  return `<div class="decision" role="group" aria-label="${attr(label)}">
+    ${rows}
     <div class="decision-actions">
       <button type="button" class="btn-primary" data-approve-run="${attr(chatId)}" data-run-id="${attr(run.id)}">${esc(label)}</button>
       <button type="button" class="btn-quiet" data-cancel-run="${attr(chatId)}" data-run-id="${attr(run.id)}">${esc(runText('decision.cancel'))}</button>
@@ -159,6 +205,9 @@ async function openPreview(fileKey, label) {
   el.title.textContent = name;
   el.meta.textContent = fileKey;
   el.panel.hidden = false;
+  const grip = $('preview-resizer');
+  if (grip) grip.hidden = false;
+  applyPreviewWidth();
   document.querySelector('.chat-main')?.classList.add('preview-open');
   PREVIEW.open = true;
   PREVIEW.file = fileKey;
@@ -195,6 +244,8 @@ function closePreview() {
   PREVIEW.file = null;
   if (!el.panel) return;
   el.panel.hidden = true;
+  const grip = $('preview-resizer');
+  if (grip) grip.hidden = true;
   if (el.frame) { el.frame.removeAttribute('srcdoc'); el.frame.removeAttribute('src'); }
   setPreviewWide(false);
   document.querySelector('.chat-main')?.classList.remove('preview-open');
@@ -244,6 +295,74 @@ document.addEventListener('click', (event) => {
   if (target.id === 'preview-close') closePreview();
   if (target.id === 'preview-wide') togglePreviewWide();
 });
+
+// ---- A panel a person can size -------------------------------------------
+//
+// A preview is for looking at an app, and how much room an app needs is not something the desk can
+// guess: it depends on the page, the screen and what is being compared beside it. So the split is
+// draggable, remembered per device, and keyboard-adjustable — a divider that only responds to a
+// mouse is a divider half the people cannot use.
+const PREVIEW_WIDTH_KEY = 'mosh-desk-preview-width';
+const PREVIEW_MIN = 320;
+
+function previewWidth() {
+  const saved = Number(localStorage.getItem(PREVIEW_WIDTH_KEY));
+  return Number.isFinite(saved) && saved >= PREVIEW_MIN ? saved : 0;
+}
+
+function applyPreviewWidth() {
+  const panel = $('preview-panel');
+  if (!panel) return;
+  const width = previewWidth();
+  if (width) panel.style.width = `${width}px`;
+  else panel.style.width = '';
+}
+
+function setPreviewWidth(px) {
+  const panel = $('preview-panel');
+  if (!panel || panel.classList.contains('wide')) return;
+  const max = Math.max(PREVIEW_MIN, window.innerWidth - 360);
+  const width = Math.min(Math.max(Math.round(px), PREVIEW_MIN), max);
+  panel.style.width = `${width}px`;
+  try { localStorage.setItem(PREVIEW_WIDTH_KEY, String(width)); } catch {}
+}
+
+(function wirePreviewResizer() {
+  const grip = $('preview-resizer');
+  if (!grip) return;
+  let dragging = false;
+  const onMove = (event) => {
+    if (!dragging) return;
+    const point = event.touches ? event.touches[0] : event;
+    setPreviewWidth(window.innerWidth - point.clientX);
+  };
+  const stop = () => {
+    dragging = false;
+    grip.classList.remove('is-dragging');
+    document.body.classList.remove('is-resizing');
+  };
+  grip.addEventListener('pointerdown', (event) => {
+    dragging = true;
+    grip.classList.add('is-dragging');
+    document.body.classList.add('is-resizing');
+    grip.setPointerCapture?.(event.pointerId);
+    event.preventDefault();
+  });
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', stop);
+  window.addEventListener('pointercancel', stop);
+  // Arrow keys move the divider; Home restores the default. The step is small enough to aim.
+  grip.addEventListener('keydown', (event) => {
+    const panel = $('preview-panel');
+    if (!panel) return;
+    const current = panel.getBoundingClientRect().width;
+    const steps = { ArrowLeft: 24, ArrowRight: -24, Home: -Infinity };
+    if (!(event.key in steps)) return;
+    event.preventDefault();
+    setPreviewWidth(event.key === 'Home' ? 0 : current + steps[event.key]);
+  });
+  window.addEventListener('resize', () => { if (PREVIEW.open) applyPreviewWidth(); });
+})();
 
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && PREVIEW.open) closePreview();

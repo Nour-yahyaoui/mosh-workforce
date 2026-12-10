@@ -46,6 +46,13 @@ const ICONS_LIST: &[&str] = &[
     "eye",
     "maximize-2",
     "minimize-2",
+    "download",
+    "external-link",
+    "file-code",
+    "git-branch",
+    "loader",
+    "chevrons-up-down",
+    "panel-right",
 ];
 
 fn ic(name: &str) -> String {

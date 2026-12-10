@@ -13,6 +13,9 @@ export async function verifyProjectFolder(page) {
   const releaseWorkspace = await takeRoute(page,'**/api/desk/chats/'+id+'/workspace',handler);
   try {
     await page.evaluate((id)=>{STATE.chats=[{id,title:'Project test',messages:[]}];STATE.activeChatId=id;switchTab('files');},id);
+    // The project note lives inside the tree's "Project folder" disclosure, folded by default, so
+    // it is opened before it is read — the same click a person makes.
+    await page.locator('.workspace-project > summary').click();
     await page.locator('#project-workspace-status').filter({hasText:'No project folder linked'}).waitFor();
     assert.equal(creates,0,'opening Files never creates a project');
     page.once('dialog',(dialog)=>dialog.dismiss());
