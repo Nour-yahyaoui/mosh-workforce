@@ -38,6 +38,19 @@ impl Hosts {
     /// concrete address). `declared` is the comma-separated `MOSH_ALLOWED_HOSTS`, each entry a
     /// bare host name or `host:port`.
     pub fn new(bind: &str, port: u16, declared: &str) -> Self {
+        Self::with_builtins(bind, port, declared, true)
+    }
+
+    /// [`Hosts::new`], with the built-in deployment names optionally included.
+    ///
+    /// `include_deployment` exists so a test can describe a deployment without depending on the
+    /// environment of the machine running the suite; production passes `true` through `new`.
+    pub fn with_builtins(
+        bind: &str,
+        port: u16,
+        declared: &str,
+        include_deployment: bool,
+    ) -> Self {
         let bind = bind.trim();
         let loopback = super::profile::is_loopback_bind(bind);
 
@@ -74,6 +87,20 @@ impl Hosts {
 
         for entry in declared.split(',') {
             push(entry.to_string());
+        }
+
+        // The address this build is deployed at, so a fresh hosted instance answers to its own
+        // name without the operator restating it. Host and Origin are two different lists and
+        // both have to contain it: naming the origin alone leaves a server that sends CORS
+        // permission and then refuses the request with 421 for its own hostname.
+        let builtins = include_deployment
+            && super::deployment::builtins_enabled(|name| std::env::var(name).ok());
+        if builtins {
+            for origin in super::deployment::BUILTIN_ORIGINS {
+                if let Ok(parsed) = super::Origin::parse(origin) {
+                    push(parsed.host().to_string());
+                }
+            }
         }
 
         Self { allowed, loopback }

@@ -140,6 +140,24 @@ fn the_permitted_names_are_listed_for_the_log_line() {
     });
 }
 
+#[test]
+fn a_hosted_instance_answers_to_its_own_deployed_name() {
+    // Origin and Host are two lists, and a deployment needs the name in both. Allowing the
+    // origin alone produces a server that sends CORS permission and then answers 421 to its own
+    // hostname — which looks exactly like a broken sign-in from the outside.
+    let hosts = Hosts::with_builtins("0.0.0.0", 8080, "", true);
+    assert!(hosts.permits(Some("mosh-workforce.onrender.com")));
+    assert!(hosts.permits(Some("mosh-workforce.onrender.com:8080")));
+    // Being on the list does not make neighbouring names acceptable.
+    assert!(!hosts.permits(Some("mosh-workforce.onrender.com.evil.example")));
+    assert!(!hosts.permits(Some("evil.example")));
+
+    // A fork deployed under another name turns the built-ins off and declares its own.
+    let fork = Hosts::with_builtins("0.0.0.0", 8080, "mosh.example", false);
+    assert!(!fork.permits(Some("mosh-workforce.onrender.com")));
+    assert!(fork.permits(Some("mosh.example")));
+}
+
 // ------------------------------------------------ the origin check is not the Host check
 
 #[test]
