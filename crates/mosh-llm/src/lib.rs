@@ -227,10 +227,8 @@ mod tests {
 
     #[tokio::test]
     async fn malformed_twice_is_a_typed_error_not_a_third_attempt() {
-        let transport = Scripted::new(vec![
-            call("read_file", "{oops"),
-            call("read_file", "{oops again"),
-        ]);
+        let transport =
+            Scripted::new(vec![call("read_file", "{oops"), call("read_file", "{oops again")]);
         let error = complete(transport.clone(), Request::new("m", vec![Message::user("go")]))
             .await
             .unwrap_err();
