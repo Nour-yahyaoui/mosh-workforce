@@ -54,28 +54,45 @@ export async function verifyStreamingExperience(page, directory) {
     await new Promise((resolve) => setTimeout(resolve, 200));
     await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ ok: online }) });
   });
-  const originalWidth = await page.locator('#status-pill').evaluate((el) => el.getBoundingClientRect().width);
-  const oldLabel = await page.locator('#status-label').textContent();
+  // The connection is a dot, and the word it stands for is announced rather than printed: a
+  // top bar with one control per fact was a top bar that said "Offline" louder than it said
+  // anything the person could act on.
+  const dotWidth = await page.locator('#status-pill').evaluate((el) => el.getBoundingClientRect().width);
+  const oldLabel = await page.locator('#status-pill').getAttribute('aria-label');
   await page.evaluate(() => { checkBrainHealth(); checkBrainHealth(); });
-  assert.equal(await page.locator('#status-label').textContent(), oldLabel);
+  assert.equal(await page.locator('#status-pill').getAttribute('aria-label'), oldLabel);
   await page.waitForFunction(() => !healthCheckPending);
   assert.equal(checks, 1);
   assert.equal(await page.locator('#status-label').textContent(), 'Offline');
-  assert.equal(await page.locator('#status-pill').evaluate((el) => el.getBoundingClientRect().width), originalWidth);
+  assert.equal(await page.locator('#status-pill').getAttribute('data-state'), 'offline');
+  assert.equal(await page.locator('#status-pill').evaluate((el) => el.getBoundingClientRect().width), dotWidth);
   online = true;
   await page.evaluate(() => checkBrainHealth());
   assert.equal(await page.locator('#status-label').textContent(), 'Online');
+  assert.equal(await page.locator('#status-pill').getAttribute('data-state'), 'online');
+  assert.equal(await page.locator('#status-pill').getAttribute('aria-label'), 'Brain connected. Check again');
   status = 500;
   await page.evaluate(() => checkBrainHealth());
   assert.equal(await page.locator('#status-label').textContent(), 'Offline', 'HTTP failure cannot report Online from its JSON');
   status = 200;
   await page.evaluate(() => checkBrainHealth());
-  const alignment = await page.evaluate(() => {
-    const center = (selector) => { const box = document.querySelector(selector).getBoundingClientRect(); return box.y + box.height / 2; };
-    return [center('#status-pill .dot'), center('#status-label'), center('.status-refresh svg')];
+  // A dot is not a button label: it has to be at least a comfortable target, and the state it
+  // reports must reach a screen reader, because colour alone is not a status.
+  const dot = await page.evaluate(() => {
+    const button = document.querySelector('#status-pill');
+    const box = button.getBoundingClientRect();
+    const marker = button.querySelector('.dot').getBoundingClientRect();
+    return {
+      width: box.width, height: box.height,
+      centred: Math.abs((marker.y + marker.height / 2) - (box.y + box.height / 2)) < 1,
+      announcement: button.querySelector('#status-label')?.textContent,
+      live: button.querySelector('#status-label')?.getAttribute('aria-live'),
+    };
   });
-  assert(Math.max(...alignment) - Math.min(...alignment) < 1, JSON.stringify(alignment));
-  assert.equal(await page.locator('.status-chevron').count(), 0);
+  assert(dot.width >= 44 && dot.height >= 44, `status target ${JSON.stringify(dot)}`);
+  assert(dot.centred, 'the dot sits in the middle of its target');
+  assert.equal(dot.announcement, 'Online');
+  assert.equal(dot.live, 'polite', 'a connection change is announced without interrupting');
   await releaseHealth();
 
   // Simulate a single large provider delta. Transport can finish immediately,

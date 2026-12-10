@@ -45,7 +45,16 @@
       <h2 id="topbar-title" class="sr-only">Home · mosh-desk</h2>
       <div class="spacer"></div>
       <button class="icon-btn mobile-history-trigger" id="mobile-history-btn" aria-label="Open chat history" aria-controls="chat-list" aria-expanded="false" title="Chat history">__IC_HISTORY__</button>
-      <button class="pill" id="status-pill" aria-label="Check brain connection" title="Check brain connection"><span class="dot"></span><span id="status-label" role="status">Connecting</span><span class="status-refresh" aria-hidden="true">__IC_REFRESH__</span></button>
+      <!-- Whether the brain is reachable is a fact about the workspace, not a control: it is a
+           quiet dot in the top bar, and pressing it asks again. The button that used to sit here
+           was a 120px pill holding one word, and it was the first thing a person saw. -->
+      <button class="brain-dot" id="status-pill" aria-label="Check the brain connection" title="Check the brain connection">
+        <span class="dot" aria-hidden="true"></span>
+        <span class="sr-only" id="status-label" role="status" aria-live="polite">Connecting</span>
+      </button>
+      <button class="icon-btn theme-toggle" id="theme-toggle" aria-label="Switch to light theme" title="Switch to light theme">
+        <span class="theme-icon" aria-hidden="true">__IC_MOON__</span>
+      </button>
       <button class="icon-btn settings-trigger" data-tab="settings" aria-label="Settings" title="Settings">__IC_SETTINGS__</button>
     </div>
 

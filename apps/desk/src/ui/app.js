@@ -503,18 +503,26 @@ async function checkBrainHealth() {
   const pill = $('status-pill');
   const lbl = $('status-label');
   pill.setAttribute('aria-busy', 'true');
+  // The only place the state is written down for a person. It is silent on screen — a dot cannot
+  // say "online" — so the words have to reach a screen reader or the dot is decoration.
+  const announce = (online) => {
+    lbl.textContent = online ? 'Online' : 'Offline';
+    const label = online ? 'Brain connected' : 'Brain offline';
+    pill.setAttribute('aria-label', label + '. Check again');
+    pill.title = label + ' · click to check again';
+  };
   // Retain the last known label/dot while refreshing; no width jump or false offline state.
   try {
     const r = await fetch('/api/desk/brain-health', { signal: AbortSignal.timeout(12000) });
     if (!r.ok) throw new Error('Health HTTP ' + r.status);
     const j = await r.json();
     STATE.brainOnline = j.ok === true;
-    pill.className = 'pill ' + (STATE.brainOnline ? 'online' : 'offline');
-    lbl.textContent = STATE.brainOnline ? 'Online' : 'Offline';
+    pill.dataset.state = STATE.brainOnline ? 'online' : 'offline';
+    announce(STATE.brainOnline);
   } catch {
     STATE.brainOnline = false;
-    pill.className = 'pill offline';
-    lbl.textContent = 'Offline';
+    pill.dataset.state = 'offline';
+    announce(false);
   } finally {
     pill.setAttribute('aria-busy', 'false');
     healthCheckPending = false;
@@ -1406,9 +1414,32 @@ try { themePreference = localStorage.getItem('mosh-desk-theme') || 'system'; } c
 if (!['light', 'dark', 'system'].includes(themePreference)) themePreference = 'system';
 function applyTheme(preference, persist = true) {
   themePreference = preference;
-  document.documentElement.dataset.theme = preference === 'system' ? (systemTheme.matches ? 'light' : 'dark') : preference;
+  const resolved = preference === 'system' ? (systemTheme.matches ? 'light' : 'dark') : preference;
+  document.documentElement.dataset.theme = resolved;
   document.querySelectorAll('[data-theme-choice]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.themeChoice === preference)));
+  reflectThemeToggle(resolved);
   if (persist) { try { localStorage.setItem('mosh-desk-theme', preference); } catch {} }
+}
+
+/// The top bar's switch shows the theme you are in and offers the other one. A sun on a light
+/// page would say "this is light", which the page already says; the button is the way out of it.
+let themeToggleWired = false;
+function reflectThemeToggle(resolved) {
+  const button = $('theme-toggle');
+  if (!button) return;
+  const light = resolved === 'light';
+  const label = light ? 'Switch to dark theme' : 'Switch to light theme';
+  button.setAttribute('aria-label', label);
+  button.title = label;
+  button.dataset.mode = light ? 'light' : 'dark';
+  button.innerHTML = `<span class="theme-icon" aria-hidden="true">${(light ? ICONS['moon'] : ICONS['sun']) || ''}</span>`;
+  if (themeToggleWired) return;
+  themeToggleWired = true;
+  button.addEventListener('click', () => {
+    // An explicit choice, so it stops following the system: a switch that snaps back on the next
+    // system change is not a switch.
+    applyTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
+  });
 }
 systemTheme.addEventListener('change', () => { if (themePreference === 'system') applyTheme('system', false); });
 window.addEventListener('storage', (event) => {

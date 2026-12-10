@@ -53,6 +53,8 @@ const ICONS_LIST: &[&str] = &[
     "loader",
     "chevrons-up-down",
     "panel-right",
+    "sun",
+    "moon",
 ];
 
 fn ic(name: &str) -> String {
@@ -65,6 +67,10 @@ fn ic(name: &str) -> String {
         "panel-left" => Some(r#"<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18"/>"#),
         "x" => Some(r#"<path d="m6 6 12 12M6 18 18 6"/>"#),
         "sparkles" => Some(r#"<path d="m12 2 2.6 7.4L22 12l-7.4 2.6L12 22l-2.6-7.4L2 12l7.4-2.6Z"/>"#),
+        // Drawn here rather than taken from the icon set so the pair is guaranteed to have the
+        // same weight: a sun and a moon that disagree about stroke width look like two icons.
+        "sun" => Some(r#"<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>"#),
+        "moon" => Some(r#"<path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7Z"/>"#),
         _ => None,
     };
     if let Some(paths) = paths {
@@ -134,6 +140,8 @@ pub fn index() -> String {
         .replace("__IC_CHART__", &ic("chart-bar"))
         .replace("__IC_SETTINGS__", &ic_or("settings", "key"))
         .replace("__IC_REFRESH__", &ic("refresh-cw"))
+        .replace("__IC_MOON__", &ic("moon"))
+        .replace("__IC_SUN__", &ic("sun"))
         .replace("__IC_PLUS__", &ic("plus"))
         .replace("__IC_UPLOAD__", &ic_or("upload", "plus"))
         .replace("__IC_SEND__", &ic("send"))
