@@ -39,6 +39,18 @@ npm run build    # production build → dist/
 npm run preview  # preview the build
 ```
 
+## Try Mosh
+
+The page's job is to get somebody into the workspace. Both addresses are in
+`src/deployment.js`, not in an `.env`:
+
+- `APP_URL` — the Rust brain + desk (`mosh-workforce.onrender.com`). This is what
+  "Try Mosh" opens; it owns `/auth/login` and `/auth/callback`.
+- `PAGE_URL` — this page.
+
+On a phone the page carries a fixed tab bar whose last tab is the action itself,
+and the Try section offers a share sheet so a laptop can send the page to a phone.
+
 ## Deploy (Vercel)
 
 The project is configured with `vercel.json` (framework: Vite, build: `npm run build`,
