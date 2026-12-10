@@ -199,9 +199,7 @@ pub async fn open(
         &account.chat_url(),
         messages,
         stream,
-        settings.max_tokens,
-        settings.pinned_model,
-        settings.temperature,
+        settings,
         account.name.as_str(),
     )
     .await

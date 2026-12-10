@@ -25,17 +25,15 @@ pub struct ChatMsg {
 
 /// One completion attempt across a provider's pool.
 ///
-/// `pinned` forces every attempt onto the first model. Premium providers pin instead of
-/// rotating, because a failure must not be retried across several models on a balance
-/// that is billed per task.
+/// The request shape travels as one `Settings` rather than as loose scalars: settings that
+/// decide how a model is sampled are read together, and three positional arguments that all
+/// happen to be small numbers is how a `pinned` ends up passed as a `max_tokens`.
 pub async fn request_completion(
     pool: &KeyPool,
     url: &str,
     messages: &[ChatMsg],
     stream: bool,
-    max_tokens: u32,
-    pinned: bool,
-    temperature: f32,
+    settings: &crate::provider::Settings,
     provider: &str,
 ) -> Result<reqwest::Response, String> {
     if pool.is_empty() {
@@ -47,14 +45,15 @@ pub async fn request_completion(
         .build().map_err(|_| "Could not initialize Groq HTTP client".to_string())?;
     let mut attempted = HashSet::new();
     let mut last_error = "All configured key/model routes are cooling down or disabled. Retry after their quota reset.".to_string();
+    let pinned = settings.pinned_model;
     while let Some(route) = pool.next(&attempted).filter(|route| !pinned || route.model == 0) {
         attempted.insert(route);
         let response = client.post(url).bearer_auth(pool.key(route)).json(&json!({
             "model": pool.model(route),
             "messages": messages,
             "stream": stream,
-            "temperature": temperature,
-            "max_completion_tokens": max_tokens,
+            "temperature": settings.temperature,
+            "max_completion_tokens": settings.max_tokens,
         })).send().await;
         let response = match response {
             Ok(response) => response,
