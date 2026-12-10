@@ -493,7 +493,11 @@ jobs:
 
               # 2. Verify mosh-desk Rust UI & empty /agents state
               _, ui_html = req("http://127.0.0.1:3000/")
-              assert "MOSH-DESK" in ui_html and "function renderRun" in ui_html, "run surface missing"
+              # The page is branded in lower case, in its title and on its home button; "MOSH-DESK"
+              # is the orchestrator's author label, not the product's name.
+              assert "mosh-desk — Your AI workspace" in ui_html, "desk page not served"
+              assert "function renderRun" in ui_html and 'id="preview-panel"' in ui_html, \
+                  "run surface missing"
               _, health_raw = req("http://127.0.0.1:3000/api/desk/brain-health")
               assert json.loads(health_raw)["ok"] is True, health_raw
 
