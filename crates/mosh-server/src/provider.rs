@@ -172,28 +172,23 @@ impl Registry {
     }
 }
 
-/// `/v1/models` returns a `data` array of `{ "id": ... }` objects.
-pub fn parse_model_ids(body: &Value) -> Result<Vec<String>, String> {
-    let list = body
-        .get("data")
-        .and_then(Value::as_array)
-        .ok_or("Provider returned no model list")?;
-    Ok(list
-        .iter()
-        .filter_map(|entry| entry.get("id").and_then(Value::as_str))
-        .map(str::to_owned)
-        .collect())
+/// An open response, plus the model that produced it. Without the id, a weaker model and a
+/// warmer turn are the same complaint to the reader.
+pub struct Served {
+    pub response: reqwest::Response,
+    pub model: String,
 }
 
 /// Send one chat completion through an account, honouring its role's routing policy.
 ///
-/// Returns the open HTTP response so a streaming caller can consume it directly.
+/// Returns the open HTTP response and the model id behind it, so a streaming caller can
+/// consume the response directly and still tell the person which model answered.
 pub async fn open(
     account: &ProviderAccount,
     settings: &Settings,
     messages: &[ChatMsg],
     stream: bool,
-) -> Result<reqwest::Response, String> {
+) -> Result<Served, String> {
     crate::brain::request_completion(
         &account.pool,
         &account.chat_url(),
@@ -361,13 +356,6 @@ mod tests {
         assert!(!is_key_exhausted("rate_limit_exceeded"));
         assert!(is_request_problem("billing_unbounded_request"));
         assert!(!is_request_problem("upstream_error"));
-    }
-
-    #[test]
-    fn model_list_parsing_ignores_junk_entries() {
-        let body = json!({ "data": [{ "id": "a" }, { "nope": 1 }, { "id": "b" }] });
-        assert_eq!(parse_model_ids(&body).unwrap(), vec!["a", "b"]);
-        assert!(parse_model_ids(&json!({})).is_err());
     }
 
     #[test]

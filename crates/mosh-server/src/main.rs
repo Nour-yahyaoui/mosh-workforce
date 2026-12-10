@@ -28,6 +28,7 @@ mod db;
 mod files;
 mod groq_pool;
 mod lock;
+mod model_list;
 mod planner;
 mod prompts;
 mod provider;

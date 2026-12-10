@@ -8,7 +8,8 @@ use actix_web::{get, post, web, HttpResponse};
 use serde::Deserialize;
 use serde_json::json;
 
-use crate::provider::{parse_model_ids, ProviderAccount, Role, Settings};
+use crate::model_list::parse_model_ids;
+use crate::provider::{ProviderAccount, Role, Settings};
 use crate::{AppState, ChatRequest};
 
 /// `GET /api/providers` — the registry as the UI renders it.

@@ -35,7 +35,7 @@ pub async fn request_completion(
     stream: bool,
     settings: &crate::provider::Settings,
     provider: &str,
-) -> Result<reqwest::Response, String> {
+) -> Result<crate::provider::Served, String> {
     if pool.is_empty() {
         return Err(format!("No {provider} API keys are configured"));
     }
@@ -67,7 +67,11 @@ pub async fn request_completion(
         };
         if response.status().is_success() {
             pool.succeeded(route);
-            return Ok(response);
+            // Which model answered is part of the answer: the pool fails over silently, so a
+            // weaker model or a different one than last turn is otherwise indistinguishable
+            // from the same one being worse. The id is not a secret; the key slot is.
+            let model = pool.model(route).to_string();
+            return Ok(crate::provider::Served { response, model });
         }
         let status = response.status();
         let headers = response.headers().clone();
@@ -248,8 +252,12 @@ async fn complete_once(
         .route_for(crate::provider::Role::Thinking)
         .ok_or("No thinking provider is configured (set GROQ_API_KEY_1)")?;
     let settings = crate::provider::Settings::for_role(role);
-    let response = crate::provider::open(account, &settings, messages, false).await?;
-    let value: Value = response.json().await.map_err(|_| "Invalid completion JSON".to_string())?;
+    let served = crate::provider::open(account, &settings, messages, false).await?;
+    let value: Value = served
+        .response
+        .json()
+        .await
+        .map_err(|_| "Invalid completion JSON".to_string())?;
     let text = value.pointer("/choices/0/message/content").and_then(Value::as_str).unwrap_or("").to_string();
     let reason = value.pointer("/choices/0/finish_reason").and_then(Value::as_str).unwrap_or("unknown").to_string();
     Ok((text, reason))

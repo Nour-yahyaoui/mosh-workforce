@@ -761,6 +761,7 @@ function renderActiveChat(forceLatest = false) {
           <div class="msg-meta">
             <span class="msg-author">${esc(isUser ? 'You' : (m.author || 'Mosh'))}</span>
             <span class="msg-time">${fmtTime(m.ts)}</span>
+            ${!isUser && m.model && m.status !== 'streaming' ? `<span class="msg-model" title="${attr(m.model)}">${esc(uiTextFmt('chat.model', { model: m.model }))}</span>` : ''}
             ${m.status === 'sending' ? '<span class="delivery-state">Sending…</span>' : m.role === 'user' && m.status === 'error' ? '<span class="delivery-state">Not confirmed</span>' : ''}
             ${!isUser && m.status === 'streaming' ? '<span class="msg-streaming" aria-hidden="true"></span>' : ''}
             ${m.status === 'error' ? '<span class="delivery-state">· needs attention</span>' : ''}
@@ -920,7 +921,12 @@ async function streamDirectBrainChat(chatId, assistantMsgId, message, skillIds) 
       const text = String(event.word || '');
       msg.text = (msg.text || '') + text;
       entry.presenter.push(text);
-    } else if (event.type === 'done') terminal = true;
+    } else if (event.type === 'done') {
+      // Which model answered, kept on the message: the pool fails over silently, so this is the
+      // only way a person can tell "the answer got worse" from "a weaker model answered".
+      if (event.model) msg.model = String(event.model);
+      terminal = true;
+    }
     else if (event.type === 'error') throw new Error(event.error || 'Chat error');
   };
   try {

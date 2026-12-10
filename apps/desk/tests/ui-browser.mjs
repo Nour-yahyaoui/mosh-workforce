@@ -17,6 +17,7 @@ import { verifyHomeSpacing } from './home-spacing-checks.mjs';
 import { verifyTierI18n } from './i18n-checks.mjs';
 import { verifyMobileNavigation } from './mobile-nav-checks.mjs';
 import { verifyThemeToggle } from './theme-toggle-checks.mjs';
+import { verifyModelLabel } from './model-label-checks.mjs';
 const require = createRequire(new URL('../../../.cache/ui-tests/package.json', import.meta.url));
 const { chromium } = require('playwright-core');
 const ChromiumModule = require('@sparticuz/chromium');
@@ -193,6 +194,7 @@ try {
   await step('tier i18n', () => verifyTierI18n(page));
   await step('mobile navigation', () => verifyMobileNavigation(page, '.cache/ui-screenshots'));
   await step('theme toggle', () => verifyThemeToggle(page, '.cache/ui-screenshots'));
+  await step('model label', () => verifyModelLabel(page));
 
   // Both mobile themes fit without horizontal overflow; controls remain usable.
   for (const width of [320, 390, 768]) {

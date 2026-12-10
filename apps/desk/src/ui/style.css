@@ -1010,6 +1010,13 @@ dialog::backdrop { background: #0008; backdrop-filter: blur(4px); }.dialog-head 
 }
 .msg-author { color: var(--text); font-weight: 650; }
 .msg-time { color: var(--faint); font-weight: 500; }
+/* Which model answered: quiet, last on the line, and never louder than the time. It is a fact
+   about the answer, not a feature to sell. */
+.msg-model {
+  color: var(--faint); font-weight: 500; font-size: 11px;
+  padding-left: 7px; border-left: 1px solid var(--line);
+  max-width: 34ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .msg.assistant .msg-author::before {
   content: ''; display: inline-block; width: 15px; height: 15px; margin-right: 7px;
   vertical-align: -2px; border-radius: 4px; background: var(--text);

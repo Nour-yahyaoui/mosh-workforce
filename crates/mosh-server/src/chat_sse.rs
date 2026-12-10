@@ -119,18 +119,19 @@ pub async fn chat(req: actix_web::HttpRequest, body: web::Json<ChatRequest>, sta
         Some(account) => account.clone(),
         None => return sse_error("No provider is configured for this role"),
     };
-    let resp = match provider::open(&account, &settings, &messages, true).await {
-        Ok(r) => r,
+    let served = match provider::open(&account, &settings, &messages, true).await {
+        Ok(served) => served,
         Err(e) => {
             log::error!("chat: provider stream failed: {}", e);
             return sse_error(&e);
         }
     };
+    let mut serving = served.model;
 
     let st = state.clone();
     let sid = session_id.clone();
     let s = async_stream::stream! {
-        let mut response = resp;
+        let mut response = served.response;
         let mut full = String::new();
         let mut failure = None;
         let mut heartbeat = tokio::time::interval(std::time::Duration::from_secs(15));
@@ -180,7 +181,9 @@ pub async fn chat(req: actix_web::HttpRequest, body: web::Json<ChatRequest>, sta
                 }
             };
             match opened {
-                Ok(resp) => response = resp,
+                // A continuation can land on a different model; the label follows the newest
+                // answer, which is the one the person is reading.
+                Ok(served) => { serving = served.model; response = served.response; }
                 Err(err) => { failure = Some(err); break; }
             }
         }
@@ -191,7 +194,7 @@ pub async fn chat(req: actix_web::HttpRequest, body: web::Json<ChatRequest>, sta
         let ev = if let Some(error) = failure {
             json!({ "type": "error", "error": error, "session_id": sid })
         } else {
-            json!({ "type": "done", "session_id": sid, "word": "" })
+            json!({ "type": "done", "session_id": sid, "word": "", "model": serving })
         };
         yield Ok(Bytes::from(format!("data: {}\n\n", ev)));
     };
