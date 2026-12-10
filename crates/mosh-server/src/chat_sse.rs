@@ -116,6 +116,9 @@ pub async fn chat(req: actix_web::HttpRequest, body: web::Json<ChatRequest>, sta
     let st = state.clone();
     let sid = session_id.clone();
     let s = async_stream::stream! {
+        // Continuations append the answer so far plus the instruction that follows it, so the
+        // transcript is owned and mutable inside the stream even though it arrives built.
+        let mut messages = messages;
         let mut response = served.response;
         let mut full = String::new();
         let mut failure = None;
@@ -325,7 +328,7 @@ mod tests {
         let mut prior = vec![stored("user", "the original request".into())];
         for _ in 0..24 {
             prior.push(stored("assistant", "y".repeat(MESSAGE_CEILING)));
-            prior.push(stored("user", "and again"));
+            prior.push(stored("user", "and again".to_string()));
         }
         let messages = transcript(None, &prior, "the newest thing");
         assert_eq!(messages[1].content, "the original request");
