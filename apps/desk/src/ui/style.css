@@ -913,6 +913,13 @@ dialog::backdrop { background: #0008; backdrop-filter: blur(4px); }.dialog-head 
   border-left: 1px solid var(--border); background: var(--bg-2); min-height: 0;
 }
 .preview-panel.wide { position: fixed; inset: 0; width: auto; z-index: 60; background: var(--bg); }
+/* Why part of the page is missing. Sits above the frame, quiet enough not to read as an error:
+   the page works, it is simply missing something the policy refused. */
+.preview-notice {
+  margin: 0; padding: 8px 14px; font-size: 12.5px; line-height: 1.5;
+  color: var(--text-2); background: var(--bg-3);
+  border-bottom: 1px solid var(--border);
+}
 .preview-head {
   display: flex; align-items: center; gap: 10px; padding: 10px 14px;
   border-bottom: 1px solid var(--border);

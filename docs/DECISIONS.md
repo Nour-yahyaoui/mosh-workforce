@@ -166,3 +166,39 @@ inline allowance buys the shape of the deliverable, not a capability.
 **Revisit:** If a fifth library earns its place, it goes in the prompt, the CSP and the
 decision in the same commit. If a hosted provider ever serves previews from a different origin,
 `connect-src 'none'` stays and the library list follows the prompt.
+
+## 0011 — A blocked image is reported, not hidden
+
+**Context.** A generated landing page shipped with three `picsum.photos` images. The preview's CSP
+refused them, which is 0010 working exactly as written. The page rendered with three empty cards
+and nothing said why: a blocked image is not a broken image, it is a `0x0` element with no
+placeholder, so the person saw a page that looked finished and was missing its content. The model
+had been told "no remote images" and wrote them anyway.
+
+**Decision.** Two changes, and the policy stays as it is.
+
+1. The prompt names the failure instead of the rule: **"no image may come from the internet"**,
+   with the shape to avoid (`<img src="https://...">`) and what it costs (nothing renders, the page
+   ships with a hole). A rule a model can read as advice about hostnames became a sentence about
+   what it writes.
+2. The preview panel reads the page's own markup and says what the policy is about to drop — how
+   many images, and why. It counts **remote** images only: a relative `src` is served by the
+   preview itself, and a warning about a page that renders perfectly is the fastest way to teach a
+   person to ignore warnings. It is derived from the source with `DOMParser`, because the frame is
+   sandboxed without `allow-same-origin` and the desk genuinely cannot inspect what loaded.
+
+**Because.** The rule exists so a page cannot phone home through a pixel, and that reason has not
+changed. What was wrong was the silence. A policy that fails visibly is enforceable; one that fails
+invisibly is indistinguishable from a bug in the page, and gets investigated as one — which is how
+this was found.
+
+**Rejected:** Allowing a stock-photo host. It would have made this page work and made every future
+page able to beacon to that host, and the preview's ability to send nothing out is worth more than
+one landing page's product photos.
+
+**Rejected:** Removing the remote images from the rendered page before insertion. The preview frame
+is exactly what the person would get; rewriting the model's output means the preview stops being
+evidence of what was produced.
+
+**Revisit:** If generated pages genuinely need photography, the answer is an image tool that writes
+bytes into the conversation's own folder, not a grant to a third-party host.

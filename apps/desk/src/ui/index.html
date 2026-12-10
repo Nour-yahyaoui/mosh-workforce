@@ -126,6 +126,9 @@
           </div>
         </div>
         <div class="preview-body" id="preview-body">
+          <!-- Why something on the page is missing. A blocked element is otherwise invisible:
+               the page looks finished and the person has no way to know a picture was dropped. -->
+          <p class="preview-notice" id="preview-notice" role="status" hidden></p>
           <iframe class="preview-frame" id="preview-frame" title="Preview" sandbox="allow-scripts allow-forms allow-modals" hidden></iframe>
           <div class="preview-empty" id="preview-empty"></div>
         </div>

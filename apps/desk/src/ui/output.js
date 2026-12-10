@@ -193,6 +193,7 @@ function previewElements() {
     meta: $('preview-meta'),
     frame: $('preview-frame'),
     empty: $('preview-empty'),
+    notice: $('preview-notice'),
   };
 }
 
@@ -212,6 +213,7 @@ async function openPreview(fileKey, label) {
   PREVIEW.open = true;
   PREVIEW.file = fileKey;
   reflectPreviewTab(true, name);
+  if (el.notice) { el.notice.hidden = true; el.notice.textContent = ''; }
   const response = await fetch('/api/desk/local-file?key=' + encodeURIComponent(fileKey));
   if (!response.ok) {
     el.frame.hidden = true;
@@ -221,6 +223,14 @@ async function openPreview(fileKey, label) {
   }
   const data = await response.json();
   const content = data.content || '';
+  // Say what the policy is about to refuse, before the frame renders a page with holes in it. Only
+  // for a real page: a stylesheet or JSON shown as text has no images to lose.
+  if (el.notice) {
+    const problems = previewProblems(content);
+    const text = /^\s*<(!doctype|html)/i.test(content) ? previewProblemText(problems) : '';
+    el.notice.textContent = text;
+    el.notice.hidden = !text;
+  }
   // A page is opened by URL, never by `srcdoc`. A `srcdoc` document has no base URL, so the
   // page's own `<link href="styles.css">` and `<script src="script.js">` resolve against the
   // desk and 404: the preview renders unstyled and it looks as though the model wrote bad CSS.
@@ -237,6 +247,70 @@ async function openPreview(fileKey, label) {
     el.empty.hidden = false;
     el.empty.innerHTML = `<pre class="preview-code"><code>${esc(content)}</code></pre>`;
   }
+}
+
+/// What the page asked for that the preview will not load, counted from the page's own markup.
+///
+/// The policy is deliberate (ADR 0010): a preview may load four pinned libraries and nothing else,
+/// and images must be `data:` or `blob:` so a page cannot phone home through a pixel. But a blocked
+/// element fails silently — the page renders and looks finished — so a model that wrote
+/// `<img src="https://...">` produced a broken page nobody could explain. This reads the source and
+/// says what was dropped.
+///
+/// It reads the text rather than the rendered document on purpose: the preview frame is sandboxed
+/// without `allow-same-origin`, so the desk genuinely cannot inspect what loaded. Parsing the
+/// source with `DOMParser` sees the attributes without fetching anything, which is the same
+/// advantage the SVG sanitiser has.
+function previewProblems(content) {
+  const problems = { images: 0, scripts: 0, styles: 0, fonts: 0 };
+  if (!content || !/^\s*<(!doctype|html)/i.test(content)) return problems;
+  const doc = new DOMParser().parseFromString(content, 'text/html');
+  // A remote image is the common case: it is the one thing a model reaches for that the policy
+  // refuses, and the one whose absence is invisible rather than merely broken.
+  //
+  // "Remote" means an absolute address. `rel.png` and `img/a.png` resolve against the preview's own
+  // path and are served, so counting them would warn about a page that renders perfectly — the
+  // fastest way to teach a person to ignore this notice.
+  const remote = (value) => /^(https?:)?\/\//i.test(String(value || '').trim());
+  for (const image of doc.querySelectorAll('img')) {
+    const source = String(image.getAttribute('src') || '').trim();
+    if (source && remote(source) && !previewPolicyAllows(source)) problems.images += 1;
+  }
+  // A script or stylesheet on another host. One of the three allowed hosts is exactly as fine as a
+  // local file, so the policy is consulted rather than the presence of a scheme.
+  for (const script of doc.querySelectorAll('script[src]')) {
+    const source = String(script.getAttribute('src') || '').trim();
+    if (remote(source) && !previewPolicyAllows(source)) problems.scripts += 1;
+  }
+  for (const link of doc.querySelectorAll('link[href]')) {
+    const rel = String(link.getAttribute('rel') || '').toLowerCase();
+    const href = String(link.getAttribute('href') || '').trim();
+    if (!rel.includes('stylesheet') || !remote(href) || previewPolicyAllows(href)) continue;
+    problems.styles += 1;
+  }
+  if (doc.querySelector('link[href*="fonts.googleapis"], link[href*="fonts.gstatic"]')) problems.fonts += 1;
+  return problems;
+}
+
+/// The three hosts the preview policy names. Kept as a literal because the policy is in Rust and
+/// the page cannot read it; `preview_policy_tests` keeps the Rust side honest, and this list is why
+/// a page that loads Tailwind from the allowed host is not reported as broken.
+const PREVIEW_HOSTS = ['https://cdn.tailwindcss.com', 'https://cdn.jsdelivr.net', 'https://unpkg.com'];
+
+function previewPolicyAllows(href) {
+  return PREVIEW_HOSTS.some((host) => String(href || '').startsWith(host));
+}
+
+
+/// The sentence a person reads when part of a page was dropped.
+function previewProblemText(problems) {
+  const parts = [];
+  if (problems.images) parts.push(runText(problems.images === 1 ? 'preview.csp_image_one' : 'preview.csp_image_many', { n: problems.images }));
+  if (problems.scripts) parts.push(runText('preview.csp_script', { n: problems.scripts }));
+  if (problems.styles) parts.push(runText('preview.csp_style', { n: problems.styles }));
+  if (problems.fonts) parts.push(runText('preview.csp_font'));
+  if (!parts.length) return '';
+  return `${parts.join(' ')} ${runText('preview.csp_rule')}`;
 }
 
 /// Open the panel on a URL the page already has, rather than a file on disk.
@@ -258,6 +332,7 @@ function openPreviewUrl(url, label) {
   PREVIEW.file = null;
   reflectPreviewTab(true, el.title.textContent);
   el.empty.hidden = true;
+  if (el.notice) { el.notice.hidden = true; el.notice.textContent = ''; }
   el.frame.hidden = false;
   el.frame.removeAttribute('srcdoc');
   el.frame.src = url;
@@ -272,6 +347,7 @@ function closePreview() {
   const grip = $('preview-resizer');
   if (grip) grip.hidden = true;
   if (el.frame) { el.frame.removeAttribute('srcdoc'); el.frame.removeAttribute('src'); }
+  if (el.notice) { el.notice.hidden = true; el.notice.textContent = ''; }
   setPreviewWide(false);
   document.querySelector('.chat-main')?.classList.remove('preview-open');
   reflectPreviewTab(false);

@@ -47,6 +47,12 @@ pub const WORKFORCE: &[AgentDef] = &[
             motion limited to one or two transitions under 200ms and dropped under \
             `prefers-reduced-motion`. One deliberate accent colour, not four.\n\
             - Illustrations are inline SVG. An icon is a drawn path, not an emoji.\n\
+            - **No image may come from the internet.** A product photo, a portrait, a texture: \n\
+            draw it as inline SVG, or leave it out and design around the space. `<img \n\
+            src="https://...">` is not a broken image in the preview, it is nothing at all \n\
+            rendered, and the page ships with a hole the person cannot explain. An `<img>` \n\
+            is only acceptable with a `data:` URI you have written yourself, which in practice \n\
+            means: use SVG.\n\
             - The preview allows four pinned libraries and nothing else: Tailwind from \
             `cdn.tailwindcss.com`, Chart.js and Mermaid from `cdn.jsdelivr.net` \
             (`chart.js@4.4.6`, `mermaid@11.4.1`), Lucide from `unpkg.com` (`lucide@0.468.0`). No \
@@ -145,3 +151,44 @@ pub const WORKFORCE: &[AgentDef] = &[
             about it accurately. Quote precisely when precision matters.",
     },
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn builder() -> &'static str {
+        WORKFORCE
+            .iter()
+            .find(|agent| agent.id == "ui_builder")
+            .map(|agent| agent.system_prompt)
+            .expect("the ui_builder agent")
+    }
+
+    /// The rule that a page may not pull an image from the internet is enforced by the preview's
+    /// policy, and enforced *silently*: a blocked image is not a broken image, it is nothing at
+    /// all. A model only learns the rule from this prompt, so the prompt has to say it in terms a
+    /// model cannot read as advice — and a page shipped with remote `<img>` tags is how it was
+    /// found to be missing.
+    #[test]
+    fn the_builder_is_told_that_images_cannot_come_from_the_internet() {
+        let prompt = builder();
+        assert!(prompt.contains("No image may come from the internet"), "{prompt}");
+        assert!(prompt.contains("inline SVG"));
+        // Named so the model cannot read the ban as being about hostnames only: it is about the
+        // `src` attribute, which is what it writes.
+        assert!(prompt.contains("https://"), "the prompt names the shape to avoid");
+    }
+
+    /// The allow-list in `preview.rs` and the hosts here are two halves of one policy: a library a
+    /// model is told about and the CSP refuses renders empty, and the person reads that as broken
+    /// code. `preview_policy_tests` checks the CSP side; this checks the prompt names exactly the
+    /// set the policy will allow.
+    #[test]
+    fn the_builder_is_offered_exactly_the_pinned_hosts() {
+        let prompt = builder();
+        for host in ["cdn.tailwindcss.com", "cdn.jsdelivr.net", "unpkg.com"] {
+            assert!(prompt.contains(host), "{host} must be offered");
+        }
+        assert!(prompt.contains("no other CDN"));
+    }
+}
