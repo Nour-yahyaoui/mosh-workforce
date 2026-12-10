@@ -146,28 +146,3 @@ pub fn slug(raw: &str) -> String {
     }
     out.trim_matches('-').to_string()
 }
-
-/// Turn a runnable answer into named files on disk, and return what was written. Naming and saving
-/// live together because a name that never reaches the disk is a promise the surface cannot keep.
-pub async fn save_produced(
-    storage: &crate::storage::DeskStorage,
-    chat_id: &str,
-    answer: &str,
-    task: &str,
-    agent_id: &str,
-    run_id: &str,
-) -> Vec<crate::models::ArtifactFile> {
-    // One answer, one folder. Without it, two answers that both produce `index.html` are the same
-    // file: the second silently replaced the first and the preview showed whichever arrived last.
-    let folder = crate::preview::folder_for(task, run_id);
-    let mut saved = Vec::with_capacity(3);
-    for file in from_answer(answer, task, agent_id) {
-        saved.push(
-            storage
-                .save_published(chat_id, &folder, &file.name, &file.lang, &file.content, agent_id)
-                .await,
-        );
-    }
-    saved
-}
-

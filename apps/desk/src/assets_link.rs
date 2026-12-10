@@ -174,7 +174,8 @@ mod tests {
             r#"<a href="page.html">x</a>"#,
             r#"<img src="photo.png">"#,
         ] {
-            assert!(names(html).is_empty(), "{html} yielded {names(html):?}");
+            let found = names(html);
+            assert!(found.is_empty(), "{html} yielded {found:?}");
         }
     }
 
