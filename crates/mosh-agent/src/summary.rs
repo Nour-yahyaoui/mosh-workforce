@@ -70,7 +70,8 @@ pub fn compact(messages: Vec<Message>, budget: usize) -> Compacted {
     let mut out: Vec<Message> = messages[..KEEP_HEAD].to_vec();
     out.push(note);
     out.extend_from_slice(&messages[tail_start..]);
-    Compacted { messages: out, dropped: middle.len(), dropped_tools }
+    let dropped = middle.len();
+    Compacted { messages: out, dropped, dropped_tools }
 }
 
 /// What the model is told about the part of its own run it can no longer see. It names the tools
