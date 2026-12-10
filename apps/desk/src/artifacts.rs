@@ -202,9 +202,13 @@ mod tests {
         // the page could not find them, so it rendered unstyled while its console filled with
         // 404s and nothing anywhere said the two names had disagreed.
         let answer = "```html\n<link rel=\"stylesheet\" href=\"styles.css\"><script src=\"script.js\"></script>\n```\n```css\nbody{color:red}\n```\n```js\nconsole.log(1)\n```";
+        // The page takes the task name (it declares none and has no <title>); the stylesheet and
+        // script are named by what the markup asks for. Before this change those two were
+        // `clothing-brand-page.css` and `clothing-brand-page.js`, and the page asked for
+        // `styles.css` -- the files existed, the page could not find them.
         assert_eq!(
             names(answer, "build a clothing brand page"),
-            vec!["index.html", "styles.css", "script.js"]
+            vec!["clothing-brand-page.html", "styles.css", "script.js"]
         );
     }
 
@@ -225,7 +229,7 @@ mod tests {
         // declared name wins. The page's reference is the tiebreaker for an unnamed block, not an
         // override of a file the author named.
         let answer = "```html\n<link href=\"brand.css\">\n```\n```css\n/* brand.css */\nbody{}\n```";
-        assert_eq!(names(answer, "build a shop"), vec!["index.html", "brand.css"]);
+        assert_eq!(names(answer, "build a shop"), vec!["shop.html", "brand.css"]);
     }
 
     #[test]

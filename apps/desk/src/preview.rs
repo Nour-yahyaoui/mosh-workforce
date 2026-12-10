@@ -35,12 +35,22 @@ pub fn safe_segment(name: &str) -> Option<&str> {
     if name.is_empty() || name.len() > 200 {
         return None;
     }
+    // Both separators are refused on every platform, and so is a Windows drive or UNC prefix.
+    // `Path::components` is the right tool for the platform it is compiled on -- on Unix
+    // `nested\\file.html` is a single ordinary segment, while on Windows it is two, so the same
+    // input would pass one build and escape the other. A check that depends on which host is
+    // running it is not a check; CI found this on Linux and it would have been a traversal on the
+    // Windows build.
+    if name.contains(['/', '\\', ':']) {
+        return None;
+    }
     let path = Path::new(name);
     let mut parts = path.components();
     match (parts.next(), parts.next()) {
         (Some(Component::Normal(_)), None) => Some(name),
-        // `..`, `.`, `/abs`, `a/b` and the empty string all land here, which is the point of
-        // asking the path parser rather than scanning for slashes.
+        // `..`, `.` and the empty string land here. Kept as well as the separator test above:
+        // the parser is what gives the guarantee, and belt and braces on an endpoint that serves
+        // model-written paths is worth the two lines.
         _ => None,
     }
 }

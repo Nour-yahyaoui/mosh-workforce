@@ -121,7 +121,14 @@ fn local_name(raw: &str) -> Option<String> {
         return None;
     }
     let file = raw.rsplit(['/', '\\']).next()?.split(['?', '#']).next()?.trim();
-    (!file.is_empty() && !file.contains("..")).then(|| file.to_string())
+    // A reference that climbs is not a file in this answer, and one that still holds a separator
+    // after the rsplit was malformed rather than nested.
+    let clean = !file.is_empty()
+        && !file.contains("..")
+        && !file.contains('/')
+        && !file.contains('\\')
+        && !file.contains(':');
+    clean.then(|| file.to_string())
 }
 
 fn extension_of(name: &str) -> Result<String, ()> {
