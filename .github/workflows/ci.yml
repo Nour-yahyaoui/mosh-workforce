@@ -518,10 +518,24 @@ jobs:
               chat_id = chat_data["id"]
               assert chat_data["session_id"], f"missing brain session: {chat_data}"
 
+              # Plan is the default, and it answers in words: no agents, no download prompt. The
+              # orchestrated path is reached by asking for it, which is what the smoke test does —
+              # the same switch a person flips in the composer before sending a build request.
+              _, plan_raw = req(
+                  f"http://127.0.0.1:3000/api/desk/chats/{chat_id}/send",
+                  method="POST",
+                  body={"message": "What should a small shop page contain?",
+                        "mode": "plan"},
+              )
+              plan_data = json.loads(plan_raw)
+              assert plan_data["mode"] != "orchestrate", f"plan mode orchestrated: {plan_data}"
+              assert not plan_data.get("run"), "plan mode must not plan a run"
+
               _, send_raw = req(
                   f"http://127.0.0.1:3000/api/desk/chats/{chat_id}/send",
                   method="POST",
-                  body={"message": "Build a small JavaScript HTML shop", "skill_ids": [skill_id]},
+                  body={"message": "Build a small JavaScript HTML shop",
+                        "skill_ids": [skill_id], "mode": "build"},
               )
               send_data = json.loads(send_raw)
               assert send_data["mode"] == "orchestrate"
