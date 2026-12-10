@@ -39,8 +39,8 @@ pub mod rate_limit;
 pub mod secret;
 
 pub use deployment::{
-    origins_with_builtins, BUILTIN_ORIGINS, HOSTED_DESK_CALLBACK, HOSTED_GITHUB_CALLBACK,
-    HOSTED_PAGE_URL, HOSTED_URL,
+    builtins_enabled, origins_with_builtins, BUILTIN_ORIGINS, HOSTED_DESK_CALLBACK,
+    HOSTED_GITHUB_CALLBACK, HOSTED_PAGE_URL, HOSTED_URL,
 };
 pub use headers::Header;
 pub use hosts::Hosts;
