@@ -193,12 +193,21 @@ mod tests {
     /// source instead of adding tests there.
     #[test]
     fn builder_prompt_carries_design_direction() {
-        let src = include_str!("agent.rs");
+        // The roster moved to its own file so prompt edits stop paying for a line ceiling.
+        let src = include_str!("roster_prompts.rs");
         assert!(src.contains("max-width around 640-720px"), "type and spacing scale was lost");
         assert!(src.contains("max-width: 480px"), "the phone stacking rule was lost");
         assert!(src.contains("One fenced html block"), "one-page-one-block rule was lost");
         assert!(src.contains("Report findings, do not return the artifact"),
             "QA must not re-emit the artifact; that is what produced two identical pages");
+        // "Why is the coding too ugly?" was answered with a design direction as well as a rule
+        // list: a palette, a type scale, motion that is dropped under reduced-motion, and the
+        // four libraries the preview actually allows.
+        for needed in ["coherent palette", "type scale", "prefers-reduced-motion", "inline SVG"] {
+            assert!(src.contains(needed), "the design direction lost {needed:?}");
+        }
+        assert!(!src.contains("No external assets"), "the blanket ban on libraries is gone");
+        assert!(!src.contains("No external assets: no web fonts, no CDN links"), "old ban");
     }
 
     /// Plan mode must change the prompt, and build mode must not. The regression this guards is

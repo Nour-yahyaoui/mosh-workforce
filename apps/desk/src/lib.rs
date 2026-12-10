@@ -21,6 +21,8 @@ mod naming;
 mod workspace_files;
 mod file_tree;
 mod preview;
+#[cfg(test)]
+mod preview_policy_tests;
 mod proxies;
 mod ui;
 mod sse;
