@@ -74,7 +74,6 @@ pub async fn request_completion(
         let text = response.text().await.unwrap_or_default();
         let error: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
         let code = error.pointer("/error/code").and_then(Value::as_str).unwrap_or("");
-        let text_hint = provider_hint(&error);
         // Never log/return provider error bodies: they can contain prompt text,
         // account identifiers or echoed credentials. Route indices are not keys.
         last_error = format!("{provider} HTTP {} on model {} (key slot {})", status.as_u16(), pool.model(route), route.key + 1);
@@ -119,7 +118,7 @@ pub async fn request_completion(
             // Whatever else the provider rejected, retrying the identical request on the next
             // route is the only cheap attempt left; say what actually happened rather than
             // sending the person to "check request parameters" they never wrote.
-            _ => return Err(format!("{last_error}. {text_hint}")),
+            _ => return Err(format!("{last_error}. {}", rejection_hint(status.as_u16(), code))),
         }
         log::warn!("{}; trying the next available model before another key", last_error);
     }
@@ -130,21 +129,25 @@ pub async fn request_completion(
     ))
 }
 
-/// The provider's own sentence about what it rejected, reduced to one capped line.
+/// One sentence about a rejected request, derived from the status and the error *code* only.
 ///
-/// The error *body* is never logged or shown — it can echo the prompt or an account identifier —
-/// but a single sentence from its `error.message` is what turns "check request parameters" into
-/// something the person can act on (or, when it is a 413, into "your conversation got too big").
-fn provider_hint(error: &Value) -> String {
-    error
-        .pointer("/error/message")
-        .and_then(Value::as_str)
-        .map(|message| message.split_whitespace().collect::<Vec<_>>().join(" "))
-        .map(|message| message.chars().take(200).collect::<String>())
-        .filter(|message| !message.is_empty())
-        .unwrap_or_else(|| {
-            "Request rejected; check message size, model access and request parameters.".to_string()
-        })
+/// The provider's own message is never repeated: a rejected body can echo the API key and the
+/// prompt, and `tests/groq_failover.py` fails the build if either reaches the caller. What can be
+/// said without the body is still worth much more than "check request parameters" — a person
+/// never wrote any parameters.
+fn rejection_hint(status: u16, code: &str) -> &'static str {
+    match (status, code) {
+        (413, _) => {
+            "The conversation is larger than this model's context window; older turns are dropped \
+             from what is sent, so the next message fits."
+        }
+        (_, "model_not_found" | "model_decommissioned" | "model_not_available") => {
+            "This model is not available on the account."
+        }
+        (400, _) => "The provider rejected the request shape; the message was not changed by Mosh.",
+        (401 | 403, _) => "The provider refused the credentials for this key.",
+        _ => "Request rejected; check message size, model access and request parameters.",
+    }
 }
 
 /// Prefer the provider's Retry-After (seconds or HTTP date), then the reset for
@@ -376,15 +379,13 @@ mod stream_tests {
     }
 
     /// "Check request parameters" is not a sentence a person can act on: they never wrote any.
+    /// Nothing derived from the provider's body may appear — it can echo the key and the prompt.
     #[test]
-    fn a_rejected_request_repeats_what_the_provider_said_not_a_guess() {
-        let error = json!({ "error": { "message": "Request too large for model `gpt-oss-120b`\n  in organization org_123 on tokens per minute (TPM): Limit 8000, Requested 21000" } });
-        let hint = provider_hint(&error);
-        assert!(hint.starts_with("Request too large"), "{hint}");
-        assert!(!hint.contains('\n'), "one line, not a stack of them");
-        assert!(!hint.contains("org_123") || hint.len() <= 200);
-        assert!(provider_hint(&Value::Null).contains("check message size"));
-        let long = json!({ "error": { "message": "x".repeat(5000) } });
-        assert_eq!(provider_hint(&long).chars().count(), 200);
+    fn a_rejected_request_is_explained_without_repeating_the_provider_body() {
+        assert!(rejection_hint(413, "").contains("context window"));
+        assert!(rejection_hint(400, "").contains("rejected the request shape"));
+        assert!(rejection_hint(404, "model_not_found").contains("not available"));
+        assert!(rejection_hint(401, "").contains("credentials"));
+        assert!(rejection_hint(503, "").contains("check message size"));
     }
 }
