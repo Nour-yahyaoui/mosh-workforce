@@ -74,6 +74,7 @@ pub async fn request_completion(
         let text = response.text().await.unwrap_or_default();
         let error: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
         let code = error.pointer("/error/code").and_then(Value::as_str).unwrap_or("");
+        let text_hint = provider_hint(&error);
         // Never log/return provider error bodies: they can contain prompt text,
         // account identifiers or echoed credentials. Route indices are not keys.
         last_error = format!("{provider} HTTP {} on model {} (key slot {})", status.as_u16(), pool.model(route), route.key + 1);
@@ -96,6 +97,14 @@ pub async fn request_completion(
             400 if matches!(code, "model_not_found" | "model_decommissioned" | "model_not_available") => {
                 pool.cooldown(route, Duration::from_secs(300));
             }
+            // The conversation, not the model, is the problem: another route may have the
+            // window for it. Cooldown is short because a shorter transcript would fit.
+            status if crate::prompts::is_context_overflow(status) => {
+                pool.cooldown(route, Duration::from_secs(30));
+                last_error.push_str(
+                    "; the conversation is larger than this model's context window",
+                );
+            }
             500..=599 | 408 => pool.cooldown(route, Duration::from_secs(5)),
             // Any remaining "this key is finished" code retires it rather than cooling it.
             _ if crate::provider::is_key_exhausted(code) => {
@@ -107,7 +116,10 @@ pub async fn request_completion(
             _ if pinned && crate::provider::is_request_problem(code) => {
                 return Err(format!("{last_error}. The provider rejected the request shape: {code}"));
             }
-            _ => return Err(format!("{last_error}. Request rejected; check message size, model access and request parameters.")),
+            // Whatever else the provider rejected, retrying the identical request on the next
+            // route is the only cheap attempt left; say what actually happened rather than
+            // sending the person to "check request parameters" they never wrote.
+            _ => return Err(format!("{last_error}. {text_hint}")),
         }
         log::warn!("{}; trying the next available model before another key", last_error);
     }
@@ -116,6 +128,23 @@ pub async fn request_completion(
         pool.len(),
         pool.models().len()
     ))
+}
+
+/// The provider's own sentence about what it rejected, reduced to one capped line.
+///
+/// The error *body* is never logged or shown — it can echo the prompt or an account identifier —
+/// but a single sentence from its `error.message` is what turns "check request parameters" into
+/// something the person can act on (or, when it is a 413, into "your conversation got too big").
+fn provider_hint(error: &Value) -> String {
+    error
+        .pointer("/error/message")
+        .and_then(Value::as_str)
+        .map(|message| message.split_whitespace().collect::<Vec<_>>().join(" "))
+        .map(|message| message.chars().take(200).collect::<String>())
+        .filter(|message| !message.is_empty())
+        .unwrap_or_else(|| {
+            "Request rejected; check message size, model access and request parameters.".to_string()
+        })
 }
 
 /// Prefer the provider's Retry-After (seconds or HTTP date), then the reset for
@@ -187,7 +216,7 @@ pub async fn complete_text(
     state: &AppState,
     messages: &[ChatMsg],
 ) -> Result<String, String> {
-    let mut messages = messages.to_vec();
+    let mut messages = crate::prompts::fit_to_context(messages.to_vec());
     let mut full = String::new();
     for attempt in 0..=MAX_CONTINUATIONS {
         let (text, reason) = complete_once(state, &messages).await?;
@@ -195,8 +224,11 @@ pub async fn complete_text(
         match reason.as_str() {
             "stop" => return Ok(full),
             "length" if attempt < MAX_CONTINUATIONS => {
+                // The answer so far is part of the transcript now, so it is part of the budget:
+                // a long page continued three times would otherwise walk into a 413 of its own.
                 messages.push(ChatMsg { role: "assistant".into(), content: text });
                 messages.push(ChatMsg { role: "user".into(), content: CONTINUE_PROMPT.into() });
+                messages = crate::prompts::fit_to_context(messages);
             }
             _ => return Err(format!("Model response incomplete ({reason}); please request a smaller section.")),
         }
@@ -341,5 +373,18 @@ mod stream_tests {
         let chunks = futures_util::stream::iter(vec![Err::<Bytes, _>("connection reset")]);
         let events = decode_stream(chunks).collect::<Vec<_>>().await;
         assert!(events[0].as_ref().unwrap_err().contains("connection reset"));
+    }
+
+    /// "Check request parameters" is not a sentence a person can act on: they never wrote any.
+    #[test]
+    fn a_rejected_request_repeats_what_the_provider_said_not_a_guess() {
+        let error = json!({ "error": { "message": "Request too large for model `gpt-oss-120b`\n  in organization org_123 on tokens per minute (TPM): Limit 8000, Requested 21000" } });
+        let hint = provider_hint(&error);
+        assert!(hint.starts_with("Request too large"), "{hint}");
+        assert!(!hint.contains('\n'), "one line, not a stack of them");
+        assert!(!hint.contains("org_123") || hint.len() <= 200);
+        assert!(provider_hint(&Value::Null).contains("check message size"));
+        let long = json!({ "error": { "message": "x".repeat(5000) } });
+        assert_eq!(provider_hint(&long).chars().count(), 200);
     }
 }

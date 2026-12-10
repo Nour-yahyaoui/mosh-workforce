@@ -90,10 +90,10 @@ pub async fn chat(req: actix_web::HttpRequest, body: web::Json<ChatRequest>, sta
     // system prompt first so the model stays in character.
     let prior = state.db.get_messages(&session_id).await;
     let was_empty = prior.is_empty();
-    let mut messages = vec![brain::ChatMsg {
+    let mut messages = crate::prompts::fit_to_context(vec![brain::ChatMsg {
         role: "system".into(),
         content: crate::prompts::system_prompt(body.mode.as_deref()),
-    }];
+    }]);
     let start = prior.len().saturating_sub(20);
     for m in prior.into_iter().skip(start) {
         messages.push(brain::ChatMsg {

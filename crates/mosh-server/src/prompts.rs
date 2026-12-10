@@ -5,6 +5,8 @@
 //! decision and not a document. Kept apart from `brain.rs` (the transport) so that changing how
 //! Mosh sounds never means editing the HTTP client.
 
+use crate::brain::ChatMsg;
+
 /// System prompt that establishes the Mosh persona for the leader brain.
 /// Injected as the first message in every chat completion so the model always
 /// acts as Mosh — never as a generic assistant.
@@ -56,6 +58,110 @@ pub const PLAN_MODE_PROMPT: &str = "\n\n\
     to leave out.\n\
     4. End by asking whether to build it.";
 
+/// Is this the provider saying "your request is too large", not "your request is malformed"?
+///
+/// Groq answers 413 when the tokens in the request exceed what the model's context window holds:
+/// the transcript has grown past it, which is a fact about the conversation and not about the
+/// model, the key or the request shape. It is worth retrying on another model — a larger window
+/// may still fit — and it is never worth telling the person to "check request parameters".
+pub fn is_context_overflow(status: u16) -> bool {
+    status == 413
+}
+
+/// How large a stored chat message may be before the transcript is trimmed around it.
+///
+/// A coding turn is code, and code is meant to be long — but it is also stored, and every later
+/// turn replays what was stored. One generated page left a conversation at 228 KB, and since the
+/// desk streams the brain's answer it also holds the page: the next request was a 413 from the
+/// provider, reported to the person as "the request was too large" with no way forward.
+pub const MESSAGE_CEILING: usize = 24_000;
+
+/// How much of every transcript is kept, in bytes, oldest dropped first.
+///
+/// Chosen against the provider's per-minute token budget read backwards: 90 KB of text is
+/// roughly 23k tokens, which leaves room for the system prompt and a full `max_completion_tokens`
+/// answer and still lands inside a 30k-per-minute tier. It is a ceiling, not a target: a short
+/// conversation is untouched.
+pub const TRANSCRIPT_BUDGET: usize = 90_000;
+
+/// Trims a message on its own, keeping its head and its tail: the request is in the head, and
+/// the end of a page — the closing tags, or the last test that failed — is in the tail. Cutting
+/// only the middle is what lets a code block be replayed without being read from start to end.
+pub fn trim_message(content: &str) -> String {
+    if content.len() <= MESSAGE_CEILING {
+        return content.to_string();
+    }
+    let keep = MESSAGE_CEILING / 2;
+    let head = floor_boundary(content, keep);
+    let tail = ceil_boundary(content, content.len() - keep);
+    format!(
+        "{}\n\n[... {} characters omitted so this conversation keeps fitting the model's \
+        context window ...]\n\n{}",
+        &content[..head],
+        content.len() - head - (content.len() - tail),
+        &content[tail..]
+    )
+}
+
+/// Fits a whole transcript, system prompt included, inside `TRANSCRIPT_BUDGET`.
+///
+/// The system prompt and the newest message are kept in full — the first is the instructions, the
+/// second is the task. Older turns are dropped from the front, which is the cheapest thing to
+/// lose: the model keeps the character it plays and the thing it was just asked.
+pub fn fit_to_context(mut messages: Vec<ChatMsg>) -> Vec<ChatMsg> {
+    for message in messages.iter_mut() {
+        message.content = trim_message(&message.content);
+    }
+    let total = |messages: &[ChatMsg]| messages.iter().map(|m| m.content.len()).sum::<usize>();
+    let mut dropped = 0;
+    // Three messages are never history: the system prompt is the instructions, the first user
+    // message is what the person originally asked for, and the last two are this turn — the
+    // answer so far and the instruction that follows it. Everything between them is the part a
+    // budget can afford to lose, and it is dropped oldest-first.
+    while messages.len() > 2 && total(&messages) > TRANSCRIPT_BUDGET {
+        // Recomputed every round: both indices move as messages are removed, and a floor kept
+        // from the first round would eventually start eating the turn that is being answered.
+        let first_ask = messages.iter().position(|m| m.role == "user");
+        let floor = messages.len().saturating_sub(2);
+        let removable = messages
+            .iter()
+            .enumerate()
+            .find(|(index, message)| {
+                message.role != "system" && Some(*index) != first_ask && *index < floor
+            })
+            .map(|(index, _)| index);
+        match removable {
+            Some(index) => {
+                messages.remove(index);
+                dropped += 1;
+            }
+            None => break,
+        }
+    }
+    if dropped > 0 {
+        log::info!("chat: dropped {dropped} older turns to stay inside the context budget");
+    }
+    messages
+}
+
+/// The largest byte index at or below `at` that is a character boundary.
+fn floor_boundary(text: &str, at: usize) -> usize {
+    let mut at = at.min(text.len());
+    while at > 0 && !text.is_char_boundary(at) {
+        at -= 1;
+    }
+    at
+}
+
+/// The smallest byte index above `at` that is a character boundary.
+fn ceil_boundary(text: &str, at: usize) -> usize {
+    let mut at = at.min(text.len());
+    while at < text.len() && !text.is_char_boundary(at) {
+        at += 1;
+    }
+    at
+}
+
 /// The system prompt for one turn: the character prompt, plus the plan-mode rules when the
 /// composer asked for a plan.
 pub fn system_prompt(mode: Option<&str>) -> String {
@@ -96,5 +202,55 @@ mod tests {
         for otherwise in [None, Some("build"), Some("BUILD"), Some("")] {
             assert_eq!(system_prompt(otherwise), MOSH_SYSTEM_PROMPT, "{otherwise:?}");
         }
+    }
+
+    /// The live bug: a conversation that held one generated page grew past what the model could
+    /// take, and every later turn failed with `HTTP 413 ... check request parameters`.
+    #[test]
+    fn a_huge_stored_message_is_trimmed_to_its_head_and_tail() {
+        let page = format!("<html>{}<footer>END</footer></html>", "x".repeat(MESSAGE_CEILING));
+        let trimmed = trim_message(&page);
+        assert!(trimmed.len() <= MESSAGE_CEILING + 200, "still {} bytes", trimmed.len());
+        assert!(trimmed.starts_with("<html>"));
+        assert!(trimmed.ends_with("</html>"), "the end of the page must survive");
+        assert!(trimmed.contains("characters omitted"));
+    }
+
+    #[test]
+    fn a_message_under_the_ceiling_is_untouched() {
+        let short = "make the hero shorter";
+        assert_eq!(trim_message(short), short);
+        // Cutting must not split a multi-byte character in half: `&str` indexing panics there,
+        // and a CJK or Arabic page is exactly the case that would hit it in production.
+        let wide = "é".repeat(MESSAGE_CEILING);
+        let trimmed = trim_message(&wide);
+        assert!(trimmed.len() < wide.len());
+        assert!(trimmed.contains("characters omitted"));
+    }
+
+    /// The newest turn is the task, the system prompt is the instructions, and the first thing
+    /// the person said is what the whole conversation is about. Only the middle is history.
+    #[test]
+    fn the_budget_drops_old_turns_and_keeps_the_newest() {
+        let fat = "y".repeat(MESSAGE_CEILING);
+        let mut messages = vec![
+            ChatMsg { role: "system".into(), content: "you are mosh".into() },
+            ChatMsg { role: "user".into(), content: "build an olive press page".into() },
+        ];
+        for turn in 0..6 {
+            let role = if turn % 2 == 0 { "assistant" } else { "user" };
+            messages.push(ChatMsg { role: role.into(), content: fat.clone() });
+        }
+        messages.push(ChatMsg { role: "user".into(), content: "now shorten it".into() });
+        let before = messages.len();
+        let fitted = fit_to_context(messages);
+        assert!(fitted.len() < before, "the middle should be dropped");
+        assert_eq!(fitted[0].role, "system");
+        assert_eq!(fitted[1].content, "build an olive press page");
+        assert_eq!(fitted.last().map(|m| m.content.as_str()), Some("now shorten it"));
+        let total: usize = fitted.iter().map(|m| m.content.len()).sum();
+        assert!(total <= TRANSCRIPT_BUDGET, "{total} bytes still over budget");
+        assert!(is_context_overflow(413));
+        assert!(!is_context_overflow(400));
     }
 }

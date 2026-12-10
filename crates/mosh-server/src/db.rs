@@ -206,12 +206,18 @@ impl Db {
     pub async fn get_messages(&self, session_id: &str) -> Vec<SessionMessage> {
         if !self.allowed(session_id){return Vec::new();}
         if let Some(pool) = &self.pool {
+            // Fitting the transcript is the application's job, but the query should not ship a
+            // megabyte to discover it: a session that holds generated pages is replayed on every
+            // turn, and the oldest turns are the ones the budget drops first. `id DESC` breaks
+            // ties inside one transaction, where `created_at` can be identical.
             let rows = sqlx::query_as::<_, (String, String)>(
-                "SELECT role, content FROM messages WHERE session_id = $1 ORDER BY created_at ASC",
+                "SELECT role, content FROM messages WHERE session_id = $1 \
+                 ORDER BY created_at DESC, id DESC LIMIT 200",
             )
             .bind(session_id)
             .fetch_all(pool)
             .await;
+            let rows = rows.map(|rows| rows.into_iter().rev().collect::<Vec<_>>());
             return rows
                 .unwrap_or_default()
                 .into_iter()
@@ -225,8 +231,14 @@ impl Db {
     }
 
     /// Append a message to a session and bump its updated_at.
+    ///
+    /// What is stored is trimmed rather than refused: a generated page is a legitimate message,
+    /// but replaying ten of them on every later turn is how a conversation reached `HTTP 413` and
+    /// could never recover. The desk still shows the message it received; the transcript keeps a
+    /// bounded version of it.
     pub async fn save_message(&self, session_id: &str, role: &str, content: &str) {
         if !self.allowed(session_id){return;}
+        let content = crate::prompts::trim_message(content);
         if let Some(pool) = &self.pool {
             let id = Uuid::new_v4().to_string();
             let _ = sqlx::query(
@@ -235,7 +247,7 @@ impl Db {
             .bind(id)
             .bind(session_id)
             .bind(role)
-            .bind(content)
+            .bind(&content)
             .execute(pool)
             .await;
             let _ = sqlx::query("UPDATE sessions SET updated_at = now() WHERE id = $1")
@@ -247,7 +259,7 @@ impl Db {
         if let Some(s) = mem.get_mut(session_id) {
             s.messages.push(SessionMessage {
                 role: role.to_string(),
-                content: content.to_string(),
+                content: content.clone(),
             });
         }
     }
