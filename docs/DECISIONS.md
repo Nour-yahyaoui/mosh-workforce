@@ -134,3 +134,35 @@ account the gate authenticated; the header is read only when accounts are off.
 **Revisit:** If the brain is ever deployed without a proxy in front, the per-client limit
 becomes per-replica. If a second product ships from this repository with a different
 boundary, the policy crate grows a second `Policy` rather than a second implementation.
+
+## 0010 — Previews may load four pinned libraries, from three named hosts
+
+**Context.** Generated pages came out plain because the builder's prompt banned every external
+asset: no web fonts, no CDN, no images. The rule existed because the preview's CSP said
+`https:`, which is a grant to every host on the internet — the ban was standing in for a policy.
+
+**Decision.** The preview CSP names hosts instead of schemes: `cdn.tailwindcss.com`,
+`cdn.jsdelivr.net`, `unpkg.com`. The libraries are pinned — Tailwind, Chart.js 4.4.6, Mermaid
+11.4.1, Lucide 0.468.0 — and the builder prompt offers exactly those, at exactly those versions.
+`connect-src 'none'` stays: a preview may load a library, and still cannot call out. Images are
+`data:` and `blob:` only, so a page cannot phone home through a pixel; illustrations are inline
+SVG.
+
+**Because.** A generated page told it may call any host will call any host, and an allow-list is
+the only version of "no external assets" that a person can check. The prompt is also the only
+place a model can learn the list, so the two must name the same strings — a test in
+`preview_policy_tests.rs` reads the prompt and fails if a host is offered and not allowed, or
+allowed and not offered.
+
+**Rejected:** Whitelisting whole CDNs and letting the page pick any package — because
+`cdn.jsdelivr.net/npm/anything` is an unbounded surface, and the point of the list is that it
+fits in a sentence.
+
+**Rejected:** Removing `'unsafe-inline'`/`'unsafe-eval'` — because a single-file page is inline
+styles and inline script by construction, and Tailwind's own runtime needs `eval`. A preview is
+model-written code in an opaque origin with no credentials and no network back to the desk; the
+inline allowance buys the shape of the deliverable, not a capability.
+
+**Revisit:** If a fifth library earns its place, it goes in the prompt, the CSP and the
+decision in the same commit. If a hosted provider ever serves previews from a different origin,
+`connect-src 'none'` stays and the library list follows the prompt.

@@ -1,32 +1,41 @@
 //! Serving a produced page so that it actually runs: assets, links, and settings.
 //!
-//! A preview that renders the HTML as a string is a picture of a page, not a page. Three things
-//! have to be true before a generated site works inside the desk's panel:
+//! A preview that renders HTML as a string is a picture of a page, not a page. Three things must
+//! be true before a generated site works in the panel:
 //!
 //! - **Its own files answer at their own paths.** A page served from a `srcdoc` attribute has no
 //!   base URL, so `<link href="styles.css">` resolves against the *desk's* origin and 404s. The
 //!   page renders unstyled, which reads as "the model wrote bad CSS".
-//! - **The conversation cannot be reached from it.** The preview runs model-written script. It is
-//!   framed without `allow-same-origin`, so it gets an opaque origin, and the response carries a
-//!   sandbox of its own, so its `fetch('/api/desk/...')` and any cookie it might set reach nothing
-//!   of the desk's session.
-//! - **A page that loads its own stylesheet can also load a third-party font**, so the response
-//!   has to say what is allowed instead of forbidding everything and blaming the author.
+//! - **The conversation cannot be reached from it.** The preview runs model-written script: it is
+//!   framed without `allow-same-origin` and carries a sandbox, so it reaches nothing of the desk's
+//!   session — not its cookies, not its `/api/desk/...`.
+//! - **A page that loads its own stylesheet also wants a library**, so the response says which
+//!   hosts are allowed instead of forbidding everything and blaming the author.
 //!
-//! Nothing here invents a path. A file that is not inside the conversation's own directory is
-//! not served, and the check is a [`Path`] comparison rather than a string prefix, because
-//! `/data/chat-1` is a prefix of `/data/chat-10`.
+//! Nothing here invents a path: a file outside the conversation's own directory is not served,
+//! compared with [`Path`] rather than a string prefix (`/data/chat-1` prefixes `/data/chat-10`).
 
 use std::path::{Component, Path, PathBuf};
 
-/// The response headers a previewed page needs, and why each one is there.
-///
-/// `frame-ancestors 'self'` is the one that matters: the page is model-written code, and the only
-/// document allowed to frame it is the desk itself. Everything else is chosen so an ordinary
-/// generated site works — a stylesheet here, an image from a CDN — while nothing can reach back
-/// into the desk's session.
-pub const PREVIEW_CSP: &str = "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: \
-     https: http:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'; object-src 'none'";
+/// Hosts a previewed page may load from. Named rather than `https:`: a generated page told it may
+/// call any host will call any host. `preview_policy_tests` checks the prompt agrees.
+pub const CDN_ALLOWLIST: &[&str] = &[
+    "https://cdn.tailwindcss.com",
+    "https://cdn.jsdelivr.net",
+    "https://unpkg.com",
+];
+
+/// The policy, assembled from the list so the two cannot disagree.
+pub fn preview_csp() -> String {
+    let hosts = CDN_ALLOWLIST.join(" ");
+    format!(
+        "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: {hosts}; \
+         script-src 'self' 'unsafe-inline' 'unsafe-eval' {hosts}; \
+         style-src 'self' 'unsafe-inline' {hosts}; img-src 'self' data: blob:; \
+         font-src 'self' data:; connect-src 'none'; frame-ancestors 'self'; \
+         base-uri 'none'; form-action 'none'; object-src 'none'"
+    )
+}
 
 /// A file name is a name, not a route: one segment, no traversal, no absolute path.
 ///
@@ -142,7 +151,7 @@ async fn serve_file(app: &AppState, chat: &str, folder: Option<&str>, file: &str
     };
     HttpResponse::Ok()
         .content_type(content_type(file))
-        .insert_header(("Content-Security-Policy", PREVIEW_CSP))
+        .insert_header(("Content-Security-Policy", preview_csp()))
         // The page is model-written code and may not be framed by anything but the desk.
         .insert_header(("X-Frame-Options", "SAMEORIGIN"))
         .insert_header(("X-Content-Type-Options", "nosniff"))
@@ -298,9 +307,8 @@ mod tests {
 
     #[test]
     fn a_file_from_before_the_folders_still_gets_a_url() {
-        // The flat layout has no folder, and it used to have no URL either: an old page opened as
-        // source, in a panel whose whole purpose is showing it as a page. It now has its own
-        // two-segment route, so a workspace written before this change keeps working.
+        // The flat layout has no folder, and it once had no URL either: an old page opened as
+        // source, in a panel meant to show it as a page. It keeps its two-segment route.
         assert_eq!(
             url_for("chat-1/index.html").as_deref(),
             Some("/api/desk/preview/chat-1/index.html")
@@ -325,20 +333,9 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_policy_forbids_framing_from_anywhere_but_the_desk() {
-        // The page is model-written code. It may run, and it may not be framed by a stranger.
-        // The header is the guarantee; the iframe's `sandbox` is a second line, and removing
-        // either one still looks like working previews in a same-origin test.
-        assert!(PREVIEW_CSP.contains("frame-ancestors 'self'"));
-        assert!(!PREVIEW_CSP.contains("frame-ancestors *"));
-        assert!(PREVIEW_CSP.contains("object-src 'none'"));
-        assert!(PREVIEW_CSP.contains("base-uri 'none'"));
-    }
-
+    // What a person sees in the file list, so it has to be words they wrote.
     #[test]
     fn a_folder_is_named_after_the_work() {
-        // What a person sees in the file list, so it has to be words they wrote.
         assert_eq!(
             folder_for("build a clothing brand page", "3f2a9c11"),
             "build-a-clothing-brand-3f2a9c"

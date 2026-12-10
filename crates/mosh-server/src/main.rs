@@ -35,6 +35,7 @@ mod provider;
 mod provider_routes;
 mod sampling;
 mod quota;
+mod roster_prompts;
 mod sse;
 mod tools;
 mod wall;
