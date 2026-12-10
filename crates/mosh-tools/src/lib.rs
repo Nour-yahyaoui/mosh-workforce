@@ -94,9 +94,26 @@ mod tests {
         for &name in TOOL_NAMES {
             let schema = schema::for_tool(name).expect(name);
             assert_eq!(schema["name"], name);
-            assert_eq!(schema["input_schema"]["type"], "object");
+            // OpenAI-compatible shape: `parameters`, not a nested `input_schema`.
+            assert_eq!(schema["parameters"]["type"], "object");
+            assert!(schema["parameters"]["properties"].is_object(), "{name} needs properties");
+            assert!(schema["parameters"]["required"].is_array(), "{name} needs required");
+            assert!(!schema["description"].as_str().unwrap_or_default().is_empty());
         }
         assert!(schema::for_tool("run_shell").is_none());
+    }
+
+    /// The catalogue is what a provider is sent, so each entry has to be the `tool` envelope a
+    /// request expects — a bare schema in that array is rejected by the provider, not by us.
+    #[test]
+    fn the_catalogue_wraps_each_schema_in_a_function_envelope() {
+        let catalogue = schema::catalogue();
+        let tools = catalogue.as_array().expect("an array");
+        assert_eq!(tools.len(), TOOL_NAMES.len());
+        for entry in tools {
+            assert_eq!(entry["type"], "function");
+            assert!(entry["function"]["parameters"].is_object());
+        }
     }
 
     #[test]
