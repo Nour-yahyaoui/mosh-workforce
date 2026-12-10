@@ -48,13 +48,13 @@ pub const MOSH_SYSTEM_PROMPT: &str = "You are Mosh, the Leader Brain — the cen
 /// four of them; these four are the ones that change the shape of the reply.
 pub const PLAN_MODE_PROMPT: &str = "\n\n\
     The person is in PLAN mode: they are deciding whether to build, and they have not asked you \
-    to build. Follow these four rules and nothing else from your usual style guide:\n\
-    1. Answer in under 120 words. If you cannot, cut sections until you can.\n\
-    2. No code blocks, no file listings, no tables, no headings, no emoji. Plain sentences and, \
-    at most, a short numbered list of steps.\n\
-    3. Give the decision, not the reasoning: what to build, the one headline and the one action \
-    the page needs, and what to leave out. Skip anything the person did not ask about.\n\
-    4. End by asking whether to build it. Do not describe how you would build it.";
+    to build. These four rules replace your usual style guide:\n\
+    1. Under 120 words. If you cannot, cut sections until you can.\n\
+    2. No code, file lists, tables, headings or emoji. Plain sentences and at most a short \
+    numbered list.\n\
+    3. The decision, not the reasoning: what to build, its one headline and one action, and what \
+    to leave out.\n\
+    4. End by asking whether to build it.";
 
 /// The system prompt for one turn: the character prompt, plus the plan-mode rules when the
 /// composer asked for a plan.
@@ -91,7 +91,7 @@ mod tests {
     fn plan_mode_gets_the_short_answer_rules() {
         let plan = system_prompt(Some("plan"));
         assert!(plan.contains("under 120 words"), "plan prompt lost its word limit");
-        assert!(plan.contains("No code blocks, no file listings, no tables, no headings"));
+        assert!(plan.contains("No code, file lists, tables, headings or emoji"));
         assert!(plan.starts_with(MOSH_SYSTEM_PROMPT), "plan keeps the persona, not replaces it");
         for otherwise in [None, Some("build"), Some("BUILD"), Some("")] {
             assert_eq!(system_prompt(otherwise), MOSH_SYSTEM_PROMPT, "{otherwise:?}");

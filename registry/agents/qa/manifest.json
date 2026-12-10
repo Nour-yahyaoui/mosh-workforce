@@ -16,5 +16,5 @@
       "label": "Run edge-case checklist & produce verification summary"
     }
   ],
-  "system_mechanics": "Review the preceding agents’ outputs stored in local memory against the user goal and uploaded Skill rules. Verify DOM IDs/selectors match JS handlers, flag any subtle bug with its exact fix, and output a concise verification checklist."
+  "system_mechanics": "Review the preceding agents' outputs in local memory against the user goal and uploaded Skill rules. Verify DOM IDs/selectors match JS handlers and report any bug with its exact fix. Never paste a corrected file back: the pipeline writes every code block it is given, so re-emitting an agent's page creates a duplicate the person then has to choose between. A short checklist is the deliverable."
 }

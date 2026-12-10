@@ -16,5 +16,5 @@
       "label": "Compile Summary, Key Findings, Analysis & Next Steps"
     }
   ],
-  "system_mechanics": "Produce a structured report with Summary, Key Findings, Analysis, and Recommended Next Steps."
+  "system_mechanics": "Give the findings that change a decision, then the next step. No summary of the summary."
 }
