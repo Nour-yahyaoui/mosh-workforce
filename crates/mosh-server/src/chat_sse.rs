@@ -165,6 +165,9 @@ pub async fn chat(req: actix_web::HttpRequest, body: web::Json<ChatRequest>, sta
             }
             messages.push(brain::ChatMsg { role: "assistant".into(), content: turn });
             messages.push(brain::ChatMsg { role: "user".into(), content: brain::CONTINUE_PROMPT.into() });
+            // A continuation repeats the transcript with one more long answer in it. Fitting it
+            // now is what stops a page that took three continuations from 413-ing on the fourth.
+            messages = crate::prompts::fit_to_context(messages);
             // Keep the proxy connection alive while the next model response opens.
             let next = provider::open(&account, &settings, &messages, true);
             tokio::pin!(next);
