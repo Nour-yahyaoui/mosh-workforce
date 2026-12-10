@@ -211,10 +211,11 @@ mod tests {
         assert!(plan.contains("no code, no file lists, no tables"), "a plan is still not a build");
         assert!(plan.starts_with(MOSH_SYSTEM_PROMPT), "plan keeps the persona, not replaces it");
         // The literal used to be written with `\`-continuations, which ate the newline after
-        // every `\n` and delivered six rules as one paragraph. Each rule is its own line now.
-        assert!(MOSH_SYSTEM_PROMPT.contains("\n- Match the length"), "rules must be line-broken");
-        assert!(!MOSH_SYSTEM_PROMPT.contains("- Answer the question in the first line. Then add"),
-            "the first rule and its continuation must not be one line");
+        // every `\n` and delivered the rules as one paragraph. Counting the line-broken bullets
+        // is what catches that: glued together, there are none.
+        let bullets = MOSH_SYSTEM_PROMPT.matches("\n- ").count();
+        assert!(bullets >= 8, "rules must be line-broken, found {bullets} of them");
+        assert!(MOSH_SYSTEM_PROMPT.ends_with("calm, capable and practical."));
         for otherwise in [None, Some("build"), Some("BUILD"), Some("")] {
             assert_eq!(system_prompt(otherwise), MOSH_SYSTEM_PROMPT, "{otherwise:?}");
         }
