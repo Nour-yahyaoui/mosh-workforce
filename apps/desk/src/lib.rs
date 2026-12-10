@@ -16,6 +16,7 @@ mod paths;
 mod registry;
 mod storage;
 mod project;
+mod preview;
 mod proxies;
 mod ui;
 mod sse;
@@ -180,6 +181,7 @@ pub fn configure_workspace(config:&mut web::ServiceConfig){
         .service(routes::runs::cancel_run_route)
         .service(proxies::list_all_files)
         .service(proxies::get_local_file)
+        .service(preview::serve)
         .service(proxies::clear_activity_route)
         .service(proxies::reset_usage_route)
         .service(proxies::brain_proxy_status)
