@@ -8,3 +8,5 @@ license.workspace = true
 authors.workspace = true
 
 [dependencies]
+mosh-store = { path = "../mosh-store" }
+mosh-types = { path = "../mosh-types" }

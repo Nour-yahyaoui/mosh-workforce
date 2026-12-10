@@ -29,6 +29,7 @@ export function renderEmbeddedUi() {
     HTML_TEMPLATE: 'apps/desk/src/ui/index.html',
     SCRIPT: 'apps/desk/src/ui/app.js',
     STYLE: 'apps/desk/src/ui/style.css',
+    DIAGRAMS: 'apps/desk/src/ui/diagram.js',
   };
   const raw = (name) => {
     if (embedded[name]) return fs.readFileSync(path.join(root, embedded[name]), 'utf8');
@@ -47,7 +48,7 @@ export function renderEmbeddedUi() {
   };
   const list = source.match(/const ICONS_LIST:[\s\S]*?= &\[([\s\S]*?)\];/)[1];
   const icons = Object.fromEntries([...list.matchAll(/"([\w-]+)"/g)].map((m) => [m[1], icon(m[1])]));
-  let html = raw('HTML_TEMPLATE').replaceAll('__UI_FINGERPRINT__', 'fixture-not-a-binary').replaceAll('__SOURCE_REVISION__', 'fixture-not-a-binary').replaceAll('__APP_VERSION__', 'fixture').replaceAll('__MARK__', raw('MARK')).replace('__STYLE__', raw('STYLE')).replace('__MARKDOWN_VENDOR__', () => fs.readFileSync(path.join(root, 'apps/desk/src/vendor/markdown-it-15.0.3.min.js'), 'utf8')).replace('__SCRIPT__', () => raw('SCRIPT')).replace('__OUTPUT_SCRIPT__', () => fs.readFileSync(path.join(root, 'apps/desk/src/ui/output.js'), 'utf8')).replace('__NEON_SCRIPT__', () => fs.readFileSync(path.join(root, 'apps/desk/src/neon_ui.js'), 'utf8')).replace('__WALL_SCRIPT__', () => fs.readFileSync(path.join(root, 'apps/desk/src/wall_ui.js'), 'utf8')).replace('__ICONS_JSON__', JSON.stringify(icons)).replace('__I18N_JSON__', () => JSON.stringify(readI18nBundle()));
+  let html = raw('HTML_TEMPLATE').replaceAll('__UI_FINGERPRINT__', 'fixture-not-a-binary').replaceAll('__SOURCE_REVISION__', 'fixture-not-a-binary').replaceAll('__APP_VERSION__', 'fixture').replaceAll('__MARK__', raw('MARK')).replace('__STYLE__', raw('STYLE')).replace('__MARKDOWN_VENDOR__', () => fs.readFileSync(path.join(root, 'apps/desk/src/vendor/markdown-it-15.0.3.min.js'), 'utf8')).replace('__SCRIPT__', () => raw('SCRIPT')).replace('__OUTPUT_SCRIPT__', () => fs.readFileSync(path.join(root, 'apps/desk/src/ui/output.js'), 'utf8')).replace('__DIAGRAM_SCRIPT__', () => raw('DIAGRAMS')).replace('__MERMAID_LIB__', '/api/desk/vendor/mermaid-11.4.1.min.js').replace('__NEON_SCRIPT__', () => fs.readFileSync(path.join(root, 'apps/desk/src/neon_ui.js'), 'utf8')).replace('__WALL_SCRIPT__', () => fs.readFileSync(path.join(root, 'apps/desk/src/wall_ui.js'), 'utf8')).replace('__ICONS_JSON__', JSON.stringify(icons)).replace('__I18N_JSON__', () => JSON.stringify(readI18nBundle()));
   for (const m of source.matchAll(/\.replace\("(__IC_\w+__)", &ic(?:_or)?\("([\w-]+)"/g)) html = html.replaceAll(m[1], icon(m[2]));
   if (/__[A-Z_]+__/.test(html)) throw new Error('Unresolved template replacement');
   return html;
@@ -73,6 +74,14 @@ export function createFixture({ preview = false } = {}) {
       html = html.replace('</head>', '<script>window.__moshPageErrors=[];addEventListener("error",(e)=>window.__moshPageErrors.push(String(e.message)));</script></head>');
       if (preview) html = html.replace('</body>', '<div style="position:fixed;bottom:8px;right:12px;font:10px system-ui;color:#888;pointer-events:none;z-index:90">Design preview · sample data · no real agent execution</div></body>');
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(html); return;
+    }
+    // The diagram library is fetched from this path only when a reader presses Draw, so the
+    // fixture serves the real vendored file: a test that passed against a stub would prove
+    // nothing about whether Mermaid actually renders.
+    if (route === '/api/desk/vendor/mermaid-11.4.1.min.js') {
+      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' });
+      res.end(fs.readFileSync(path.join(root, 'apps/desk/src/vendor/mermaid-11.4.1.min.js')));
+      return;
     }
     if (route === '/api/desk/state') return json({ state, local_agents: agents, skills: [] });
     if (route === '/api/desk/brain-health') return json({ ok: !preview });

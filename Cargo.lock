@@ -1439,6 +1439,15 @@ dependencies = [
 [[package]]
 name = "mosh-agent"
 version = "0.4.0"
+dependencies = [
+ "mosh-llm",
+ "mosh-sandbox",
+ "mosh-store",
+ "mosh-tools",
+ "mosh-types",
+ "serde_json",
+ "tokio",
+]
 
 [[package]]
 name = "mosh-billing"
@@ -1515,6 +1524,10 @@ dependencies = [
 [[package]]
 name = "mosh-memory"
 version = "0.4.0"
+dependencies = [
+ "mosh-store",
+ "mosh-types",
+]
 
 [[package]]
 name = "mosh-quota"
@@ -1550,6 +1563,9 @@ dependencies = [
 [[package]]
 name = "mosh-store"
 version = "0.4.0"
+dependencies = [
+ "mosh-types",
+]
 
 [[package]]
 name = "mosh-tools"

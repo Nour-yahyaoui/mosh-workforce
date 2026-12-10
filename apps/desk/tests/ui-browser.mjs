@@ -8,6 +8,7 @@ import { createFixture } from './ui-fixture.mjs';
 import { verifyOrchestrationCards } from './orchestration-checks.mjs';
 import { verifyProjectFolder } from './project-checks.mjs';
 import { verifyConversation } from './conversation-checks.mjs';
+import { verifyDiagrams } from './diagram-checks.mjs';
 import { verifyInstantSend, verifyLatestPrompt, verifyPromptPreference } from './instant-send-checks.mjs';
 import { step, reportRouteLeaks } from './route-guard.mjs';
 import { verifyStreamingExperience } from './streaming-checks.mjs';
@@ -188,6 +189,7 @@ try {
   await step('conversation', () => verifyConversation(page, '.cache/ui-screenshots'));
   await step('instant send', () => verifyInstantSend(page));
   await step('latest prompt', () => verifyLatestPrompt(page));
+  await step('diagrams', () => verifyDiagrams(page, '.cache/ui-screenshots'));
   await step('streaming', () => verifyStreamingExperience(page, '.cache/ui-screenshots'));
   await step('neon', () => verifyNeonUi(page, '.cache/ui-screenshots'));
   await step('wall', () => verifyWallUi(page, '.cache/ui-screenshots'));

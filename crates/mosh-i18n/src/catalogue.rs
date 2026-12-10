@@ -65,6 +65,15 @@ pub(crate) static EN: &[(&str, &str)] = &[
     ("decision.fact_folder", "It is saved in this computer’s private agents folder, not in your project."),
     ("decision.fact_nothing", "Nothing is uploaded, and no file in your workspace is touched until you say so."),
     ("decision.later", "Not now"),
+    ("diagram.draw", "Draw it"),
+    ("diagram.draw_hint", "Render this diagram in the preview panel"),
+    ("diagram.open", "Open"),
+    ("diagram.source", "Diagram source"),
+    ("diagram.title", "Diagram"),
+    ("diagram.kind", "{kind} diagram"),
+    ("diagram.unavailable", "The diagram library could not be loaded. The source is still above."),
+    ("diagram.syntax", "This diagram has a syntax error, so it was not drawn."),
+    ("diagram.refused", "This drawing contains something unsafe, so it is shown as source."),
 ];
 
 /// French, as Tunisia writes it.
@@ -123,6 +132,15 @@ pub(crate) static FR: &[(&str, &str)] = &[
     ("decision.fact_folder", "يُحفظون في مجلد الوكلاء الخاص بهذا الحاسوب، لا في مشروعك."),
     ("decision.fact_nothing", "لا يُرفع أي شيء، ولا يُمَس أي ملف في مساحة عملك قبل موافقتك."),
     ("decision.later", "ليس الآن"),
+    ("diagram.draw", "Dessiner"),
+    ("diagram.draw_hint", "Afficher ce diagramme dans le panneau d'aperçu"),
+    ("diagram.open", "Ouvrir"),
+    ("diagram.source", "Source du diagramme"),
+    ("diagram.title", "Diagramme"),
+    ("diagram.kind", "Diagramme : {kind}"),
+    ("diagram.unavailable", "La bibliothèque de diagrammes n'a pas pu être chargée."),
+    ("diagram.syntax", "Erreur de syntaxe : ce diagramme n'a pas été dessiné."),
+    ("diagram.refused", "Élément dangereux : ce dessin est affiché en source."),
 ];
 
 /// Modern Standard Arabic.
@@ -181,6 +199,15 @@ pub(crate) static AR: &[(&str, &str)] = &[
     ("decision.fact_folder", "يتسجّلو في مجلد الوكلاء الخاص بالحاسوب هذا، موش في مشروعك."),
     ("decision.fact_nothing", "ما يتصعّدش شي، وما يتلمسش حتى ملف في مساحة خدمتك قبل ما توافق."),
     ("decision.later", "موش توّا"),
+    ("diagram.draw", "ارسمه"),
+    ("diagram.draw_hint", "اعرض هذا المخطط في لوحة المعاينة"),
+    ("diagram.open", "افتح"),
+    ("diagram.source", "مصدر المخطط"),
+    ("diagram.title", "مخطط"),
+    ("diagram.kind", "مخطط {kind}"),
+    ("diagram.unavailable", "تعذّر تحميل مكتبة المخططات."),
+    ("diagram.syntax", "خطأ في الصياغة، لم يُرسم المخطط."),
+    ("diagram.refused", "الرسم غير آمن، يُعرض كمصدر."),
 ];
 
 /// Derja: Tunisian Arabic in Arabic script.
@@ -239,4 +266,13 @@ pub(crate) static DERJA: &[(&str, &str)] = &[
     ("decision.fact_folder", "يتسجّلو في مجلد الوكلاء الخاص بالحاسوب هذا، موش في مشروعك."),
     ("decision.fact_nothing", "ما يتصعّدش شي، وما يتلمسش حتى ملف في مساحة خدمتك قبل ما توافق."),
     ("decision.later", "موش توّا"),
+    ("diagram.draw", "ارسمو"),
+    ("diagram.draw_hint", "وريه في لوحة المعاينة"),
+    ("diagram.open", "حلّو"),
+    ("diagram.source", "مصدر المخطط"),
+    ("diagram.title", "مخطط"),
+    ("diagram.kind", "مخطط {kind}"),
+    ("diagram.unavailable", "مكتبة المخططات ما تحمّلتش."),
+    ("diagram.syntax", "غلطة في الكتابة، ما تارسمش."),
+    ("diagram.refused", "الرسم ماهوش آمن، عايشينو كمصدر."),
 ];

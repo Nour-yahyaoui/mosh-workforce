@@ -16,6 +16,9 @@ fn main() {
     println!("cargo:rerun-if-changed=src/neon_ui.js");
     println!("cargo:rerun-if-changed=src/wall_ui.js");
     println!("cargo:rerun-if-changed=src/vendor/markdown-it-15.0.3.min.js");
+    println!("cargo:rerun-if-changed=src/vendor/mermaid-11.4.1.min.js");
+    println!("cargo:rerun-if-changed=src/ui/output.js");
+    println!("cargo:rerun-if-changed=src/ui/diagram.js");
     println!("cargo:rerun-if-changed=../../.git/HEAD");
     println!("cargo:rerun-if-changed=../../.git/refs/heads");
     println!("cargo:rerun-if-changed=../../.git/packed-refs");
@@ -28,6 +31,9 @@ fn main() {
     source.extend(must_read("src/ui/app.js"));
     source.extend(must_read("src/ui/style.css"));
     source.extend(must_read("src/vendor/markdown-it-15.0.3.min.js"));
+    source.extend(must_read("src/vendor/mermaid-11.4.1.min.js"));
+    source.extend(must_read("src/ui/output.js"));
+    source.extend(must_read("src/ui/diagram.js"));
     source.extend(must_read("src/neon_ui.js"));
     source.extend(must_read("src/wall_ui.js"));
     let fingerprint = source.iter().fold(0xcbf29ce484222325_u64, |hash, byte| {
