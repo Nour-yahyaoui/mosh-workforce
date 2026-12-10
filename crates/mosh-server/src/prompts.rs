@@ -90,7 +90,7 @@ mod tests {
     #[test]
     fn plan_mode_gets_the_short_answer_rules() {
         let plan = system_prompt(Some("plan"));
-        assert!(plan.contains("under 120 words"), "plan prompt lost its word limit");
+        assert!(plan.contains("Under 120 words"), "plan prompt lost its word limit");
         assert!(plan.contains("No code, file lists, tables, headings or emoji"));
         assert!(plan.starts_with(MOSH_SYSTEM_PROMPT), "plan keeps the persona, not replaces it");
         for otherwise in [None, Some("build"), Some("BUILD"), Some("")] {
