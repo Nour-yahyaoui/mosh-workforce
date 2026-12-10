@@ -12,11 +12,16 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
+/// Chat models, best first.
+///
+/// `openai/gpt-oss-safeguard-20b` used to sit at the end of this list. It is a safety
+/// *classifier*: asked to hold a conversation it answers with a policy judgement, so a failover
+/// that landed there did not produce a worse answer, it produced a different kind of object.
+/// A chain that silently changes what it is doing is worse than a chain that stops.
 pub const DEFAULT_MODELS: &[&str] = &[
     "openai/gpt-oss-120b",
     "openai/gpt-oss-20b",
     "qwen/qwen3.8-27b",
-    "openai/gpt-oss-safeguard-20b",
 ];
 
 /// GROQ_MODELS is an explicit ordered list. Otherwise GROQ_MODEL remains the
@@ -208,10 +213,21 @@ mod tests {
         });
         assert_eq!(keys, vec!["test", "sixth"]);
         assert_eq!(configured_models(None, Some(DEFAULT_MODELS[1])), vec![
-            DEFAULT_MODELS[1], DEFAULT_MODELS[0], DEFAULT_MODELS[2], DEFAULT_MODELS[3],
+            DEFAULT_MODELS[1], DEFAULT_MODELS[0], DEFAULT_MODELS[2],
         ]);
         assert_eq!(configured_models(Some(" a, b,a, "), Some("ignored")), vec!["a", "b"]);
-        assert_eq!(configured_models(Some(" , "), None).len(), 4);
+        assert_eq!(configured_models(Some(" , "), None).len(), 3);
+    }
+
+    /// The failover chain must contain only things that can hold a conversation. A classifier
+    /// at the end of it answers a different question than the one that was asked.
+    #[test]
+    fn the_fallback_chain_holds_chat_models_only() {
+        assert!(!DEFAULT_MODELS.is_empty());
+        assert_eq!(DEFAULT_MODELS[0], "openai/gpt-oss-120b", "best first");
+        for model in DEFAULT_MODELS {
+            assert!(!model.contains("safeguard"), "{model} is a classifier, not a chat model");
+        }
     }
 
     #[test]
