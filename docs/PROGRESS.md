@@ -47,8 +47,9 @@ Rules that came out of the first round of real PRs:
 - [x] CI green on the branch
 - [ ] No file exceeds the size limits — **the brain is clean and `apps/desk/src/lib.rs` is off
   the ratchet at 271 lines** (the end-to-end test moved to `gateway_flow_tests.rs`); four files
-  remain grandfathered: `orchestrator.rs` 688 (was 835), `neon.rs` 521, `storage.rs` 619 and
-  `crates/mosh-server/src/agent.rs` 683
+  remain grandfathered: `orchestrator.rs` 688 (was 835), `neon.rs` 521, `storage.rs` 599 (was
+  619, after a second writer was deleted) and `crates/mosh-server/src/agent.rs` 681. Ceilings are
+  lowered whenever a file shrinks, so a split cannot be paid for with new lines.
 - [x] Docker rebuild after a one-line change takes under 2 minutes — task 1.7
   *(structure done; the timing cannot be measured without a Docker daemon)*
 - [x] README matches reality
