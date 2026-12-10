@@ -84,14 +84,14 @@ CI refuses a Rust file over **400 lines** unless it is listed in `GRANDFATHERED`
 |---|---|---|---|
 | `apps/desk/src/orchestrator.rs` | 688 | 688 | desk |
 | `apps/desk/src/neon.rs` | 521 | 521 | desk |
-| `apps/desk/src/storage.rs` | 619 | 619 | desk |
-| `crates/mosh-server/src/agent.rs` | 683 | 683 | brain |
+| `apps/desk/src/storage.rs` | 599 | 599 | desk |
+| `crates/mosh-server/src/agent.rs` | 681 | 681 | brain |
 
 `apps/desk/src/lib.rs` has **left the ratchet**: the chat flow moved to `routes/chat.rs` and the
 end-to-end test to `gateway_flow_tests.rs`, and the file is 271 lines. `tools.rs` and the desk's
-three oversized files remain. `storage.rs` grew by the audit log (task 2.3): the ceiling was
-raised to match, which is what a ratchet is for — it stops growth you did not mean, not growth
-you did. **If your change makes
+three oversized files remain. `storage.rs` grew by the audit log (task 2.3) and has since lost
+`save_artifact`, a second writer with a different layout; the ceiling came down with it. A ratchet
+stops growth you did not mean, and it lowers when the code does. **If your change makes
 a grandfathered file bigger, CI fails** — split first, then add. The table above is generated
 from `GRANDFATHERED` in `.github/workflows/ci.yml`; if they disagree, the workflow is right.
 

@@ -204,8 +204,11 @@ jobs:
           GRANDFATHERED = {
               "apps/desk/src/neon.rs": 521,
               "apps/desk/src/orchestrator.rs": 688,
-              "apps/desk/src/storage.rs": 619,
-              "crates/mosh-server/src/agent.rs": 683,
+              # 599 after `save_artifact` was deleted: it was a second writer with a different
+              # layout, and a reader that follows one writer is the bug that hid the files.
+              "apps/desk/src/storage.rs": 599,
+              # 681 since the Windows job was added and `agent.rs` lost a line on the way.
+              "crates/mosh-server/src/agent.rs": 681,
           }
           for f, n, limit in bad:
               if f not in GRANDFATHERED:
