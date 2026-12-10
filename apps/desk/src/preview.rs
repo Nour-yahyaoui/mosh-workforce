@@ -17,6 +17,16 @@
 
 use std::path::{Component, Path, PathBuf};
 
+/// The one script the desk itself may load from the network: Mermaid, pinned.
+///
+/// Embedded into every page it would add 2.5 MB to a conversation that contains no diagram, so it
+/// is served from here and fetched by the browser only when a reader presses Draw. It is the same
+/// bytes as the pinned npm release, vendored in `src/vendor/` beside the Markdown parser.
+pub const MERMAID_PATH: &str = "/api/desk/vendor/mermaid-11.4.1.min.js";
+
+/// The vendored library, embedded at build time.
+pub const MERMAID_SOURCE: &str = include_str!("vendor/mermaid-11.4.1.min.js");
+
 /// Hosts a previewed page may load from. Named rather than `https:`: a generated page told it may
 /// call any host will call any host. `preview_policy_tests` checks the prompt agrees.
 pub const CDN_ALLOWLIST: &[&str] = &[
@@ -24,6 +34,21 @@ pub const CDN_ALLOWLIST: &[&str] = &[
     "https://cdn.jsdelivr.net",
     "https://unpkg.com",
 ];
+
+/// `GET /api/desk/vendor/mermaid-11.4.1.min.js` — the diagram library, fetched on demand.
+///
+/// Public and unauthenticated on purpose: it is a pinned third-party file with no relation to any
+/// conversation, and a cacheable one saves every reader a download. It is not a door into anything:
+/// the path is a constant, so there is no segment to craft.
+#[get("/api/desk/vendor/mermaid-11.4.1.min.js")]
+pub async fn serve_mermaid() -> HttpResponse {
+    HttpResponse::Ok()
+        .content_type("text/javascript; charset=utf-8")
+        .insert_header(("X-Content-Type-Options", "nosniff"))
+        // Pinned by path, so the bytes for that path never change: a year is honest.
+        .insert_header(("Cache-Control", "public, max-age=31536000, immutable"))
+        .body(MERMAID_SOURCE)
+}
 
 /// The policy, assembled from the list so the two cannot disagree.
 pub fn preview_csp() -> String {

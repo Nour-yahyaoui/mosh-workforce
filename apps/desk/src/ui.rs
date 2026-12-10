@@ -105,6 +105,9 @@ const SCRIPT: &str = include_str!("ui/app.js");
 /// The output surface: artifacts, the trace line and the preview panel.
 const OUTPUT: &str = include_str!("ui/output.js");
 
+/// Diagram rendering: Mermaid on demand, and SVG rebuilt from an allow-list.
+const DIAGRAMS: &str = include_str!("ui/diagram.js");
+
 const HTML_TEMPLATE: &str = include_str!("ui/index.html");
 
 pub fn index() -> String {
@@ -127,6 +130,7 @@ pub fn index() -> String {
         .replace("__MARKDOWN_VENDOR__", include_str!("vendor/markdown-it-15.0.3.min.js"))
         .replace("__SCRIPT__", SCRIPT)
         .replace("__OUTPUT_SCRIPT__", OUTPUT)
+        .replace("__DIAGRAM_SCRIPT__", DIAGRAMS)
         .replace("__NEON_SCRIPT__", include_str!("neon_ui.js"))
         .replace("__WALL_SCRIPT__", include_str!("wall_ui.js"))
         .replace("__ICONS_JSON__", &build_icons_json())

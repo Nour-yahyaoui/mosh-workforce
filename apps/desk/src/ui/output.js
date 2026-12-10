@@ -239,6 +239,30 @@ async function openPreview(fileKey, label) {
   }
 }
 
+/// Open the panel on a URL the page already has, rather than a file on disk.
+///
+/// A drawing has no file, so it arrives as a blob document. Everything else about the panel is the
+/// same — the same iframe, the same framing rule — which is what keeps one preview surface honest
+/// instead of two that drift.
+function openPreviewUrl(url, label) {
+  const el = previewElements();
+  if (!el.panel || !el.frame) return;
+  el.title.textContent = label || runText('diagram.title');
+  el.meta.textContent = '';
+  el.panel.hidden = false;
+  const grip = $('preview-resizer');
+  if (grip) grip.hidden = false;
+  applyPreviewWidth();
+  document.querySelector('.chat-main')?.classList.add('preview-open');
+  PREVIEW.open = true;
+  PREVIEW.file = null;
+  reflectPreviewTab(true, el.title.textContent);
+  el.empty.hidden = true;
+  el.frame.hidden = false;
+  el.frame.removeAttribute('srcdoc');
+  el.frame.src = url;
+}
+
 function closePreview() {
   const el = previewElements();
   PREVIEW.open = false;

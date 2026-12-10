@@ -251,9 +251,19 @@ function fenceActions(language) {
   const runnable = RUNNABLE.has(lang);
   return { label, runnable };
 }
+// A fence can hold a diagram rather than code. Both are handled before the code block below, and
+// both fall back to showing their source when they cannot be drawn — the source is still the
+// answer, and a reply that renders as a blank box is worse than one that renders as text.
+let fenceIndex = 0;
 markdown.renderer.rules.fence = (tokens, idx) => {
   const token = tokens[idx];
   const language = token.info.trim().split(/\s+/)[0] || 'text';
+  if (String(language).toLowerCase() === 'mermaid') {
+    return mermaidBlock(token.content, fenceIndex++);
+  }
+  if (isSvgFence(language, token.content)) {
+    return svgBlock(token.content);
+  }
   const { label, runnable } = fenceActions(language);
   const code = token.content;
   const source = attr(code);
@@ -1583,6 +1593,16 @@ function lastUserText(chat) {
 }
 
 $('messages').addEventListener('click', (event) => {
+  const drawButton = event.target.closest('[data-draw-diagram]');
+  if (drawButton) { drawDiagram(drawButton.dataset.drawDiagram); return; }
+  const svgButton = event.target.closest('[data-open-svg]');
+  if (svgButton) {
+    // The drawing is already rebuilt from the allow-list; opening it is a view of that, not of the
+    // model's original markup.
+    const drawing = svgButton.closest('.diagram')?.querySelector('.diagram-static svg');
+    if (drawing) openSvgInPanel(drawing.outerHTML);
+    return;
+  }
   const runButton = event.target.closest('[data-run-code]');
   if (runButton) { runCodeBlock(runButton); return; }
   const download=event.target.closest('[data-download-code]');

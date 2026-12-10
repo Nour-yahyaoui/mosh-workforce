@@ -1529,3 +1529,35 @@ body.is-resizing iframe { pointer-events: none; }
 .view.chat-view { justify-content: center; }
 .chat-main:not(.is-home) { flex: 0 1 var(--chat-column); }
 .chat-main.preview-open { flex: 1 1 auto; max-width: calc(100% - 320px); }
+
+/* ---- Diagrams ------------------------------------------------------------ */
+/* A diagram is a document, not a code block: the source is readable, the drawing is what the
+   reader asked for, and neither may widen the column. */
+.diagram {
+  border: 1px solid var(--border); border-radius: 10px; margin: 0 0 12px;
+  background: var(--bg-2); overflow: hidden;
+}
+.diagram-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 7px 10px; border-bottom: 1px solid var(--border); background: var(--bg-3);
+}
+.diagram-kind {
+  font-family: var(--mono); font-size: 11px; letter-spacing: .02em;
+  text-transform: uppercase; color: var(--text-3);
+}
+.diagram-source {
+  margin: 0; padding: 10px 12px; overflow-x: auto; font-family: var(--mono);
+  font-size: 12px; line-height: 1.5; color: var(--text-2); background: transparent;
+}
+.diagram-canvas { padding: 12px; overflow-x: auto; border-top: 1px solid var(--border); }
+/* Mermaid writes an inline `max-width` sized to its own natural width, so the drawing renders at
+   a fraction of the column. A stylesheet rule beats an inline style on the same property, which is
+   what makes this override work without editing the library's output.
+   The rule is scoped to what Mermaid produced: an SVG a model wrote already has its own width and
+   viewBox, and stretching it to the column turns a small icon into a wall of colour. */
+.diagram-canvas svg[id] { width: 100% !important; max-width: 100%; height: auto; display: block; margin: 0 auto; }
+.diagram-canvas svg { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+/* A drawing that arrived as SVG is shown, not offered: there is nothing to render. */
+.diagram-static { border-top: 0; }
+.diagram-problem { margin: 0; font-size: 12.5px; color: var(--text-3); }
+.diagram-raw { display: none; }
