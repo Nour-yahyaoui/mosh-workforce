@@ -40,7 +40,7 @@ pub fn configured_port() -> u16 {
 
 /// `MOSH_NO_BUILTIN_ORIGINS=1` turns off every address this build knows by default.
 fn builtins_enabled() -> bool {
-    std::env::var("MOSH_NO_BUILTIN_ORIGINS").as_deref().map(str::trim) != Some("1")
+    std::env::var("MOSH_NO_BUILTIN_ORIGINS").ok().as_deref().map(str::trim) != Some("1")
 }
 
 /// The origin this desk answers on: `MOSH_DESK_PUBLIC_URL` when it sits behind a proxy, else the
