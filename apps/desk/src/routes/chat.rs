@@ -206,6 +206,10 @@ pub(crate) struct StreamChatBody {
     /// `thinking` (default) or `coding`. Heavy work is metered per day.
     #[serde(default)]
     role: Option<String>,
+    /// `plan` or `build`, forwarded to the brain so it knows whether to answer or to propose.
+    /// Absent means build, which is what an older desk means by sending nothing.
+    #[serde(default)]
+    mode: Option<String>,
 }
 
 #[post("/api/desk/chats/{id}/stream")]
@@ -217,6 +221,7 @@ pub(crate) async fn stream_direct_chat(
     let chat_id = id.into_inner();
     let payload = body.into_inner();
     let role = payload.role.clone();
+    let mode = payload.mode.clone();
     let snap = app.storage.snapshot().await;
     let chat = app.storage.get_chat(&chat_id).await;
     let mem = app.storage.load_memory(&chat_id).await;
@@ -262,6 +267,9 @@ pub(crate) async fn stream_direct_chat(
                 }
                 if let Some(role) = &role {
                     req_json["role"] = json!(role);
+                }
+                if let Some(mode) = &mode {
+                    req_json["mode"] = json!(mode);
                 }
                 let mut req = client
                     .post(format!("{}/api/chat", snap.brain_url.trim_end_matches('/')))

@@ -29,6 +29,7 @@ mod files;
 mod groq_pool;
 mod lock;
 mod planner;
+mod prompts;
 mod provider;
 mod provider_routes;
 mod quota;
@@ -74,6 +75,14 @@ pub struct ChatRequest {
     /// `thinking` (planning, Groq) or `coding` (heavy work, Arena). Absent means thinking.
     #[serde(default)]
     role: Option<String>,
+    /// `plan` or `build`, as the composer's switch sends it. Absent means `build`, which is what
+    /// an older desk expects: it is the behaviour that existed before the switch did.
+    ///
+    /// The distinction is not cosmetic. A plan is a decision the person has not made yet, so it
+    /// is answered in words and must never contain the code, the file list or the QA report that
+    /// only make sense once a decision has been made.
+    #[serde(default)]
+    mode: Option<String>,
 }
 
 #[get("/")]

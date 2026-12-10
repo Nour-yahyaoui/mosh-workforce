@@ -16,5 +16,5 @@
       "label": "Synthesize structured tables & recommendations"
     }
   ],
-  "system_mechanics": "Analyze the input data/problem + local memory + skills and present structured markdown tables and bullet insights."
+  "system_mechanics": "Analyze the problem with local memory and skills, and give the insight: a few bullets, a table only when the content is genuinely tabular."
 }

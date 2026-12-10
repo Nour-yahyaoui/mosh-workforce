@@ -10,11 +10,11 @@
 
 use std::collections::HashSet;
 
-use crate::artifacts::Kind;
+use crate::artifact_files::Kind;
 
 /// A name the model declared: a leading comment, or the page's own title, or an `id` on the
 /// root element. Only what is unambiguous; anything else falls through rather than misleads.
-pub(crate) fn declared_name(block: &crate::artifacts::Block, kind: Kind) -> Option<String> {
+pub(crate) fn declared_name(block: &crate::artifact_files::Block, kind: Kind) -> Option<String> {
     let first = block.code.lines().next()?.trim();
     let stripped = first
         .strip_prefix("//")

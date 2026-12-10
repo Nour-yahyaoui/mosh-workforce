@@ -16,5 +16,5 @@
       "label": "Assemble complete HTML/CSS storefront & wire coder logic"
     }
   ],
-  "system_mechanics": "Inspect the prior coder agent output in local memory plus all uploaded Skill rules. Produce a complete, self-contained runnable `index.html` (including crisp CSS styling and interactive bindings to the JS logic) inside a ```html fenced block so the user can immediately open and use it."
+  "system_mechanics": "Inspect the coder's output in local memory plus uploaded Skill rules, then produce ONE complete, self-contained `index.html` inside a single ```html fenced block: inline styles, real copy, one accent colour, a container around 640-720px, and rows that stack below 480px. Do not comment every CSS rule and do not split the page into separate html and css blocks."
 }
