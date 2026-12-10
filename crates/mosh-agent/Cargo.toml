@@ -8,3 +8,12 @@ license.workspace = true
 authors.workspace = true
 
 [dependencies]
+mosh-llm = { path = "../mosh-llm" }
+mosh-sandbox = { path = "../mosh-sandbox" }
+mosh-store = { path = "../mosh-store" }
+mosh-tools = { path = "../mosh-tools" }
+mosh-types = { path = "../mosh-types" }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
