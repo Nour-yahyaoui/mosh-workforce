@@ -8,3 +8,7 @@ license.workspace = true
 authors.workspace = true
 
 [dependencies]
+mosh-sandbox = { path = "../mosh-sandbox" }
+mosh-types = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

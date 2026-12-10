@@ -7,7 +7,9 @@
 //!
 //! Both cloud and local modes go through here, so a tool cannot bypass the jail.
 //!
-//! The path jail is implemented; the command runner and resource limits are still to come.
+//! The path jail is implemented and is what `mosh-tools` resolves every path through. The command
+//! runner and resource limits are still to come; they belong here for the same reason, so that no
+//! tool can reach a process without passing the same boundary.
 
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
