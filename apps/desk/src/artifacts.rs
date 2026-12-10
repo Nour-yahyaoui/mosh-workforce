@@ -12,12 +12,11 @@
 //! 2. Otherwise the page's own `<title>` becomes the name, because that is the word a person
 //!    uses to talk about the file.
 //! 3. Otherwise the task being performed names it: "build a pricing page" produces
-//!    `pricing-page.html`.
-//! 4. Only when none of those exist does a positional fallback apply, and it is still a word a
-//!    person can read (`page.html`, `app.js`) rather than an identifier.
+//!    `pricing-page.html`. Only when none of those exist does a positional fallback apply, and it
+//!    is still a word a person can read (`page.html`, `app.js`) rather than an identifier.
 //!
-//! Names are file names, never paths: everything goes through [`slug`], which keeps letters,
-//! digits and a single dot for the extension, so a model cannot write `../../etc/passwd`.
+//! Names are file names, never paths: everything goes through [`slug`] so a model cannot write
+//! `../../etc/passwd`.
 
 use std::collections::HashSet;
 
@@ -267,24 +266,24 @@ pub fn slug(raw: &str) -> String {
     out.trim_matches('-').to_string()
 }
 
-/// Turn a runnable answer into named files on disk, and return what was written.
-///
-/// Naming and saving live together on purpose: a file is only named when it is about to
-/// exist, and a name that never reaches the disk is a promise the surface cannot keep. The
-/// chat id stays in the directory — that is what keeps two conversations from overwriting
-/// each other — while the surface shows the file's own name.
+/// Turn a runnable answer into named files on disk, and return what was written. Naming and saving
+/// live together because a name that never reaches the disk is a promise the surface cannot keep.
 pub async fn save_produced(
     storage: &crate::storage::DeskStorage,
     chat_id: &str,
     answer: &str,
     task: &str,
     agent_id: &str,
+    run_id: &str,
 ) -> Vec<crate::models::ArtifactFile> {
-    let mut saved = Vec::new();
+    // One answer, one folder. Without it, two answers that both produce `index.html` are the same
+    // file: the second silently replaced the first and the preview showed whichever arrived last.
+    let folder = crate::preview::folder_for(task, run_id);
+    let mut saved = Vec::with_capacity(3);
     for file in from_answer(answer, task, agent_id) {
         saved.push(
             storage
-                .save_artifact(chat_id, &file.name, &file.lang, &file.content, agent_id)
+                .save_published(chat_id, &folder, &file.name, &file.lang, &file.content, agent_id)
                 .await,
         );
     }
@@ -301,10 +300,9 @@ mod tests {
 
     #[test]
     fn a_declared_name_wins_over_everything_else() {
-        let answer = "```html\n<!-- index.html -->\n<!doctype html><title>Shop</title>\n```";
-        assert_eq!(names(answer, "build a shop"), vec!["index.html"]);
-        let js = "```js\n// cart.js\nconsole.log(1)\n```";
-        assert_eq!(names(js, "build a shop"), vec!["cart.js"]);
+        let page = "```html\n<!-- index.html -->\n<!doctype html><title>Shop</title>\n```";
+        assert_eq!(names(page, "build a shop"), vec!["index.html"]);
+        assert_eq!(names("```js\n// cart.js\nconsole.log(1)\n```", "build a shop"), vec!["cart.js"]);
     }
 
     #[test]

@@ -170,6 +170,20 @@ pub fn folder_for(task: &str, run_id: &str) -> String {
         (false, false) => format!("{stem}-{suffix}"),
     }
 }
+impl crate::storage::DeskStorage {
+    /// The directory one conversation's produced files live in.
+    ///
+    /// Defined here rather than in `storage.rs` because this is the only thing that reads it: a
+    /// path is part of the preview contract, and the layout and the route that serves it should
+    /// not be able to drift apart. `storage.rs` is also grandfathered at 619 lines and may not
+    /// grow.
+    pub fn workspace_dir(&self, chat_id: &str) -> std::path::PathBuf {
+        self.data_dir
+            .join("workspaces")
+            .join(crate::storage::sanitize_filename(chat_id))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -302,7 +316,7 @@ mod tests {
     #[test]
     fn a_folder_name_is_safe_to_join_onto_a_path() {
         // The task text comes from a person and can hold anything, including traversal.
-        for task in ["../../etc", "a/b/c", "…", "", "   ", "\\server\share"] {
+        for task in ["../../etc", "a/b/c", "…", "", "   ", r"\\server\share"] {
             let folder = folder_for(task, "run-001");
             assert_eq!(safe_segment(&folder), Some(folder.as_str()), "{task:?} -> {folder:?}");
         }
