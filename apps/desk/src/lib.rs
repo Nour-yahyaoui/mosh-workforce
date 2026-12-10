@@ -19,6 +19,7 @@ mod project;
 mod assets_link;
 mod naming;
 mod workspace_files;
+mod file_tree;
 mod preview;
 mod proxies;
 mod ui;
@@ -186,6 +187,8 @@ pub fn configure_workspace(config:&mut web::ServiceConfig){
         .service(proxies::get_local_file)
         .service(preview::serve)
         .service(preview::serve_flat)
+        .service(routes::files::materialise_answer)
+        .service(routes::files::workspace_tree)
         .service(proxies::clear_activity_route)
         .service(proxies::reset_usage_route)
         .service(proxies::brain_proxy_status)

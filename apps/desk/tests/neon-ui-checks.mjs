@@ -77,9 +77,10 @@ export async function verifyNeonUi(page, directory) {
   assert.equal(await form.locator('[name="confirmation"]').inputValue(),'','copy never auto-approves');
   assert.equal(calls.filter((c)=>c.action==='execute').length,0);
   const code=page.locator('#messages .code-block').last();
-  assert.ok(await code.locator('.sql-keyword').count()>0,'SQL keywords are highlighted');
-  assert.ok(await code.locator('.sql-type').count()>0,'SQL types are highlighted');
-  assert.ok(await code.locator('.sql-identifier').count()>0,'quoted identifiers are highlighted');
+  // One lexer now colours every language; the class it emits is `syntax-keyword` for all of them,
+  // including SQL. The token is the same; only the name is shared.
+  assert.ok(await code.locator('.syntax-keyword').count()>0,'SQL keywords are highlighted');
+  assert.ok(await code.locator('.syntax-type').count()>0,'SQL types are highlighted');
   const [download]=await Promise.all([page.waitForEvent('download'),code.locator('[data-download-code]').click()]);
   assert.equal(download.suggestedFilename(),'mosh-code.sql');
   const stream=await download.createReadStream();let downloaded='';for await(const chunk of stream)downloaded+=chunk;

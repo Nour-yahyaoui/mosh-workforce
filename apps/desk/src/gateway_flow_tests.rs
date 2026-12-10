@@ -138,7 +138,9 @@ async fn full_local_agents_skill_and_memory_flow() {
     assert!(ui_res.reply.contains("Not run yet"));
 
     let html_ui = ui::index();
-    assert!(html_ui.contains("MOSH-DESK"));
+    // The page names itself the way it is branded, not in the orchestrator's shouty author label.
+    assert!(html_ui.contains("<title>mosh-desk — Your AI workspace</title>"));
+    assert!(html_ui.contains("aria-label=\"mosh-desk home\""));
     // The run surface: an answer, its files, and a preview panel beside the conversation.
     assert!(html_ui.contains("function renderRun"));
     assert!(html_ui.contains("id=\"preview-panel\""));

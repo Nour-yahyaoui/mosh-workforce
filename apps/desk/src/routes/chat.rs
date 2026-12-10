@@ -17,6 +17,57 @@ pub(crate) struct SendMessageBody {
     message: String,
     #[serde(default)]
     skill_ids: Vec<String>,
+    /// `plan` (the default) answers in words. `build` may plan agents and ask permission to run
+    /// them. The two are separate on purpose: a person asking what a landing page should contain
+    /// wants a reply, not a download prompt, and the previous behaviour could not tell them apart.
+    #[serde(default)]
+    mode: Option<String>,
+}
+
+/// `build` is the only mode that may turn into a multi-agent run. In `plan` the desk answers with
+/// text, full stop: the request was for a plan, and an agent proposal is not one. A question that
+/// sounds like a brief ("design me a landing page") is exactly what the old behaviour got wrong, so
+/// the mode decides, not the wording.
+///
+/// A client that sends no mode is an older client, and silence cannot mean "build": nobody should
+/// get a download prompt because a tab is out of date. Everything except the exact word is plan.
+fn is_build(mode: Option<&str>) -> bool {
+    matches!(mode.map(str::trim), Some(m) if m.eq_ignore_ascii_case("build"))
+}
+
+/// The plan-mode result: no agents, no goal to merge, nothing to download. The model answers.
+fn answer_in_words(text: &str) -> orchestrator::BrainPlanResult {
+    orchestrator::BrainPlanResult {
+        mode: "chat".to_string(),
+        goal: text.to_string(),
+        agents: Vec::new(),
+        merge_strategy: String::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_an_explicit_build_becomes_an_agent_run() {
+        assert!(is_build(Some("build")));
+        assert!(is_build(Some(" Build ")));
+        assert!(!is_build(Some("plan")));
+        // The dangerous default: an old client, or a typo, must never start a download.
+        assert!(!is_build(None));
+        assert!(!is_build(Some("")));
+        assert!(!is_build(Some("builder")));
+        assert!(!is_build(Some("orchestrate")));
+    }
+
+    #[test]
+    fn plan_mode_plans_nothing() {
+        let plan = answer_in_words("design me a landing page");
+        assert_eq!(plan.mode, "chat");
+        assert!(plan.agents.is_empty(), "a plan answers in words, not files");
+        assert_eq!(plan.goal, "design me a landing page");
+    }
 }
 
 #[post("/api/desk/chats/{id}/send")]
@@ -80,8 +131,11 @@ pub(crate) async fn send_chat_message(
         return neon::chat_turn(&req,&app,&chat_id,&text).await;
     }
 
-    // Consult Mosh Brain to decide whether specialized agents + skills are needed.
-    let plan = orchestrator::plan_with_brain(&app.storage, &chat_id, &text, &skills).await;
+    let plan = if is_build(payload.mode.as_deref()) {
+        orchestrator::plan_with_brain(&app.storage, &chat_id, &text, &skills).await
+    } else {
+        answer_in_words(&text)
+    };
 
     if plan.mode == "orchestrate" && !plan.agents.is_empty() {
         let run = orchestrator::create_run_proposal(

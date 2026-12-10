@@ -81,12 +81,39 @@ export function createFixture({ preview = false } = {}) {
     if (route === '/api/desk/brain-proxy/tools') return json({ tools: [{ id: 'text_stats', name: 'Text statistics', description: 'Count words and characters.', category: 'Text' }] });
     if (route.startsWith('/api/desk/brain-proxy/tools/')) return json({ result: { words: (body.text || '').split(/\s+/).length } });
     if (route === '/api/desk/all-files') return json({ files: ['workspace:hello.html'] });
+    // The workspace tree, in the shape the desk serves it: a chat holds projects, a project holds
+    // the files one answer produced. One file, so the tree is one chat down to one page.
+    if (route === '/api/desk/workspace-file') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end('<!doctype html><html><body><h1>Hello from your workspace</h1></body></html>');
+      return;
+    }
+    if (route === '/api/desk/workspace') return json({
+      file_count: 1,
+      chats: [{
+        name: 'landing-page',
+        updated_at: '2026-01-01T10:00:00Z',
+        loose_files: [],
+        projects: [{
+          name: 'preview-answer-1',
+          updated_at: '2026-01-01T10:00:00Z',
+          files: [{ name: 'hello.html', key: 'workspace:landing-page/preview-answer-1/hello.html', lang: 'html', size: 76 }],
+        }],
+      }],
+    });
+    if (route.endsWith('/workspace')) return json({ workspace: null });
     if (route === '/api/desk/local-file') {
       // A missing file is the ordinary 404 the panel has to handle; every other key returns a
       // small page so the preview path can be exercised without a disk.
       const key = url.searchParams.get('key') || '';
       if (key.includes('missing')) { res.writeHead(404, { 'Content-Type': 'application/json' }); res.end('{"error":"file not found"}'); return; }
-      return json({ name: key.split('/').pop(), content: '<!doctype html><html><body><h1>Hello from your workspace</h1></body></html>' });
+      // A page carries the URL it runs at, which is how the panel opens it: real siblings, so a
+      // stylesheet next to the page resolves instead of 404ing against the desk.
+      return json({
+        name: key.split('/').pop(),
+        preview_url: `/api/desk/workspace-file?key=${encodeURIComponent(key)}`,
+        content: '<!doctype html><html><body><h1>Hello from your workspace</h1></body></html>',
+      });
     }
     if (route === '/api/desk/skills') return json({ id: `skill-${++counter}`, name: body.name, size: body.content.length });
     if (/\/local-agents\/[^/]+\/install$/.test(route)) {

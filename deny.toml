@@ -9,7 +9,21 @@ targets = [
 [advisories]
 # Fail on any vulnerability in the dependency tree. Warnings are not ignored by
 # default: an ignored advisory must be listed here with a reason and a date.
-ignore = []
+ignore = [
+  # cookie 0.16.2, pulled in by actix-web 4.22, is on the affected range of
+  # RUSTSEC-2026-0594/CVE-2026-140014. The advisory covers only private cookies
+  # (`PrivateJar::add`, `add_original`), whose AES-GCM nonces can repeat across a
+  # `fork()` without `exec()`. Neither binary calls those functions: every cookie
+  # the desk or the brain sets is a plain `Cookie::build` holding a random opaque
+  # token. There is no `actix-session`, no `PrivateJar`, and no forking in either
+  # process (both are single-process actix servers), so the affected code path
+  # does not run here.
+  #
+  # Ignored rather than downgraded because there is no downgrade to take: 0.16.2
+  # is what actix-web 4 depends on and the fix is in cookie 0.18.3. Remove this
+  # entry when actix-web 4 ships a release that moves to a patched cookie.
+  "RUSTSEC-2026-0594",
+]
 
 [licenses]
 # Permissive licences the existing tree already uses. Anything copyleft (GPL/AGPL)

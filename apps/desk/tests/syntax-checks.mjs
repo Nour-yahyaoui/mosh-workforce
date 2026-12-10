@@ -36,12 +36,13 @@ export async function verifySyntaxHighlighting(page) {
       crlf:text('fn main() {\r\n}\r\n','rust'),
       comment:node.querySelector('.syntax-comment').textContent,
       plain:plain.querySelector('code').textContent, spans:plain.querySelectorAll('code span').length,
-      sql:highlightCode('SELECT 42','sql').includes('sql-keyword') };
+      sql:highlightCode('SELECT 42','sql').includes('syntax-keyword') };
   });
   assert.equal(edge.unfinished, "const text: string = 'not finished");
   assert.equal(edge.raw, 'let text = r###"not closed <script> &');
   // HTML/Markdown normalizes CRLF to LF; highlighting preserves the text.
   assert.equal(edge.crlf, 'fn main() {\n}\n');
+  // Rust's block comments nest, so the scan counts depth instead of stopping at the first `*/`.
   assert.equal(edge.comment, '/* outer /* nested */ still comment */');
   assert.equal(edge.plain, '<script>& raw\n');assert.equal(edge.spans, 0);assert.equal(edge.sql, true);
   const saved = await page.evaluate(() => ({ chats: STATE.chats, activeChatId: STATE.activeChatId, theme:themePreference }));

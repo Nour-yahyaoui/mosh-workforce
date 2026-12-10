@@ -18,6 +18,7 @@ import { verifyStreamingExperience } from './streaming-checks.mjs';
 import { verifyNeonUi } from './neon-ui-checks.mjs';
 import { verifyWallUi } from './wall-ui-checks.mjs';
 import { verifyHomeSpacing } from './home-spacing-checks.mjs';
+import { verifyTierI18n } from './i18n-checks.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const require = createRequire(path.join(root, '.cache/ui-tests/package.json'));
 const { chromium } = require('playwright-core');
@@ -165,6 +166,7 @@ try {
   await step('streaming', () => verifyStreamingExperience(desktop, screenshots));
   await step('neon', () => verifyNeonUi(desktop, screenshots));
   await step('wall', () => verifyWallUi(desktop, screenshots));
+  await step('tier i18n', () => verifyTierI18n(desktop));
 
   await step('prompt preference', () => verifyPromptPreference(desktop));
   mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: 'light', reducedMotion: 'reduce' });

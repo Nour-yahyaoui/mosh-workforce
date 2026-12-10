@@ -133,7 +133,19 @@ export async function verifyOrchestrationCards(page, options = {}) {
     await page.evaluate(() => fetchDeskState());
     const decision = page.locator(`#run-${RUN_ID} .decision`);
     assert.equal(await decision.count(), 1, 'a blocked run must ask once, in place');
-    assert.match(await decision.innerText(), /2 agents/, 'it must say how many agents it needs');
+    // Said as a sentence about the person's computer: how many, which, and what happens to them.
+    const ask = await decision.innerText();
+    assert.match(ask, /2 specialists/, 'it must say how many it needs');
+    assert.match(ask, /coder/, 'and which ones, by name');
+    assert.match(ask, /not on this computer/, 'and that they are missing here');
+    assert.match(ask, /download/i, 'and what pressing the button will download');
+    assert.match(ask, /private agents folder/, 'and where they will be kept');
+    assert.match(ask, /Nothing is uploaded/i, 'and what will not happen');
+    assert.equal(
+      await decision.locator('button.btn-primary').innerText(),
+      'Download and run',
+      'the primary action names what it does',
+    );
     assert.equal(await decision.locator('button').count(), 2, 'exactly two choices');
     const wired = await page.evaluate((id) => {
       const approve = document.querySelector(`#run-${id} [data-approve-run]`);

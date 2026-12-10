@@ -65,18 +65,22 @@
           <div class="skill-chips" id="pending-skills" style="display:none"></div>
           <div class="composer">
             <input type="file" id="skill-file-input" multiple accept=".md,.txt,.json,.js,.html,.css,.rs,.py,.toml,.yaml,.yml,.csv" hidden />
-            <button type="button" class="composer-attach" id="skill-btn" aria-label="Attach skill files" title="Attach skill files">__IC_SPARKLE__</button>
-            <button type="button" class="composer-attach" id="wall-open" aria-label="Open Arena Wall" title="Arena Wall · manual provider bridge"><svg class="wall-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 3v6m6 0v6m-6 0v6"/></svg></button>
             <textarea id="chat-input" rows="1" aria-label="Ask mosh anything" aria-describedby="composer-help" placeholder="Ask mosh anything..."></textarea>
-            <span class="composer-toolbar-label">Skills &amp; context</span>
+            <details class="composer-more" id="composer-more">
+              <summary class="composer-attach" aria-label="More tools" title="More tools">__IC_SPARKLE__</summary>
+              <div class="composer-more-menu">
+                <button type="button" class="composer-more-item" id="skill-btn">__IC_SPARKLE__<span>Attach files</span></button>
+                <button type="button" class="composer-more-item composer-optional" id="wall-open"><svg class="wall-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 3v6m6 0v6m-6 0v6"/></svg><span>Arena Wall</span></button>
+              </div>
+            </details>
+            <div class="mode-switch" role="group" aria-label="How Mosh should answer">
+              <button type="button" class="mode-option" data-mode="plan" aria-pressed="true">Plan</button>
+              <button type="button" class="mode-option" data-mode="build" aria-pressed="false">Build</button>
+            </div>
             <button type="button" class="submit-command" id="send-btn" aria-label="Send message" title="Send message">__IC_ARROW__</button>
           </div>
           <div class="composer-hint" id="composer-help">
             <div class="composer-tier">
-              <button type="button" class="tier-toggle" id="tier-toggle" aria-pressed="false" title="Route this message to the coding tier for heavy work">
-                <span class="tier-dot" aria-hidden="true"></span>
-                <span id="tier-label">Planning</span>
-              </button>
               <span class="tier-meter" id="tier-meter" hidden>
                 <span class="tier-meter-bar"><i id="tier-meter-fill"></i></span>
                 <span id="tier-meter-text" class="hint"></span>
@@ -99,6 +103,7 @@
       </div>
 
       <!-- The preview panel: a produced page opens here, beside the conversation. -->
+      <div class="preview-resizer" id="preview-resizer" role="separator" aria-orientation="vertical" aria-label="Resize the preview" tabindex="0" hidden></div>
       <aside class="preview-panel" id="preview-panel" aria-label="File preview" hidden>
         <div class="preview-head">
           <div class="preview-titles">
@@ -175,7 +180,7 @@
             <div class="row" style="margin-top:10px">
               <button class="btn" onclick="invokeSelectedTool()">Run tool</button>
             </div>
-            <div class="reply empty" id="tool-out" style="margin-top:10px;font-family:var(--mono);font-size:12px">Tool output appears here.</div>
+            <div class="reply empty" id="tool-out" tabindex="0" role="region" aria-label="Tool output" style="margin-top:10px;font-family:var(--mono);font-size:12px">Tool output appears here.</div>
           </div>
         </div>
       </div>
@@ -183,18 +188,35 @@
 
     <!-- FILES VIEW -->
     <section class="view" id="view-files">
-      <header class="page-heading"><h1>Your workspace</h1><p>Projects, generated files, and the skills you bring along.</p><button class="text-link" data-tab="tools">Explore tools →</button></header>
-      <div class="card" style="margin-bottom:14px"><h3>Project folder · selected chat</h3><p id="project-workspace-status" class="hint" role="status" style="overflow-wrap:anywhere">Select a chat to inspect its project.</p><button type="button" class="btn ghost" id="create-project-btn" disabled>Create project folder</button><p class="hint">Folder setup only. File access, editing, terminal execution and app preview are not enabled yet.</p></div>
-      <div class="split">
-        <div class="col">
-          <h3 style="font-size:11px;letter-spacing:1.5px;color:var(--muted);text-transform:uppercase;margin-bottom:10px">Workspace Artifacts, Uploaded Skills &amp; Brain Files</h3>
-          <div class="list" id="files-list"></div>
+      <header class="page-heading workspace-heading">
+        <div>
+          <h1>Workspace</h1>
+          <p>Everything your conversations have built, as files you can open and run.</p>
         </div>
-        <div class="col">
-          <div class="card" style="flex:1;display:flex;flex-direction:column;min-height:0">
-            <b id="file-title" style="font-size:14px;margin-bottom:10px">Select a file</b>
-            <div class="reply empty" id="file-content" style="font-family:var(--mono);font-size:12.5px">Open a generated shop file, uploaded skill, or server file.</div>
+        <span class="workspace-count" id="files-count"></span>
+      </header>
+      <div class="workspace-layout">
+        <aside class="workspace-sidebar" aria-label="Workspace files">
+          <div class="workspace-sidebar-head">
+            <span class="workspace-sidebar-title">Files</span>
+            <button type="button" class="icon-btn" id="workspace-refresh" aria-label="Refresh the file list" title="Refresh">__IC_REFRESH__</button>
           </div>
+          <div class="workspace-tree" id="files-list"></div>
+          <details class="workspace-project">
+            <summary>Project folder</summary>
+            <p id="project-workspace-status" class="hint" role="status">Select a chat to inspect its project.</p>
+            <button type="button" class="btn ghost sm" id="create-project-btn" disabled>Create project folder</button>
+          </details>
+        </aside>
+        <div class="workspace-editor">
+          <div class="workspace-editor-head">
+            <div class="workspace-editor-titles">
+              <b id="file-title">Select a file</b>
+              <span id="file-meta" class="hint"></span>
+            </div>
+            <button type="button" class="btn-run" id="file-preview-btn" hidden></button>
+          </div>
+          <div class="reply empty workspace-file-body" id="file-content" tabindex="0" role="region" aria-label="File content">Open a file from the tree, or ask Mosh for a page and press <strong>Run</strong> on its code block.</div>
         </div>
       </div>
     </section>
@@ -209,7 +231,7 @@
           <button class="btn danger" id="act-clear-btn">Clear log</button>
         </div>
       </div>
-      <div class="table-wrap">
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Activity log">
         <table class="act">
           <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Target</th><th>Summary</th></tr></thead>
           <tbody id="act-tbody"></tbody>

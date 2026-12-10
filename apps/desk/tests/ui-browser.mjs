@@ -69,8 +69,52 @@ try {
   await page.locator('#tool-out').filter({ hasText: 'words' }).waitFor();
   await page.locator('.sidebar [data-home]').first().click();
   await page.getByRole('button', { name: 'Open project', exact: true }).click();
-  await page.locator('#files-list button').first().click();
-  await page.locator('#file-content').filter({ hasText: 'Hello from your workspace' }).waitFor();
+  // The workspace is a tree of chats, projects and files — not a flat list. A file is a row in a
+  // folder, opened by clicking it, and its content lands in the code viewer beside the tree.
+  const tree = page.locator('#files-list .file-tree').first();
+  await tree.waitFor();
+  assert.equal(await page.locator('#files-count').isVisible(), true, 'the tree says how many files');
+  // Open the conversation, then the project inside it: a tree, two levels deep.
+  const chatNode = page.locator('#files-list .tree-chat').first();
+  if (!(await chatNode.evaluate((el) => el.classList.contains('is-open')))) await chatNode.click();
+  const projectNode = page.locator('#files-list .tree-folder').first();
+  if (!(await projectNode.evaluate((el) => el.classList.contains('is-open')))) await projectNode.click();
+  // The file the fixture wrote, by name, rather than "whatever is first".
+  const row = page.locator('#files-list .tree-open[data-open-file$="hello.html"]');
+  // A page is not shown as source: it opens in the panel, and it runs there.
+  await row.click();
+  const panel = page.locator('#preview-panel');
+  await panel.waitFor();
+  assert.equal(await panel.isVisible(), true, 'a page opens in the preview panel');
+  const frame = page.locator('#preview-panel iframe');
+  await frame.waitFor();
+  // A page is opened by URL, not by srcdoc: that is what lets its sibling CSS and JS load.
+  const src = await frame.getAttribute('src');
+  assert.match(src || '', /workspace-file\?key=workspace%3A/, 'the frame points at the file’s real URL');
+  // The page is a real document in its own frame, so the assertion is on what it says.
+  const rendered = page.frames().find((frame_) => frame_.url().includes('workspace-file'));
+  await rendered.waitForSelector('h1');
+  assert.match(await rendered.locator('h1').innerText(), /Hello from your workspace/,
+    'the preview renders the file the tree lists');
+  // The divider that sizes it is there, is announced, and can be driven from the keyboard.
+  const grip = page.locator('#preview-resizer');
+  assert.equal(await grip.isVisible(), true, 'the preview is resizable');
+  assert.equal(await grip.getAttribute('role'), 'separator');
+  const before = (await panel.boundingBox()).width;
+  await grip.focus();
+  await page.keyboard.press('ArrowLeft');
+  const after = (await panel.boundingBox()).width;
+  assert(after > before + 10, `the divider moved the panel (${before} → ${after})`);
+  const remembered = await page.evaluate(() => Number(localStorage.getItem('mosh-desk-preview-width')));
+  assert(Math.abs(remembered - after) <= 1, 'and the width is remembered');
+  await page.keyboard.press('Escape');
+  assert.equal(await panel.isVisible(), false, 'Escape closes the panel');
+  // Anything that is not a page is read as text, in the reader beside the tree.
+  const opened = await page.evaluate(() => { openAnyFile('workspace:notes.md'); return true; });
+  assert.equal(opened, true);
+  await page.locator('.file-code').filter({ hasText: 'Hello from your workspace' }).waitFor();
+  // The open folder is remembered, so coming back to the tab does not collapse the tree.
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('mosh-desk-open-folders') || '[]').length > 0), true);
 
   // Merely opening or dismissing the agent picker must never download anything.
   await page.locator('.sidebar [data-home]').first().click();
@@ -120,8 +164,10 @@ try {
   });
   assert(mobileComposer.height <= 48);
   assert(mobileComposer.visible, 'composer must remain above mobile navigation');
-  assert.equal(mobileComposer.color, 'rgb(255, 255, 255)');
-  assert.equal(mobileComposer.background, 'rgb(5, 5, 5)');
+  // A prompt is a quiet note beside the answer, not an inverted block: in the light theme it is
+  // dark text on a light surface, and its contrast lives in the tokens, not in a flipped card.
+  assert.equal(mobileComposer.color, 'rgb(5, 5, 5)');
+  assert.notEqual(mobileComposer.background, 'rgb(5, 5, 5)');
   await page.screenshot({ path: '.cache/ui-screenshots/chat-mobile-light.png' });
   await page.setViewportSize({ width: 1568, height: 882 });
   await page.evaluate(() => applyTheme('dark'));
