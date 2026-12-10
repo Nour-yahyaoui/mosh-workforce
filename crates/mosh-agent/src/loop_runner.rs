@@ -17,7 +17,7 @@ use std::sync::Arc;
 use mosh_llm::{complete, Message, Request, ToolCall, Transport};
 use mosh_sandbox::Jail;
 use mosh_store::Store;
-use mosh_tools::{schema, ToolOutput};
+use mosh_tools::schema;
 use mosh_types::MoshError;
 
 use crate::observation::observe;
