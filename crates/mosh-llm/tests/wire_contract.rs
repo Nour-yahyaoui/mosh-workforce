@@ -50,6 +50,11 @@ fn a_reply_that_answers_and_calls_keeps_both() {
 
 /// The transcript a loop builds must be encodable back into a request: that round trip is where a
 /// dropped `tool_call_id` turns into a 400 on the next turn.
+///
+/// The assistant turn is encoded, read back with [`decode_calls`] the way a reply is, and the two
+/// must agree — that is the round trip that matters. Re-decoding the whole array as `Message`s
+/// would not: `encode_call` writes the provider's nested `function` envelope, while `Message`'s
+/// own serde form is the flat in-process one. Both are correct; only the calls are shared.
 #[test]
 fn a_loop_transcript_survives_a_round_trip_through_the_wire() {
     let reply = json!({ "choices": [{ "message": {
@@ -72,9 +77,13 @@ fn a_loop_transcript_survives_a_round_trip_through_the_wire() {
     assert_eq!(encoded[3]["tool_call_id"], "c1");
     assert_eq!(encoded[4]["tool_call_id"], "c2");
 
-    let decoded: Vec<Message> =
-        serde_json::from_value(serde_json::Value::Array(encoded)).expect("decode");
-    assert_eq!(decoded, transcript, "a transcript must be its own round trip");
+    let recovered = decode_calls(&encoded[2]);
+    assert_eq!(recovered, calls, "the calls must survive the wire unchanged");
+    // The provider's envelope is nested (`function.name`), not flat like `Message`'s serde form.
+    assert_eq!(encoded[2]["tool_calls"][1]["function"]["name"], "read_file");
+    // The pairing is the whole point: without these ids the next request is a 400.
+    let paired: Vec<&str> = recovered.iter().map(|call| call.id.as_str()).collect();
+    assert_eq!(paired, vec!["c1", "c2"]);
 }
 
 #[test]
