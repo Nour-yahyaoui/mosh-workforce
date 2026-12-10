@@ -39,11 +39,10 @@ pub fn desk_callback(return_to:&str,var:impl Fn(&str)->Option<String>)->Result<(
         log::warn!("desk sign-in: MOSH_DESK_CALLBACK_URLS is unset; only the hosted callback and loopback are allowed");
     }
     let mut configured=operator;
-    for builtin in [mosh_security::HOSTED_DESK_CALLBACK] {
-        if !configured.split(',').any(|entry| entry.trim()==builtin) {
-            if !configured.is_empty() { configured.push(','); }
-            configured.push_str(builtin);
-        }
+    let builtin=mosh_security::HOSTED_DESK_CALLBACK;
+    if !configured.split(',').any(|entry| entry.trim()==builtin) {
+        if !configured.is_empty() { configured.push(','); }
+        configured.push_str(builtin);
     }
     if configured.split(',').any(|entry| entry.trim()==return_to) {
         return Ok(());
