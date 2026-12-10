@@ -28,10 +28,7 @@ pub enum TransportError {
     /// The provider is unreachable, rate-limited, or out of quota. Retrying later is the answer.
     Unavailable(String),
     /// The model produced a tool call whose arguments are not JSON, twice.
-    MalformedArguments {
-        tool: String,
-        text: String,
-    },
+    MalformedArguments { tool: String, text: String },
     /// The body was not the shape a completion has.
     Unreadable(String),
 }

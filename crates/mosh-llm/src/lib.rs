@@ -131,9 +131,7 @@ pub async fn complete(
         .cloned()
         .chain(std::iter::once(Message::user(correction_prompt(&first))))
         .collect();
-    let second = transport
-        .send(Request { messages: correction, ..request.clone() })
-        .await?;
+    let second = transport.send(Request { messages: correction, ..request.clone() }).await?;
     repaired_ok(&second).ok_or_else(|| TransportError::MalformedArguments {
         tool: second.calls.first().map(|call| call.name.clone()).unwrap_or_default(),
         text: second.calls.first().map(|call| call.arguments.clone()).unwrap_or_default(),
@@ -142,21 +140,14 @@ pub async fn complete(
 
 /// A reply whose calls all parse, or `None` when one of them did not.
 fn repaired_ok(reply: &Reply) -> Option<Reply> {
-    let all_parse = reply
-        .calls
-        .iter()
-        .all(|call| call.parsed_arguments().is_ok());
+    let all_parse = reply.calls.iter().all(|call| call.parsed_arguments().is_ok());
     all_parse.then(|| reply.clone())
 }
 
 /// What a model is shown when its own arguments did not parse. It quotes the exact text back:
 /// "malformed" alone gets the same malformed output again.
 pub fn correction_prompt(reply: &Reply) -> String {
-    let broken = reply
-        .calls
-        .first()
-        .map(|call| call.arguments.clone())
-        .unwrap_or_default();
+    let broken = reply.calls.first().map(|call| call.arguments.clone()).unwrap_or_default();
     format!(
         "The arguments you sent for the tool were not valid JSON, so the call could not be made. \
          You sent: {broken}\nSend the same tool call again with the arguments as one valid JSON \

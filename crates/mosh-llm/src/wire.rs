@@ -81,9 +81,7 @@ pub fn decode_text(body: &Value) -> Option<String> {
 
 /// Why the model stopped, if it said. `tool_calls` is the one that matters to a loop.
 pub fn decode_finish_reason(body: &Value) -> Option<String> {
-    body.pointer("/choices/0/finish_reason")
-        .and_then(Value::as_str)
-        .map(str::to_string)
+    body.pointer("/choices/0/finish_reason").and_then(Value::as_str).map(str::to_string)
 }
 
 #[cfg(test)]

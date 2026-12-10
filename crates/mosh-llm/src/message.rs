@@ -79,7 +79,11 @@ impl ToolCall {
         name: impl Into<String>,
         arguments: impl Into<String>,
     ) -> Self {
-        ToolCall { id: id.into(), name: name.into(), arguments: arguments.into() }
+        ToolCall {
+            id: id.into(),
+            name: name.into(),
+            arguments: arguments.into(),
+        }
     }
 
     /// The arguments as JSON, or an error naming what the model sent. A model that produced a
@@ -101,11 +105,8 @@ mod tests {
 
     #[test]
     fn a_plain_turn_round_trips_through_json() {
-        let messages = vec![
-            Message::system("you are mosh"),
-            Message::user("hello"),
-            Message::assistant("hi"),
-        ];
+        let messages =
+            vec![Message::system("you are mosh"), Message::user("hello"), Message::assistant("hi")];
         let encoded = serde_json::to_string(&messages).expect("encode");
         let decoded: Vec<Message> = serde_json::from_str(&encoded).expect("decode");
         assert_eq!(decoded, messages);
