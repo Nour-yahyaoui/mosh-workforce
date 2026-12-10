@@ -120,15 +120,20 @@ fn local_name(raw: &str) -> Option<String> {
     if raw.contains(':') || raw.starts_with("//") || raw.starts_with('/') || raw.starts_with('#') {
         return None;
     }
-    let file = raw.rsplit(['/', '\\']).next()?.split(['?', '#']).next()?.trim();
-    // A reference that climbs is not a file in this answer, and one that still holds a separator
-    // after the rsplit was malformed rather than nested.
-    let clean = !file.is_empty()
-        && !file.contains("..")
-        && !file.contains('/')
-        && !file.contains('\\')
-        && !file.contains(':');
-    clean.then(|| file.to_string())
+    let path = raw.split(['?', '#']).next()?;
+    let mut file: Option<&str> = None;
+    for segment in path.split(['/', '\\']) {
+        // A reference that climbs is not a file in this answer, and the answer has to be decided
+        // on the whole path: `../../etc/passwd.css` ends in a harmless looking `passwd.css`, so
+        // reading only the tail -- which is what this did at first -- accepted it.
+        if segment == ".." {
+            return None;
+        }
+        if !segment.is_empty() && segment != "." {
+            file = Some(segment);
+        }
+    }
+    file.map(str::to_string)
 }
 
 fn extension_of(name: &str) -> Result<String, ()> {
@@ -190,7 +195,8 @@ mod tests {
     fn the_extension_decides_not_the_attribute() {
         // A page can link a stylesheet with `href` and also link a page with `href`; only the CSS
         // one names a block this answer can produce.
-        assert_eq!(names(r#"<link href="theme.css"><a href="about.html">x</a>"#), vec!["theme.css"]);
+        let linked = r#"<link href="theme.css"><a href="about.html">x</a>"#;
+        assert_eq!(names(linked), vec!["theme.css"]);
     }
 
     #[test]
@@ -209,7 +215,27 @@ mod tests {
 
     #[test]
     fn the_path_that_escapes_is_not_followed() {
-        assert!(names(r#"<link href="../../etc/passwd.css">"#).is_empty());
+        // Every one of these ends in a plausible stylesheet name. Reading only the last segment --
+        // which is what this did at first -- accepted all of them, so the test that caught it is
+        // worth keeping wide.
+        for html in [
+            r#"<link href="../../etc/passwd.css">"#,
+            r#"<link href="../secret.css">"#,
+            r#"<link href="assets/../../../x.css">"#,
+            r#"<script src="..\..\x.js"></script>"#,
+        ] {
+            let found = names(html);
+            assert!(found.is_empty(), "{html} yielded {found:?}");
+        }
+    }
+
+    #[test]
+    fn a_dot_in_a_file_name_is_not_a_climb() {
+        // The reason the check looks at whole segments instead of searching for `..`: these two
+        // are ordinary names, and a substring search would have refused them.
+        assert_eq!(names(r#"<link href=".config.css">"#), vec![".config.css"]);
+        assert_eq!(names(r#"<link href="v1..2.css">"#), vec!["v1..2.css"]);
+        assert_eq!(names(r#"<link href="./styles.css">"#), vec!["styles.css"]);
     }
 
     #[test]
