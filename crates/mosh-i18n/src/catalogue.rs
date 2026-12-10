@@ -74,6 +74,12 @@ pub(crate) static EN: &[(&str, &str)] = &[
     ("diagram.unavailable", "The diagram library could not be loaded. The source is still above."),
     ("diagram.syntax", "This diagram has a syntax error, so it was not drawn."),
     ("diagram.refused", "This drawing contains something unsafe, so it is shown as source."),
+    ("preview.csp_image_one", "{n} image on this page is not shown."),
+    ("preview.csp_image_many", "{n} images on this page are not shown."),
+    ("preview.csp_script", "{n} script(s) from another host were blocked."),
+    ("preview.csp_style", "{n} stylesheet(s) from another host were blocked."),
+    ("preview.csp_font", "Web fonts are not loaded."),
+    ("preview.csp_rule", "A preview loads only the pinned libraries."),
 ];
 
 /// French, as Tunisia writes it.
@@ -141,6 +147,12 @@ pub(crate) static FR: &[(&str, &str)] = &[
     ("diagram.unavailable", "La bibliothèque de diagrammes n'a pas pu être chargée."),
     ("diagram.syntax", "Erreur de syntaxe : ce diagramme n'a pas été dessiné."),
     ("diagram.refused", "Élément dangereux : ce dessin est affiché en source."),
+    ("preview.csp_image_one", "{n} image n'est pas affichée."),
+    ("preview.csp_image_many", "{n} images ne sont pas affichées."),
+    ("preview.csp_script", "{n} script(s) d'un autre hôte ont été bloqués."),
+    ("preview.csp_style", "{n} feuille(s) de style externe(s) bloquée(s)."),
+    ("preview.csp_font", "Les polices web ne sont pas chargées."),
+    ("preview.csp_rule", "Un aperçu ne charge que les bibliothèques figées."),
 ];
 
 /// Modern Standard Arabic.
@@ -208,6 +220,12 @@ pub(crate) static AR: &[(&str, &str)] = &[
     ("diagram.unavailable", "تعذّر تحميل مكتبة المخططات."),
     ("diagram.syntax", "خطأ في الصياغة، لم يُرسم المخطط."),
     ("diagram.refused", "الرسم غير آمن، يُعرض كمصدر."),
+    ("preview.csp_image_one", "{n} صورة غير معروضة."),
+    ("preview.csp_image_many", "{n} صور غير معروضة."),
+    ("preview.csp_script", "تم حجب {n} من السكربتات من مصدر آخر."),
+    ("preview.csp_style", "تم حجب {n} من ملفات الأنماط الخارجية."),
+    ("preview.csp_font", "خطوط الويب لا تُحمَّل."),
+    ("preview.csp_rule", "المعاينة تحمّل المكتبات المثبّتة فقط."),
 ];
 
 /// Derja: Tunisian Arabic in Arabic script.
@@ -275,4 +293,10 @@ pub(crate) static DERJA: &[(&str, &str)] = &[
     ("diagram.unavailable", "مكتبة المخططات ما تحمّلتش."),
     ("diagram.syntax", "غلطة في الكتابة، ما تارسمش."),
     ("diagram.refused", "الرسم ماهوش آمن، عايشينو كمصدر."),
+    ("preview.csp_image_one", "{n} صورة ماهيش معروضة."),
+    ("preview.csp_image_many", "{n} تصاور ماهومش معروضين."),
+    ("preview.csp_script", "{n} سكربت من بلاصة أخرى تحجبو."),
+    ("preview.csp_style", "{n} ملف أنماط من برّا تحجب."),
+    ("preview.csp_font", "خطوط الويب ما تتحمّلش."),
+    ("preview.csp_rule", "المعاينة تحمّل غير المكتبات المثبّتة."),
 ];
