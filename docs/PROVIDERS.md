@@ -119,6 +119,9 @@ Consequences that are enforced in code, not by convention:
 3. **Coding requests are pinned**, so one failure costs one attempt, not one per model.
 4. **Every request is bounded** by `GROQ_MAX_COMPLETION_TOKENS` (default 16384), because
    Arena rejects an unbounded request outright.
+5. **Sampling is per role**, not one number for everything: `thinking` at 0.6, `coding` at
+   0.2. `MOSH_TEMP_THINKING` and `MOSH_TEMP_CODING` override them; a value outside 0.0–1.5,
+   or one that is not a number, is ignored with a warning rather than clamped.
 
 Log lines carry route names, model ids and slot numbers — never a key and never a
 provider's raw error body, which can echo prompt text.

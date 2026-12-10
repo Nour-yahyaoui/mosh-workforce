@@ -32,6 +32,7 @@ mod planner;
 mod prompts;
 mod provider;
 mod provider_routes;
+mod sampling;
 mod quota;
 mod sse;
 mod tools;
