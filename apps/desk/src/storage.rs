@@ -197,7 +197,7 @@ impl DeskStorage {
         if let Some(u) = brain_url {
             let trimmed = u.trim().trim_end_matches('/').to_string();
             st.brain_url = if trimmed.is_empty() {
-                "https://mosh-workforce.onrender.com".to_string()
+                mosh_security::HOSTED_URL.to_string()
             } else {
                 trimmed
             };

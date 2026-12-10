@@ -211,6 +211,7 @@ async function openPreview(fileKey, label) {
   document.querySelector('.chat-main')?.classList.add('preview-open');
   PREVIEW.open = true;
   PREVIEW.file = fileKey;
+  reflectPreviewTab(true, name);
   const response = await fetch('/api/desk/local-file?key=' + encodeURIComponent(fileKey));
   if (!response.ok) {
     el.frame.hidden = true;
@@ -249,6 +250,21 @@ function closePreview() {
   if (el.frame) { el.frame.removeAttribute('srcdoc'); el.frame.removeAttribute('src'); }
   setPreviewWide(false);
   document.querySelector('.chat-main')?.classList.remove('preview-open');
+  reflectPreviewTab(false);
+}
+
+/// The phone's tab bar is navigation, so it has to show where you are. The preview is a panel
+/// rather than a view, which is why it is reflected here instead of in `switchTab`.
+function reflectPreviewTab(open, name) {
+  const tab = $('mobile-preview-btn');
+  if (tab) {
+    tab.hidden = !open;
+    tab.setAttribute('aria-expanded', open ? 'true' : 'false');
+    tab.classList.toggle('active', open);
+    if (name) tab.setAttribute('aria-label', 'Preview ' + name);
+  }
+  const dot = $('mobile-preview-dot');
+  if (dot) dot.hidden = true;
 }
 
 /// The panel takes the whole window, or gives it back. The button has to say which it will do

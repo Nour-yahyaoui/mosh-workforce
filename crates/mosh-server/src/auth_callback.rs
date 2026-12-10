@@ -31,11 +31,20 @@ pub fn desk_callback(return_to:&str,var:impl Fn(&str)->Option<String>)->Result<(
     if let Err(problem)=validate_url(return_to) {
         return Err(format!("The desk's callback address is not acceptable: {problem}"));
     }
-    let Some(raw)=var("MOSH_DESK_CALLBACK_URLS") else {
-        log::error!("desk sign-in refused: MOSH_DESK_CALLBACK_URLS is not set, so no desk callback is allowed");
-        return Err("Desk sign-in is not configured on this server: MOSH_DESK_CALLBACK_URLS is unset, so no desk callback is allowed. Set it to this address and redeploy.".to_string());
-    };
-    let configured=strip_name(&raw);
+    // The hosted desk's own callback is a property of the product, not of the operator's
+    // environment: a deployment that has not restated its address in an environment file still
+    // has to sign its own users in. It is one exact URL, compared like the rest of the list.
+    let operator=var("MOSH_DESK_CALLBACK_URLS").map(|raw|strip_name(&raw).to_string()).unwrap_or_default();
+    if operator.trim().is_empty() {
+        log::warn!("desk sign-in: MOSH_DESK_CALLBACK_URLS is unset; only the hosted callback and loopback are allowed");
+    }
+    let mut configured=operator;
+    for builtin in [mosh_security::HOSTED_DESK_CALLBACK] {
+        if !configured.split(',').any(|entry| entry.trim()==builtin) {
+            if !configured.is_empty() { configured.push(','); }
+            configured.push_str(builtin);
+        }
+    }
     if configured.split(',').any(|entry| entry.trim()==return_to) {
         return Ok(());
     }
@@ -74,11 +83,16 @@ mod tests {
         assert!(allows("http://127.0.0.1:3000/auth/callback",&padded).is_ok());
     }
 
+    /// A hosted deployment ships without an environment file to edit, so its own callback has to
+    /// work with nothing configured — and nothing else may, however the address is spelled.
     #[test]
-    fn an_unset_variable_says_so_rather_than_blaming_the_address(){
-        let refused=allows("http://localhost:3000/auth/callback",&[]).expect_err("unset");
-        assert!(refused.contains("MOSH_DESK_CALLBACK_URLS"),"{refused}");
-        assert!(refused.contains("not configured"),"{refused}");
+    fn the_hosted_callback_works_without_being_configured(){
+        let hosted=allows(mosh_security::HOSTED_DESK_CALLBACK,&[]);
+        assert!(hosted.is_ok(),"{hosted:?}");
+        let refused=allows("https://mosh-workforce.vercel.app.evil.example/auth/callback",&[]);
+        assert!(refused.is_err(),"a lookalike host must not be allow-listed by a suffix");
+        let stray=allows("https://other.example/auth/callback",&[]).expect_err("unlisted");
+        assert!(stray.contains("not allowlisted"),"{stray}");
     }
 
     #[test]

@@ -1,5 +1,6 @@
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue'
+import { tryMoshUrl } from '../deployment'
 
 const scrolled = ref(false)
 const open = ref(false)
@@ -9,7 +10,8 @@ const links = [
   { href: '#idea', label: '01 / Idea' },
   { href: '#architecture', label: '02 / Architecture' },
   { href: '#workforce', label: '03 / Workforce' },
-  { href: '#system', label: '04 / System' }
+  { href: '#system', label: '04 / System' },
+  { href: '#try', label: '05 / Try' }
 ]
 
 const applyTheme = (t) => {
@@ -44,6 +46,7 @@ onUnmounted(() => window.removeEventListener('scroll', onScroll))
       </a>
       <nav class="links" :class="{ open }">
         <a v-for="l in links" :key="l.href" :href="l.href" @click="open = false">{{ l.label }}</a>
+        <a :href="tryMoshUrl()" class="try-link">TRY MOSH ↗</a>
         <a href="https://github.com/Nour-yahyaoui/mosh-workforce" target="_blank" rel="noopener" class="gh">REPO ↗</a>
       </nav>
       <div class="nav-actions">
@@ -108,6 +111,14 @@ onUnmounted(() => window.removeEventListener('scroll', onScroll))
   transition: color 0.2s ease;
 }
 .links a:hover { color: var(--accent); }
+.links a.try-link {
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #0a0e17;
+  font-weight: 700;
+  padding: 7px 12px;
+}
+.links a.try-link:hover { color: #0a0e17; box-shadow: 0 0 0 3px var(--accent-dim); }
 .links a.gh {
   border: 1px solid var(--border-strong);
   padding: 6px 12px;

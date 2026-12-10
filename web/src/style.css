@@ -195,6 +195,9 @@ html[data-theme='light'] .emblem { filter: invert(1) brightness(0.85); }
 
 @media (max-width: 720px) {
   .section { padding: 64px 0; }
+  /* The fixed tab bar is 60px of the screen; the last thing on the page must not sit under it. */
+  body { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+  .container { padding: 0 18px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -30,7 +30,7 @@ impl Auth{
     /// another port, or on a wildcard bind, would otherwise compare the browser's real origin
     /// against localhost:3000 and refuse the account's own writes.
     pub fn new(origin:String)->std::io::Result<Self>{
-        let brain=std::env::var("MOSH_BRAIN_URL").unwrap_or_else(|_|"https://mosh-workforce.onrender.com".into()).trim_end_matches('/').to_owned();
+        let brain=std::env::var("MOSH_BRAIN_URL").unwrap_or_else(|_|mosh_security::HOSTED_URL.to_string()).trim_end_matches('/').to_owned();
         let origin=origin.trim_end_matches('/').to_owned();
         if !disabled(){for raw in [&brain,&origin]{let url=reqwest::Url::parse(raw).map_err(std::io::Error::other)?;if (url.scheme()!="https" && !(url.scheme()=="http"&&matches!(url.host_str(),Some("localhost"|"127.0.0.1")))) || !url.username().is_empty() || url.password().is_some() || url.query().is_some() || url.fragment().is_some(){return Err(std::io::Error::other("Auth URLs require HTTPS, or HTTP loopback only, and no credentials/query/fragment"));}}}
         let client=reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(15)).build().map_err(std::io::Error::other)?;

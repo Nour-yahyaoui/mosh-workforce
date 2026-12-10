@@ -3,6 +3,7 @@
 //! Each test names a failure seen in a real deployment: an origin that looks right and is not,
 //! and a server that starts with authentication off on a public port.
 
+use mosh_security::deployment::{origins_with_builtins, HOSTED_URL};
 use mosh_security::origins::{Origin, Origins};
 use mosh_security::profile::{
     client_ip, is_loopback_bind, same_origin, Declaration, Profile, Runtime,
@@ -132,6 +133,26 @@ fn declaration(bind: &str) -> Declaration {
         origins: Ok(origins("")),
         trusted_proxy: false,
     }
+}
+
+#[test]
+fn the_hosted_address_is_allowed_without_being_configured_again() {
+    // A fresh deployment must not fail its first sign-in because nobody restated the product's
+    // own address in an environment file.
+    let defaults = origins_with_builtins(None, true).expect("the built-in origin parses");
+    assert!(defaults.permits(Some(HOSTED_URL)), "{HOSTED_URL} is this build's address");
+    assert!(!defaults.permits(Some("https://mosh-workforce.vercel.app.evil.example")));
+    assert!(!defaults.permits(Some("https://vercel.app")), "the suffix is not an origin");
+
+    // The operator's own list still applies, and a duplicate is one entry, not an error.
+    let both = origins_with_builtins(Some(&format!("https://desk.example,{HOSTED_URL}")), true)
+        .expect("valid");
+    assert!(both.permits(Some("https://desk.example")));
+    assert_eq!(both.origins().len(), 3, "the page and the workspace are both known");
+
+    // A fork deployed under another name must be able to say so and mean it.
+    let own_only = origins_with_builtins(Some("https://other.example"), false).expect("valid");
+    assert!(!own_only.permits(Some(HOSTED_URL)));
 }
 
 #[test]

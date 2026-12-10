@@ -255,7 +255,7 @@ impl Default for DeskPersistedState {
         let brain_url = std::env::var("MOSH_BRAIN_URL")
             .ok()
             .filter(|s| !s.trim().is_empty())
-            .unwrap_or_else(|| "https://mosh-workforce.onrender.com".to_string());
+            .unwrap_or_else(|| mosh_security::HOSTED_URL.to_string());
         Self {
             brain_url,
             token: String::new(),

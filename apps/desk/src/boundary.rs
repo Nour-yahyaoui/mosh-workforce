@@ -38,6 +38,11 @@ pub fn configured_port() -> u16 {
         .unwrap_or(3000)
 }
 
+/// `MOSH_NO_BUILTIN_ORIGINS=1` turns off every address this build knows by default.
+fn builtins_enabled() -> bool {
+    std::env::var("MOSH_NO_BUILTIN_ORIGINS").as_deref().map(str::trim) != Some("1")
+}
+
 /// The origin this desk answers on: `MOSH_DESK_PUBLIC_URL` when it sits behind a proxy, else the
 /// address it listens on. `0.0.0.0` and `::` are not origins anyone types, so they become
 /// localhost — the only name a person can actually use to reach a wildcard bind.
@@ -47,6 +52,14 @@ pub fn own_origin(bind: &str, port: u16) -> String {
         if !url.is_empty() {
             return url.to_string();
         }
+    }
+    // A desk reachable from the network that has not been told its own address is the hosted
+    // deployment, and this build already knows that address. Saying `http://localhost:3000`
+    // there sends the browser to a host that is not the desk, so the sign-in cookie is filed
+    // nowhere and the callback is refused by the brain's allowlist. A fork disables this with
+    // MOSH_NO_BUILTIN_ORIGINS=1, exactly as the brain does.
+    if !matches!(bind.trim(), "127.0.0.1" | "::1" | "[::1]" | "localhost") && builtins_enabled() {
+        return mosh_security::HOSTED_URL.to_string();
     }
     // A loopback bind is advertised as `localhost`, not as the literal `127.0.0.1`, and that is
     // not cosmetic. A browser's cookie jar is keyed by host, so a `mosh_desk_login` cookie set
