@@ -6,9 +6,10 @@
 //! - **Its own files answer at their own paths.** A page served from a `srcdoc` attribute has no
 //!   base URL, so `<link href="styles.css">` resolves against the *desk's* origin and 404s. The
 //!   page renders unstyled, which reads as "the model wrote bad CSS".
-//! - **The conversation cannot be reached from it.** The preview runs model-written script. It
-//!   gets its own origin — `sandbox="allow-scripts"` with no `allow-same-origin` — so its
-//!   `localStorage`, cookies and `fetch('/api/desk/...')` reach nothing of the desk's.
+//! - **The conversation cannot be reached from it.** The preview runs model-written script. It is
+//!   framed without `allow-same-origin`, so it gets an opaque origin, and the response carries a
+//!   sandbox of its own, so its `fetch('/api/desk/...')` and any cookie it might set reach nothing
+//!   of the desk's session.
 //! - **A page that loads its own stylesheet can also load a third-party font**, so the response
 //!   has to say what is allowed instead of forbidding everything and blaming the author.
 //!
@@ -22,8 +23,8 @@ use std::path::{Component, Path, PathBuf};
 ///
 /// `frame-ancestors 'self'` is the one that matters: the page is model-written code, and the only
 /// document allowed to frame it is the desk itself. Everything else is chosen so an ordinary
-/// generated site works — a stylesheet from this origin, an image from a CDN, a font from Google —
-/// while nothing can reach back into the desk's session.
+/// generated site works — a stylesheet here, an image from a CDN — while nothing can reach back
+/// into the desk's session.
 pub const PREVIEW_CSP: &str = "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: \
      https: http:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'; object-src 'none'";
 
@@ -36,11 +37,8 @@ pub fn safe_segment(name: &str) -> Option<&str> {
         return None;
     }
     // Both separators are refused on every platform, and so is a Windows drive or UNC prefix.
-    // `Path::components` is the right tool for the platform it is compiled on -- on Unix
-    // `nested\\file.html` is a single ordinary segment, while on Windows it is two, so the same
-    // input would pass one build and escape the other. A check that depends on which host is
-    // running it is not a check; CI found this on Linux and it would have been a traversal on the
-    // Windows build.
+    // `Path::components` alone is not enough: on Unix `nested\\file.html` is one ordinary segment
+    // and on Windows it is two, so the same input would pass one build and escape the other.
     if name.contains(['/', '\\', ':']) {
         return None;
     }
@@ -55,10 +53,8 @@ pub fn safe_segment(name: &str) -> Option<&str> {
     }
 }
 
-/// The `Content-Type` for a produced file, from its extension.
-///
-/// Always explicit: `nosniff` is set on every response, so a browser will not guess, and a
-/// previewed page whose script arrives as `text/plain` is a blank screen with a console error.
+/// The `Content-Type` for a produced file, from its extension. Always explicit: `nosniff` is set
+/// on every response, and a previewed page whose script arrives as `text/plain` is a blank screen.
 pub fn content_type(name: &str) -> &'static str {
     let extension = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
     match extension.as_str() {
@@ -83,9 +79,7 @@ pub fn content_type(name: &str) -> &'static str {
 /// Resolve `name` inside `dir`, or refuse.
 ///
 /// [`std::fs::canonicalize`] is deliberately not used: the file may not exist yet, and on Windows
-/// it returns a verbatim path (`\\?\C:\…`) that does not compare equal to the one built here. The
-/// guarantee needed is narrower than canonical truth — no `..`, no absolute path, one segment —
-/// and [`safe_segment`] already refuses everything that could escape.
+/// it returns a verbatim path (`\\?\C:\…`) that does not compare equal to the one built here.
 pub fn resolve(dir: &Path, name: &str) -> Option<PathBuf> {
     let name = safe_segment(name)?;
     Some(dir.join(name))
@@ -99,31 +93,55 @@ use crate::AppState;
 ///
 /// The page is fetched from this URL rather than injected with `srcdoc`, which is what makes a
 /// generated site work: a relative `<link href="styles.css">` resolves against this path, so the
-/// stylesheet and script that shipped beside the page answer too. A `srcdoc` document has no base
-/// URL, so those links resolve against the desk and 404 — the page renders unstyled, and it looks
-/// as though the model wrote bad CSS.
-///
-/// Three path segments, each checked by [`safe_segment`], so a crafted key cannot reach another
-/// conversation or a file outside the data directory.
+/// stylesheet and script that shipped beside the page answer too. Three path segments, each
+/// checked by [`safe_segment`], so a crafted key cannot reach another conversation or a file
+/// outside the data directory.
 #[get("/api/desk/preview/{chat}/{folder}/{file}")]
 pub async fn serve(
     app: web::Data<AppState>,
     path: web::Path<(String, String, String)>,
 ) -> HttpResponse {
     let (chat, folder, file) = path.into_inner();
-    let dir = app.storage.workspace_dir(&chat);
-    let folder = match safe_segment(&folder) {
-        Some(folder) => folder,
-        None => return HttpResponse::NotFound().finish(),
+    serve_file(&app, &chat, Some(&folder), &file).await
+}
+
+/// `GET /api/desk/preview/{chat}/{file}` — the same thing, for the older flat layout.
+///
+/// For one release, a conversation's files lived directly in `workspaces/<chat>/`: no project
+/// folder, and therefore no path the panel could frame. Those answers are still on disk and the
+/// Files tab still lists them, so opening one fell through to the source viewer -- a page shown as
+/// text, which is the complaint this whole change exists to answer, arriving from an old file.
+/// Two segments cannot be confused with three, so the routes do not overlap.
+#[get("/api/desk/preview/{chat}/{file}")]
+pub async fn serve_flat(
+    app: web::Data<AppState>,
+    path: web::Path<(String, String)>,
+) -> HttpResponse {
+    let (chat, file) = path.into_inner();
+    serve_file(&app, &chat, None, &file).await
+}
+
+/// The body of both routes, and the only place a produced file is read for the browser.
+async fn serve_file(app: &AppState, chat: &str, folder: Option<&str>, file: &str) -> HttpResponse {
+    // Every segment, including the chat, goes through the same check: the chat id is a directory
+    // name on disk, so a crafted one must not be able to walk out of the workspaces root.
+    let (Some(chat), Some(file)) = (safe_segment(chat), safe_segment(file)) else {
+        return HttpResponse::NotFound().finish();
     };
-    let Some(target) = resolve(&dir.join(folder), &file) else {
+    let dir = app.storage.workspace_dir(chat);
+    let dir = match folder.map(safe_segment) {
+        None => dir,
+        Some(Some(folder)) => dir.join(folder),
+        Some(None) => return HttpResponse::NotFound().finish(),
+    };
+    let Some(target) = resolve(&dir, file) else {
         return HttpResponse::NotFound().finish();
     };
     let Ok(bytes) = tokio::fs::read(&target).await else {
         return HttpResponse::NotFound().finish();
     };
     HttpResponse::Ok()
-        .content_type(content_type(&file))
+        .content_type(content_type(file))
         .insert_header(("Content-Security-Policy", PREVIEW_CSP))
         // The page is model-written code and may not be framed by anything but the desk.
         .insert_header(("X-Frame-Options", "SAMEORIGIN"))
@@ -143,17 +161,18 @@ pub async fn serve(
 /// be an "open preview" button that opens nothing.
 pub fn url_for(stored_name: &str) -> Option<String> {
     let parts: Vec<&str> = stored_name.split('/').collect();
-    match parts.as_slice() {
-        [chat, folder, file] => {
-            let chat = safe_segment(chat)?;
-            let folder = safe_segment(folder)?;
-            let file = safe_segment(file)?;
-            Some(format!("/api/desk/preview/{chat}/{folder}/{file}"))
-        }
-        // The older flat layout has no folder to name; it is left to the read-only viewer rather
-        // than given a URL this route would 404.
-        _ => None,
-    }
+    let (chat, folder, file) = match parts.as_slice() {
+        [chat, folder, file] => (*chat, Some(*folder), *file),
+        [chat, file] => (*chat, None, *file),
+        _ => return None,
+    };
+    let chat = safe_segment(chat)?;
+    let file = safe_segment(file)?;
+    // (`None` is the older flat layout, `workspaces/<chat>/<file>`, which `serve_flat` serves.)
+    Some(match folder.map(safe_segment) {
+        Some(folder) => format!("/api/desk/preview/{chat}/{}/{file}", folder?),
+        None => format!("/api/desk/preview/{chat}/{file}"),
+    })
 }
 
 /// How a run's files are grouped on disk: one folder per answer, named after the task.
@@ -180,17 +199,18 @@ pub fn folder_for(task: &str, run_id: &str) -> String {
         (false, false) => format!("{stem}-{suffix}"),
     }
 }
+
 impl crate::storage::DeskStorage {
-    /// The directory one conversation's produced files live in.
-    ///
-    /// Defined here rather than in `storage.rs` because this is the only thing that reads it: a
-    /// path is part of the preview contract, and the layout and the route that serves it should
-    /// not be able to drift apart. `storage.rs` is also grandfathered at 619 lines and may not
-    /// grow.
+    /// The directory one conversation's produced files live in. Defined here, beside the route
+    /// that serves it, so the layout and the route cannot drift apart.
     pub fn workspace_dir(&self, chat_id: &str) -> std::path::PathBuf {
-        self.data_dir
-            .join("workspaces")
-            .join(crate::storage::sanitize_filename(chat_id))
+        let root = self.data_dir.join("workspaces");
+        // A chat id is already a directory name by the time it gets here, but this is the one
+        // place that turns it into a path, so it is the right place to make that true.
+        match safe_segment(chat_id) {
+            Some(chat) => root.join(chat),
+            None => root,
+        }
     }
 }
 
@@ -263,14 +283,6 @@ mod tests {
     }
 
     #[test]
-    fn the_policy_forbids_framing_from_anywhere_but_the_desk() {
-        // The page is model-written code. It may run, and it may not be framed by a stranger.
-        assert!(PREVIEW_CSP.contains("frame-ancestors 'self'"));
-        assert!(PREVIEW_CSP.contains("object-src 'none'"));
-        assert!(PREVIEW_CSP.contains("base-uri 'none'"));
-    }
-
-    #[test]
     fn the_preview_url_matches_the_route_it_points_at() {
         // A button whose URL the route refuses is a button that opens nothing, so the two are
         // built from the same rules and tested together.
@@ -285,12 +297,18 @@ mod tests {
     }
 
     #[test]
-    fn the_older_flat_layout_gets_no_preview_url() {
-        // `chat-1/index.html` has no folder, so there is no route that would serve it; the
-        // read-only viewer handles it instead of a button that 404s.
-        assert_eq!(url_for("chat-1/index.html"), None);
+    fn a_file_from_before_the_folders_still_gets_a_url() {
+        // The flat layout has no folder, and it used to have no URL either: an old page opened as
+        // source, in a panel whose whole purpose is showing it as a page. It now has its own
+        // two-segment route, so a workspace written before this change keeps working.
+        assert_eq!(
+            url_for("chat-1/index.html").as_deref(),
+            Some("/api/desk/preview/chat-1/index.html")
+        );
+        // Nothing to serve, or too many segments to be either layout.
         assert_eq!(url_for("index.html"), None);
         assert_eq!(url_for(""), None);
+        assert_eq!(url_for("a/b/c/d.html"), None);
     }
 
     #[test]
@@ -308,9 +326,23 @@ mod tests {
     }
 
     #[test]
+    fn the_policy_forbids_framing_from_anywhere_but_the_desk() {
+        // The page is model-written code. It may run, and it may not be framed by a stranger.
+        // The header is the guarantee; the iframe's `sandbox` is a second line, and removing
+        // either one still looks like working previews in a same-origin test.
+        assert!(PREVIEW_CSP.contains("frame-ancestors 'self'"));
+        assert!(!PREVIEW_CSP.contains("frame-ancestors *"));
+        assert!(PREVIEW_CSP.contains("object-src 'none'"));
+        assert!(PREVIEW_CSP.contains("base-uri 'none'"));
+    }
+
+    #[test]
     fn a_folder_is_named_after_the_work() {
         // What a person sees in the file list, so it has to be words they wrote.
-        assert_eq!(folder_for("build a clothing brand page", "3f2a9c11"), "build-a-clothing-brand-3f2a9c");
+        assert_eq!(
+            folder_for("build a clothing brand page", "3f2a9c11"),
+            "build-a-clothing-brand-3f2a9c"
+        );
         assert_eq!(folder_for("Shop Page", "abc123def"), "shop-page-abc123");
     }
 
@@ -342,7 +374,8 @@ mod tests {
     #[test]
     fn the_folder_is_short_enough_to_read() {
         // Four words, not a paragraph: a directory name is a label, not a summary.
-        let long = folder_for("build a complete responsive clothing brand landing page with css", "f00d");
+        let long =
+            folder_for("build a complete responsive clothing brand landing page with css", "f00d");
         assert!(long.len() < 60, "{long}");
     }
 

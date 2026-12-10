@@ -185,6 +185,7 @@ pub fn configure_workspace(config:&mut web::ServiceConfig){
         .service(proxies::list_all_files)
         .service(proxies::get_local_file)
         .service(preview::serve)
+        .service(preview::serve_flat)
         .service(proxies::clear_activity_route)
         .service(proxies::reset_usage_route)
         .service(proxies::brain_proxy_status)

@@ -154,24 +154,47 @@ export async function verifyOrchestrationCards(page, options = {}) {
 
     // 4. The preview panel opens beside the conversation and renders a page as a page.
     if (dataDir) {
-      const pageDir = path.join(dataDir, 'workspaces', chat.id);
+      // A page and the stylesheet it asks for, written the way a run writes them: one folder per
+      // answer, `<data>/workspaces/<chat>/<project>/<file>`. The folder is what the preview URL is
+      // built from, so a page outside one has no URL and would be shown as source -- the assertion
+      // that caught this shipped a page in the older flat layout and proved only that it failed.
+      const project = 'pricing-page-3f2a9c';
+      const pageDir = path.join(dataDir, 'workspaces', chat.id, project);
       fs.mkdirSync(pageDir, { recursive: true });
-      fs.writeFileSync(path.join(pageDir, 'pricing-page.html'),
-        '<!doctype html><html><body><h1>A pricing page</h1></body></html>');
+      fs.writeFileSync(path.join(pageDir, 'pricing-page.html'), [
+        '<!doctype html><html><head><link rel="stylesheet" href="pricing.css"></head>',
+        '<body><h1>A pricing page</h1></body></html>',
+      ].join(''));
+      // The stylesheet says a colour nothing else in the desk uses, so finding it in the frame's
+      // computed style means the browser really fetched the sibling file by the name the page
+      // asked for -- the failure the user reported was a page that rendered with no stylesheet at
+      // all, which no markup assertion can distinguish from a correct page.
+      fs.writeFileSync(path.join(pageDir, 'pricing.css'), 'h1 { color: rgb(1, 2, 3); }');
       // The real reader takes a key with a source prefix, which is what an artifact chip
-      // builds (`workspace:<chat>/<file>`). The mocked fixture answered any string, so a key
-      // without the prefix looked correct here and 404'd against the binary.
-      await page.evaluate((key) => openPreview(key, 'pricing-page.html'), `workspace:${chat.id}/pricing-page.html`);
+      // builds (`workspace:<chat>/<project>/<file>`). The mocked fixture answered any string, so a
+      // key without the prefix looked correct here and 404'd against the binary.
+      await page.evaluate((key) => openPreview(key, 'pricing-page.html'),
+        `workspace:${chat.id}/${project}/pricing-page.html`);
       await page.waitForFunction(() => !document.getElementById('preview-panel').hidden, null, { timeout: 5000 });
+      const frame = page.frameLocator('#preview-frame');
+      await frame.locator('h1').waitFor({ timeout: 5000 });
       const preview = await page.evaluate(() => ({
         title: document.getElementById('preview-title').textContent,
         isFrame: !document.getElementById('preview-frame').hidden,
+        src: document.getElementById('preview-frame').getAttribute('src') || '',
+        srcdoc: document.getElementById('preview-frame').getAttribute('srcdoc') || '',
         empty: document.getElementById('preview-empty').hidden ? '' : document.getElementById('preview-empty').textContent,
-        srcdoc: document.getElementById('preview-frame').srcdoc,
       }));
       assert.equal(preview.title, 'pricing-page.html', 'the panel must name the file');
       assert.equal(preview.isFrame, true, `an html file must preview as a page, not as source (${preview.empty})`);
-      assert.match(preview.srcdoc, /<h1>/, 'the page body did not reach the frame');
+      assert.match(preview.src, /\/api\/desk\/preview\//, 'a page must be fetched by URL, not injected');
+      assert.equal(preview.srcdoc, '', 'a srcdoc document has no base URL, so its stylesheet would 404');
+      assert.equal(await frame.locator('h1').textContent(), 'A pricing page', 'the page did not reach the frame');
+      assert.equal(
+        await frame.locator('h1').evaluate((el) => getComputedStyle(el).color),
+        'rgb(1, 2, 3)',
+        'the stylesheet the page asked for was not served beside it',
+      );
       await page.evaluate(() => closePreview());
     }
     assert.equal(await page.evaluate(() => document.getElementById('preview-panel').hidden), true, 'the panel must close');
