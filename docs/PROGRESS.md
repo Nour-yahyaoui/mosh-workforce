@@ -88,6 +88,18 @@ Arena** — the expensive tier is opt-in, never a silent default. An unknown `ro
   proves the key is live, and reports the models the account may actually call.
 - Desk: **Settings → Model tiers**, proxied through `/api/desk/brain-proxy/providers`.
 
+### Which tier a request actually gets (fixed 2026-12-08)
+
+The table above was the *intent*, and for agent work it was not what ran: `brain::complete_once`
+hard-coded `Role::Thinking`, so every workforce agent — the page builder included — went to Groq
+even with an Arena key configured. Routing is now decided by the caller:
+
+- **Agents:** `agent::tier_for` — `ui_builder`, `coder`, `neon_db`, `analyst` → `coding`;
+  reviewers, writers, summarisers, translators, explainers → `thinking`.
+- **Desk chat:** build mode → `coding`, plan mode → `thinking` (unchanged, and now load-bearing).
+- Skill text was never the missing piece: `routes/chat.rs` prepends `[Uploaded Skills]` and
+  `orchestrator.rs` sends `=== UPLOADED SKILL FILES (MUST HONOR) ===` at 6000 chars per skill.
+
 ## Free daily grant (not in the original plan, added on request)
 
 Every user gets a free daily grant of heavy work, and a paid plan above it. Full detail in
@@ -115,6 +127,25 @@ Where it lives: policy and day arithmetic in `crates/mosh-quota` (calendar + lim
 claim and the refusal in `crates/mosh-server/src/quota.rs`, the gate before any coding-tier
 request in `main.rs`, the read-only view at `GET /api/quota`, and its desk mirror at
 `GET /api/desk/brain-proxy/quota`.
+
+## Generated pages: one retry, judged by structure (2026-12-08)
+
+"Still too ugly and too basic" was a page with no `<title>`, no viewport, no styles and one `<div>`.
+Rather than a stricter prompt (the model was already ignoring one), the desk now reads the answer:
+
+- `page_quality::inspect_page` names what is absent — `<title>`, viewport meta, any styling, three
+  structural sections, no lorem ipsum.
+- `page_retry::with_retry` re-asks **once**, with the defect list in the prompt, and keeps the
+  retry only if it has fewer defects. Page builders only (`ui_builder`); a reviewer's prose has no
+  title and should not be asked for one. The first answer is the fallback, so the retry can change
+  a run but never break it.
+
+## File names come from the page, never the request (2026-12-08)
+
+`review-coder-output-confirm.css` was the task text slugged by `task_name`; a stylesheet beside a
+page is now named after its page. Precedence: `declared_name` → `<title>` (capped to five words) →
+referenced `<link href>` → first file of its kind → the page's own stem → position. `task_name` is
+deleted. See [DECISIONS.md](DECISIONS.md) 0012.
 
 ## CI runs again (2026-12-09)
 

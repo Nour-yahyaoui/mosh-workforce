@@ -33,6 +33,7 @@ mod planner;
 mod prompts;
 mod provider;
 mod provider_routes;
+mod rate_limit;
 mod sampling;
 mod quota;
 mod roster_prompts;
