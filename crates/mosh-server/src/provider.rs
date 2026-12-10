@@ -201,6 +201,7 @@ pub async fn open(
         stream,
         settings.max_tokens,
         settings.pinned_model,
+        settings.temperature,
         account.name.as_str(),
     )
     .await
@@ -213,18 +214,23 @@ pub struct Settings {
     /// Pin every attempt to this model instead of rotating. Arena needs this: it never
     /// falls back on its own, and rotating would spread one failure across the balance.
     pub pinned_model: bool,
+    /// How much the model is allowed to wander. A conversation reads better warm; code that
+    /// is written warm is code that invents a function name on the second attempt.
+    pub temperature: f32,
 }
 
 impl Settings {
     pub fn for_role(role: Role) -> Settings {
-        match role {
-            Role::Thinking => Settings {
-                max_tokens: brain_max_tokens(),
-                pinned_model: false,
-            },
+        let temperature = match role {
+            Role::Thinking => crate::sampling::temperature_from_env("MOSH_TEMP_THINKING", 0.6),
+            Role::Coding => crate::sampling::temperature_from_env("MOSH_TEMP_CODING", 0.2),
+        };
+        Settings {
+            max_tokens: brain_max_tokens(),
             // Arena bills per task; a bounded request is mandatory and unpinned routing
             // is not allowed.
-            Role::Coding => Settings { max_tokens: brain_max_tokens(), pinned_model: true },
+            pinned_model: matches!(role, Role::Coding),
+            temperature,
         }
     }
 }
@@ -371,6 +377,14 @@ mod tests {
         assert!(!Settings::for_role(Role::Thinking).pinned_model);
         assert!(Settings::for_role(Role::Coding).pinned_model);
         assert!(Settings::for_role(Role::Coding).max_tokens > 0, "Arena requires a bound");
+    }
+
+    /// A chat model at 0.7 and a code model at 0.7 are not the same tool. These are the two
+    /// defaults that make a reply read like conversation and an edit compile.
+    #[test]
+    fn roles_carry_their_own_sampling_temperature() {
+        assert_eq!(Settings::for_role(Role::Thinking).temperature, 0.6);
+        assert_eq!(Settings::for_role(Role::Coding).temperature, 0.2);
     }
 
     #[test]

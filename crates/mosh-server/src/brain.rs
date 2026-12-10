@@ -35,6 +35,7 @@ pub async fn request_completion(
     stream: bool,
     max_tokens: u32,
     pinned: bool,
+    temperature: f32,
     provider: &str,
 ) -> Result<reqwest::Response, String> {
     if pool.is_empty() {
@@ -52,7 +53,7 @@ pub async fn request_completion(
             "model": pool.model(route),
             "messages": messages,
             "stream": stream,
-            "temperature": 0.7,
+            "temperature": temperature,
             "max_completion_tokens": max_tokens,
         })).send().await;
         let response = match response {
