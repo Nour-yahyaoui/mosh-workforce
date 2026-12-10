@@ -58,11 +58,15 @@ impl crate::storage::DeskStorage {
     pub async fn workspace_tree(&self) -> crate::file_tree::WorkspaceTree {
         let mut rows = Vec::new();
         for (chat, project, file) in self.walk_workspaces().await {
-            let path = match &project {
-                Some(project) => self
-                    .workspace_dir(&chat)
-                    .join(sanitize_filename(project))
-                    .join(sanitize_filename(&file)),
+            // The folder's own name, kept beside its sanitised path: `save_produced` writes into
+            // the sanitised folder, and a tree that reported the raw name would disagree with the
+            // read route about a folder with a space in it.
+            let (project_dir, project_name) = match &project {
+                Some(raw) => (Some(sanitize_filename(raw)), Some(raw.clone())),
+                None => (None, None),
+            };
+            let path = match project_dir {
+                Some(dir) => self.workspace_dir(&chat).join(dir).join(sanitize_filename(&file)),
                 None => self.workspace_dir(&chat).join(sanitize_filename(&file)),
             };
             // Metadata, not the file: a 40 MB asset should not be read to show its size.
@@ -80,7 +84,7 @@ impl crate::storage::DeskStorage {
                 // row, and a row with no size would be a file nobody can account for.
                 Err(_) => continue,
             };
-            rows.push((chat, project, file, size, mtime));
+            rows.push((chat, project_name, file, size, mtime));
         }
         crate::file_tree::build(rows)
     }
