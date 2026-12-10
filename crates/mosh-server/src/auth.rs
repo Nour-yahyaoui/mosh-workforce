@@ -35,10 +35,14 @@ impl Auth {
                 "CREATE TABLE IF NOT EXISTS mosh_auth_sessions (token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES mosh_accounts(id), expires_at TIMESTAMPTZ NOT NULL)",
                 "CREATE INDEX IF NOT EXISTS mosh_auth_expiry ON mosh_auth_sessions(expires_at)",
             ] { sqlx::query(query).execute(pool).await.map_err(std::io::Error::other)?; }
-            for key in ["GITHUB_CLIENT_ID","GITHUB_CLIENT_SECRET","GITHUB_REDIRECT_URI"] {
+            // The client ID and secret are credentials and must be supplied; the callback is not
+            // a secret, and this build already knows where it is deployed. Requiring all three
+            // meant a deployment could not complete a single sign-in until somebody copied its
+            // own address back into an environment file.
+            for key in ["GITHUB_CLIENT_ID","GITHUB_CLIENT_SECRET"] {
                 if std::env::var(key).unwrap_or_default().is_empty() { return Err(std::io::Error::other(format!("{key} is required for GitHub sign-in"))); }
             }
-            validate_url(&std::env::var("GITHUB_REDIRECT_URI").unwrap_or_default()).map_err(std::io::Error::other)?;
+            validate_url(&github_callback()).map_err(std::io::Error::other)?;
         }
         let client=reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(20)).build().map_err(std::io::Error::other)?;
         let github=std::env::var("MOSH_AUTH_TEST_GITHUB_URL").unwrap_or_else(|_|"https://github.com".into());
@@ -66,6 +70,13 @@ pub fn bearer_token(req:&HttpRequest)->Option<String>{
     req.headers().get("Authorization").and_then(|v|v.to_str().ok()).and_then(|s|s.strip_prefix("Bearer ")).map(str::to_owned)
         .or_else(||req.cookie("mosh_account").map(|c|c.value().to_owned()))
 }
+/// Where GitHub sends the browser back. `GITHUB_REDIRECT_URI` wins; without it the build's own
+/// hosted callback is used, because a deployment that has not been told its address is still
+/// this product's deployment, and the OAuth App registers that exact URL.
+pub fn github_callback()->String{
+    std::env::var("GITHUB_REDIRECT_URI").ok().map(|value|value.trim().to_string()).filter(|value|!value.is_empty())
+        .unwrap_or_else(||mosh_security::HOSTED_GITHUB_CALLBACK.to_string())
+}
 pub fn validate_url(raw:&str)->Result<reqwest::Url,String> {
     let url=reqwest::Url::parse(raw).map_err(|_|"Invalid configured authentication URL")?;
     let local=matches!(url.host_str(),Some("localhost"|"127.0.0.1"));
@@ -82,7 +93,7 @@ pub fn validate_url(raw:&str)->Result<reqwest::Url,String> {
 /// refuses *every* desk login and is a deployment mistake, and the value is set but does not
 /// contain this callback, which is a mismatch worth printing both sides of.
 fn cookie(name:&str,value:String,seconds:i64)->Cookie<'static> {
-    let secure=std::env::var("GITHUB_REDIRECT_URI").unwrap_or_default().starts_with("https://");
+    let secure=github_callback().starts_with("https://");
     Cookie::build(name.to_owned(),value).path("/").http_only(true).same_site(SameSite::Lax).secure(secure).max_age(actix_web::cookie::time::Duration::seconds(seconds)).finish()
 }
 fn error(message:&str)->HttpResponse {HttpResponse::BadRequest().insert_header(("Cache-Control","no-store")).json(json!({"error":message}))}
@@ -143,7 +154,7 @@ async fn start(auth:web::Data<Auth>,q:web::Query<Start>)->HttpResponse {
         log::error!("GITHUB url is not a valid base URL; cannot start sign-in");
         return error("Sign-in is misconfigured on this server. Contact the operator.");
     };
-    url.query_pairs_mut().append_pair("client_id",&std::env::var("GITHUB_CLIENT_ID").unwrap_or_default()).append_pair("redirect_uri",&std::env::var("GITHUB_REDIRECT_URI").unwrap_or_default()).append_pair("state",&state);
+    url.query_pairs_mut().append_pair("client_id",&std::env::var("GITHUB_CLIENT_ID").unwrap_or_default()).append_pair("redirect_uri",&github_callback()).append_pair("state",&state);
     HttpResponse::Found().cookie(cookie("mosh_oauth",browser,600)).insert_header(("Location",url.to_string())).insert_header(("Cache-Control","no-store")).insert_header(("Referrer-Policy","no-referrer")).finish()
 }
 #[derive(Deserialize)]
@@ -157,7 +168,7 @@ async fn callback(req:HttpRequest,auth:web::Data<Auth>,q:web::Query<Callback>)->
     if flow.expires<=Instant::now() || req.cookie("mosh_oauth").map(|c|hash(c.value()))!=Some(flow.browser) {return error("Sign-in browser/state mismatch");}
     let Some(code)=q.code.as_ref().filter(|v|!v.is_empty()&&v.len()<1024) else{return error("GitHub authorization was cancelled. Continue with GitHub to retry.");};
     let result=async {
-        let response=auth.client.post(format!("{}/login/oauth/access_token",auth.github)).header("Accept","application/json").form(&[("client_id",std::env::var("GITHUB_CLIENT_ID").unwrap_or_default()),("client_secret",std::env::var("GITHUB_CLIENT_SECRET").unwrap_or_default()),("code",code.clone()),("redirect_uri",std::env::var("GITHUB_REDIRECT_URI").unwrap_or_default())]).send().await.map_err(|_|"GitHub authorization unavailable")?;
+        let response=auth.client.post(format!("{}/login/oauth/access_token",auth.github)).header("Accept","application/json").form(&[("client_id",std::env::var("GITHUB_CLIENT_ID").unwrap_or_default()),("client_secret",std::env::var("GITHUB_CLIENT_SECRET").unwrap_or_default()),("code",code.clone()),("redirect_uri",github_callback())]).send().await.map_err(|_|"GitHub authorization unavailable")?;
         let value:serde_json::Value=response.error_for_status().map_err(|_|"GitHub rejected authorization")?.json().await.map_err(|_|"Invalid GitHub authorization response")?;
         let token=value["access_token"].as_str().ok_or("GitHub rejected authorization")?;
         let user:GithubUser=auth.client.get(if auth.github=="https://github.com"{"https://api.github.com/user".to_owned()}else{format!("{}/user",auth.github)}).header("User-Agent","mosh-workforce").bearer_auth(token).send().await.map_err(|_|"GitHub identity unavailable")?.error_for_status().map_err(|_|"GitHub identity rejected")?.json().await.map_err(|_|"Invalid GitHub identity")?;

@@ -96,6 +96,14 @@ pub async fn request_completion(
             400 if matches!(code, "model_not_found" | "model_decommissioned" | "model_not_available") => {
                 pool.cooldown(route, Duration::from_secs(300));
             }
+            // The conversation, not the model, is the problem: another route may have the
+            // window for it. Cooldown is short because a shorter transcript would fit.
+            status if crate::prompts::is_context_overflow(status) => {
+                pool.cooldown(route, Duration::from_secs(30));
+                last_error.push_str(
+                    "; the conversation is larger than this model's context window",
+                );
+            }
             500..=599 | 408 => pool.cooldown(route, Duration::from_secs(5)),
             // Any remaining "this key is finished" code retires it rather than cooling it.
             _ if crate::provider::is_key_exhausted(code) => {
@@ -107,7 +115,10 @@ pub async fn request_completion(
             _ if pinned && crate::provider::is_request_problem(code) => {
                 return Err(format!("{last_error}. The provider rejected the request shape: {code}"));
             }
-            _ => return Err(format!("{last_error}. Request rejected; check message size, model access and request parameters.")),
+            // Whatever else the provider rejected, retrying the identical request on the next
+            // route is the only cheap attempt left; say what actually happened rather than
+            // sending the person to "check request parameters" they never wrote.
+            _ => return Err(format!("{last_error}. {}", rejection_hint(status.as_u16(), code))),
         }
         log::warn!("{}; trying the next available model before another key", last_error);
     }
@@ -116,6 +127,27 @@ pub async fn request_completion(
         pool.len(),
         pool.models().len()
     ))
+}
+
+/// One sentence about a rejected request, derived from the status and the error *code* only.
+///
+/// The provider's own message is never repeated: a rejected body can echo the API key and the
+/// prompt, and `tests/groq_failover.py` fails the build if either reaches the caller. What can be
+/// said without the body is still worth much more than "check request parameters" — a person
+/// never wrote any parameters.
+fn rejection_hint(status: u16, code: &str) -> &'static str {
+    match (status, code) {
+        (413, _) => {
+            "The conversation is larger than this model's context window; older turns are dropped \
+             from what is sent, so the next message fits."
+        }
+        (_, "model_not_found" | "model_decommissioned" | "model_not_available") => {
+            "This model is not available on the account."
+        }
+        (400, _) => "The provider rejected the request shape; the message was not changed by Mosh.",
+        (401 | 403, _) => "The provider refused the credentials for this key.",
+        _ => "Request rejected; check message size, model access and request parameters.",
+    }
 }
 
 /// Prefer the provider's Retry-After (seconds or HTTP date), then the reset for
@@ -187,7 +219,7 @@ pub async fn complete_text(
     state: &AppState,
     messages: &[ChatMsg],
 ) -> Result<String, String> {
-    let mut messages = messages.to_vec();
+    let mut messages = crate::prompts::fit_to_context(messages.to_vec());
     let mut full = String::new();
     for attempt in 0..=MAX_CONTINUATIONS {
         let (text, reason) = complete_once(state, &messages).await?;
@@ -195,8 +227,11 @@ pub async fn complete_text(
         match reason.as_str() {
             "stop" => return Ok(full),
             "length" if attempt < MAX_CONTINUATIONS => {
+                // The answer so far is part of the transcript now, so it is part of the budget:
+                // a long page continued three times would otherwise walk into a 413 of its own.
                 messages.push(ChatMsg { role: "assistant".into(), content: text });
                 messages.push(ChatMsg { role: "user".into(), content: CONTINUE_PROMPT.into() });
+                messages = crate::prompts::fit_to_context(messages);
             }
             _ => return Err(format!("Model response incomplete ({reason}); please request a smaller section.")),
         }
@@ -341,5 +376,16 @@ mod stream_tests {
         let chunks = futures_util::stream::iter(vec![Err::<Bytes, _>("connection reset")]);
         let events = decode_stream(chunks).collect::<Vec<_>>().await;
         assert!(events[0].as_ref().unwrap_err().contains("connection reset"));
+    }
+
+    /// "Check request parameters" is not a sentence a person can act on: they never wrote any.
+    /// Nothing derived from the provider's body may appear — it can echo the key and the prompt.
+    #[test]
+    fn a_rejected_request_is_explained_without_repeating_the_provider_body() {
+        assert!(rejection_hint(413, "").contains("context window"));
+        assert!(rejection_hint(400, "").contains("rejected the request shape"));
+        assert!(rejection_hint(404, "model_not_found").contains("not available"));
+        assert!(rejection_hint(401, "").contains("credentials"));
+        assert!(rejection_hint(503, "").contains("check message size"));
     }
 }

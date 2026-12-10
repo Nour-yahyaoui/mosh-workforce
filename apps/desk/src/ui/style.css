@@ -557,8 +557,16 @@ dialog::backdrop { background: #0008; backdrop-filter: blur(4px); }.dialog-head 
   .chat-main.is-home { padding: 0 22px 32px; }.hero-mark { width: 72px; height: 60px; margin-bottom: 20px; }.home-welcome { margin-bottom: 28px; }.home-welcome h1 { font-size: 32px; letter-spacing: -1.5px; }.home-welcome p { font-size: 17px; letter-spacing: -.3px; }
   .is-home .composer { min-height: 68px; gap: 5px; padding: 9px; }.is-home .composer textarea { font-size: 15px; }.is-home .submit-command { width: 46px; min-width: 46px; height: 46px; }.composer-attach { width: 38px; min-width: 38px; height: 42px; }.composer-attach svg { width: 19px; height: 19px; }
   .quick-actions { gap: 9px; margin-top: 24px; }.quick-action { font-size: 12px; padding: 11px 14px; min-height: 44px; gap: 8px; }.quick-action svg { width: 17px; height: 17px; }
-  .bottom-nav { background: var(--bg-2); padding: 8px 20px calc(8px + env(safe-area-inset-bottom)); gap: 18px; z-index: 60; }
-  .bottom-nav-item { min-height: 43px; border-radius: 12px; padding: 10px; color: var(--muted); flex: 0 1 62px; }.bottom-nav-item svg { width: 20px; height: 20px; }.bottom-nav-item.active { color: var(--text); background: var(--surface-3); }
+  /* A phone gets a real tab bar: four places plus the preview, each with the word it is. An
+     icon alone was a guess, and the history drawer sits in the top bar where the thumb is not. */
+  .bottom-nav { background: var(--bg-2); padding: 6px 10px calc(6px + env(safe-area-inset-bottom)); gap: 4px; z-index: 60; border-top: 1px solid var(--border); }
+  .bottom-nav-item { position: relative; min-height: 48px; border-radius: 12px; padding: 7px 4px 6px; color: var(--muted); flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; background: transparent; border: 0; cursor: pointer; }
+  .bottom-nav-item svg { width: 21px; height: 21px; }
+  .bottom-nav-label { font-size: 10.5px; font-weight: 600; letter-spacing: .1px; line-height: 1; }
+  .bottom-nav-item.active { color: var(--text); background: var(--surface-3); }
+  .bottom-nav-dot { position: absolute; top: 7px; right: calc(50% - 16px); width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+  .mobile-history-trigger { display: none; }
+  @media (max-width: 760px) { .mobile-history-trigger { display: grid; } }
   .messages { padding: 18px 22px; }.composer-wrap { padding: 10px 14px 14px; }.composer { gap: 6px; padding: 7px; }.composer-hint span:first-child { display: none; }.composer-hint { justify-content: center; }.chat-header { margin: 0 22px; }.chat-header-meta { display: none; }
   .page-heading { margin: 12px 0 25px; }.page-heading h1 { font-size: 27px; }.page-heading p { font-size: 13px; }.card { padding: 19px; }.split { flex-direction: column; overflow-y: auto; }.col { flex: none; min-height: 200px; overflow: visible; }.col .list { max-height: 300px; }.reply { min-height: 160px; }.grid { grid-template-columns: 1fr; }.theme-options { gap: 9px; }.theme-swatch { height: 68px; }.theme-option { padding: 7px; }.toast { bottom: 85px; }
 }
@@ -1381,6 +1389,37 @@ body.is-resizing iframe { pointer-events: none; }
 @media (max-width: 900px) {
   .preview-resizer { display: none; }
   .preview-panel { width: 100% !important; }
+}
+
+/* A phone has no room to compare two panes, so the preview becomes a sheet over the
+   conversation: it cannot be dragged, it is dismissed by its own close button or the Preview tab,
+   and it stops above the tab bar so the bar stays reachable while a page is open. */
+@media (max-width: 760px) {
+  .view.chat-view:has(.preview-panel:not([hidden])) .chat-main { visibility: hidden; }
+  .preview-panel {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: calc(62px + env(safe-area-inset-bottom));
+    width: 100% !important;
+    height: auto;
+    z-index: 45;
+    border-top: 0;
+    border-left: 0;
+    animation: preview-sheet-in .22s ease-out;
+  }
+  .preview-panel.wide { bottom: calc(62px + env(safe-area-inset-bottom)); z-index: 46; }
+  .preview-head { min-height: 52px; }
+  .preview-frame { background: #ffffff; }
+}
+/* With reduced motion the sheet appears, it just does not slide. */
+@keyframes preview-sheet-in {
+  from { transform: translateY(14px); opacity: .6; }
+  to { transform: none; opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .preview-panel { animation: none; }
 }
 
 /* ---- Plan / Build ------------------------------------------------------ */

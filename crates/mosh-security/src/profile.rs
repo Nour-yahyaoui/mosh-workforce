@@ -114,7 +114,12 @@ impl Runtime {
             bind,
             port,
             auth_disabled: read("MOSH_AUTH_DISABLED").as_deref() == Some("1"),
-            origins: crate::Origins::from_env(read("MOSH_ALLOWED_ORIGINS").as_deref()),
+            // The operator's list plus the address this build already knows. Disabled only by
+            // an explicit `MOSH_NO_BUILTIN_ORIGINS=1`, which a fork under another name wants.
+            origins: crate::deployment::origins_with_builtins(
+                read("MOSH_ALLOWED_ORIGINS").as_deref(),
+                crate::deployment::builtins_enabled(&read),
+            ),
             trusted_proxy: read("MOSH_BEHIND_PROXY").as_deref() == Some("1"),
         })
     }

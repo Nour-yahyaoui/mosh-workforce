@@ -42,11 +42,33 @@ pub fn configured_port() -> u16 {
 /// address it listens on. `0.0.0.0` and `::` are not origins anyone types, so they become
 /// localhost — the only name a person can actually use to reach a wildcard bind.
 pub fn own_origin(bind: &str, port: u16) -> String {
-    if let Ok(url) = std::env::var("MOSH_DESK_PUBLIC_URL") {
+    let declared = std::env::var("MOSH_DESK_PUBLIC_URL").ok();
+    let builtin = mosh_security::builtins_enabled(|name| std::env::var(name).ok())
+        .then_some(mosh_security::HOSTED_URL);
+    origin_for(bind, port, declared.as_deref(), builtin)
+}
+
+/// [`own_origin`] with its two inputs passed in, so the decision can be tested without an
+/// environment. `declared` is `MOSH_DESK_PUBLIC_URL`; `hosted` is the address this build is
+/// deployed at, or `None` when a fork has opted out.
+pub fn origin_for(bind: &str, port: u16, declared: Option<&str>, hosted: Option<&str>) -> String {
+    if let Some(url) = declared {
         let url = url.trim().trim_end_matches('/');
         if !url.is_empty() {
             return url.to_string();
         }
+    }
+    // A desk reachable from the network that nobody has described is the hosted deployment, and
+    // this build already knows that address. Saying `http://localhost:3000` there sends a browser
+    // to a host that is not the desk: the sign-in cookie is filed under the wrong host and the
+    // callback is refused by the brain's allowlist. A LAN desk or a fork says what it is with
+    // MOSH_DESK_PUBLIC_URL; MOSH_NO_BUILTIN_ORIGINS=1 opts out of the built-in name.
+    //
+    // Only a wildcard bind takes this path. A specific address *is* the identity of the machine
+    // it names, and rewriting it would point the browser somewhere the desk is not listening.
+    let wildcard = matches!(bind.trim(), "0.0.0.0" | "::" | "[::]" | "");
+    if let (true, Some(hosted)) = (wildcard, hosted) {
+        return hosted.to_string();
     }
     // A loopback bind is advertised as `localhost`, not as the literal `127.0.0.1`, and that is
     // not cosmetic. A browser's cookie jar is keyed by host, so a `mosh_desk_login` cookie set
@@ -152,9 +174,21 @@ mod tests {
         // The documentation tells people to open `localhost:3000`. If the desk advertised
         // `127.0.0.1` instead, the sign-in cookie would be filed under a host the page is never
         // on, and the login would fail at the last step. The two spellings have to agree.
-        for bind in ["127.0.0.1", "::1", "[::1]", "0.0.0.0", "", " 127.0.0.1 "] {
+        for bind in ["127.0.0.1", "::1", "[::1]", " 127.0.0.1 "] {
             assert_eq!(own_origin(bind, 3000), "http://localhost:3000", "bind {bind:?}");
         }
+        // A wildcard bind has no name of its own, and this build knows where it is deployed: an
+        // undeclared wildcard desk is the hosted one. A fork opts out, and then a wildcard bind is
+        // advertised as localhost again.
+        let hosted = Some(mosh_security::HOSTED_URL);
+        for wildcard in ["0.0.0.0", "::", "[::]", ""] {
+            assert_eq!(origin_for(wildcard, 3000, None, hosted), mosh_security::HOSTED_URL);
+        }
+        for wildcard in ["0.0.0.0", "::", ""] {
+            assert_eq!(origin_for(wildcard, 3000, None, None), "http://localhost:3000");
+        }
+        // A LAN address or a bare port is a name the operator typed, and it stays theirs.
+        assert_eq!(origin_for("192.168.1.20", 3000, None, hosted), "http://192.168.1.20:3000");
     }
 
     #[test]
@@ -167,13 +201,13 @@ mod tests {
 
     #[test]
     fn the_public_url_override_wins_and_is_trimmed() {
-        // Set first so the other tests, which do not touch the environment, are unaffected in
-        // practice; this is the only test that reads it.
-        std::env::set_var("MOSH_DESK_PUBLIC_URL", "  https://desk.example/  ");
-        assert_eq!(own_origin("127.0.0.1", 3000), "https://desk.example");
-        std::env::set_var("MOSH_DESK_PUBLIC_URL", "   ");
-        assert_eq!(own_origin("127.0.0.1", 3000), "http://localhost:3000");
-        std::env::remove_var("MOSH_DESK_PUBLIC_URL");
+        // The operator's declaration is the whole identity when it is set: a wildcard desk behind
+        // a proxy names itself, and that name wins over both localhost and the built-in.
+        let hosted = Some(mosh_security::HOSTED_URL);
+        let declared = Some("  https://desk.example/  ");
+        assert_eq!(origin_for("0.0.0.0", 3000, declared, hosted), "https://desk.example");
+        assert_eq!(origin_for("0.0.0.0", 3000, Some("   "), hosted), mosh_security::HOSTED_URL);
+        assert_eq!(origin_for("127.0.0.1", 3000, Some(""), None), "http://localhost:3000");
     }
 
     #[test]
@@ -192,9 +226,10 @@ mod tests {
 
     #[test]
     fn the_desk_can_always_reach_itself() {
-        // A wildcard bind is reachable as localhost, and that is the name a person types.
-        assert_eq!(own_origin("0.0.0.0", 3000), "http://localhost:3000");
-        assert_eq!(own_origin("::", 3000), "http://localhost:3000");
+        // A wildcard bind with no known deployment is reachable as localhost, and that is the
+        // name a person types.
+        assert_eq!(origin_for("0.0.0.0", 3000, None, None), "http://localhost:3000");
+        assert_eq!(origin_for("::", 3000, None, None), "http://localhost:3000");
         // Loopback is advertised as `localhost` on every spelling, because that is the name the
         // documentation tells people to type -- and a browser files the sign-in cookie per host,
         // so advertising the literal `127.0.0.1` while the docs say `localhost` is a login that

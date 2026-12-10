@@ -1,4 +1,5 @@
 <script setup>
+import { tryMoshUrl } from '../deployment'
 const nodes = [
   { x: '78%', y: '22%', n: 'ENG', d: 'engineer' },
   { x: '22%', y: '30%', n: 'QA', d: 'verify' },
@@ -30,8 +31,10 @@ const nodes = [
           not the other way around.
         </p>
         <div class="actions">
-          <a href="#idea" class="btn btn-primary">READ THE SPEC</a>
+          <a :href="tryMoshUrl()" class="btn btn-primary">TRY MOSH ↗</a>
+          <a href="#idea" class="btn btn-ghost">READ THE SPEC</a>
         </div>
+        <p class="try-note">No install · agents run in the cloud · GitHub sign-in</p>
         <div class="repo-line">
           <span class="dot" aria-hidden="true"></span>
           <a href="https://github.com/Nour-yahyaoui/mosh-workforce" target="_blank" rel="noopener" class="mono">GITHUB REPO ↗</a>
@@ -113,6 +116,13 @@ const nodes = [
   filter: drop-shadow(0 0 16px var(--accent-dim));
 }
 .lead { color: var(--muted); font-size: 1.08rem; max-width: 540px; }
+.try-note {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  color: var(--faint);
+  margin-top: 12px;
+}
 .actions { display: flex; gap: 14px; flex-wrap: wrap; margin: 28px 0 24px; }
 .repo-line {
   display: inline-flex; align-items: center; gap: 10px;

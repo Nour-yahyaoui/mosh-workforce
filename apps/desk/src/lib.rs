@@ -173,6 +173,7 @@ pub fn configure_workspace(config:&mut web::ServiceConfig){
         .service(routes::workspace::get_desk_state)
         .service(routes::workspace::update_config)
         .service(routes::workspace::brain_health)
+        .service(routes::workspace::deployment)
         .service(routes::skills::list_skills_route)
         .service(routes::skills::upload_skill_route)
         .service(routes::skills::delete_skill_route)

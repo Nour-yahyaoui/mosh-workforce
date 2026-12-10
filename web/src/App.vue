@@ -7,6 +7,8 @@ import ArchitectureSection from './components/ArchitectureSection.vue'
 import HowItWorks from './components/HowItWorks.vue'
 import WorkforceSection from './components/WorkforceSection.vue'
 import SuperpowersSection from './components/SuperpowersSection.vue'
+import TrySection from './components/TrySection.vue'
+import TabBar from './components/TabBar.vue'
 import FounderSection from './components/FounderSection.vue'
 import SiteFooter from './components/SiteFooter.vue'
 
@@ -36,7 +38,9 @@ onMounted(() => {
     <HowItWorks />
     <WorkforceSection />
     <SuperpowersSection />
+    <TrySection />
     <FounderSection />
   </main>
   <SiteFooter />
+  <TabBar />
 </template>

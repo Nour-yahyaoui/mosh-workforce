@@ -90,10 +90,10 @@ pub async fn chat(req: actix_web::HttpRequest, body: web::Json<ChatRequest>, sta
     // system prompt first so the model stays in character.
     let prior = state.db.get_messages(&session_id).await;
     let was_empty = prior.is_empty();
-    let mut messages = vec![brain::ChatMsg {
+    let mut messages = crate::prompts::fit_to_context(vec![brain::ChatMsg {
         role: "system".into(),
         content: crate::prompts::system_prompt(body.mode.as_deref()),
-    }];
+    }]);
     let start = prior.len().saturating_sub(20);
     for m in prior.into_iter().skip(start) {
         messages.push(brain::ChatMsg {
@@ -165,6 +165,9 @@ pub async fn chat(req: actix_web::HttpRequest, body: web::Json<ChatRequest>, sta
             }
             messages.push(brain::ChatMsg { role: "assistant".into(), content: turn });
             messages.push(brain::ChatMsg { role: "user".into(), content: brain::CONTINUE_PROMPT.into() });
+            // A continuation repeats the transcript with one more long answer in it. Fitting it
+            // now is what stops a page that took three continuations from 413-ing on the fourth.
+            messages = crate::prompts::fit_to_context(messages);
             // Keep the proxy connection alive while the next model response opens.
             let next = provider::open(&account, &settings, &messages, true);
             tokio::pin!(next);

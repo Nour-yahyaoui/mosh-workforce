@@ -57,6 +57,21 @@ pub(crate) async fn update_config(app: web::Data<AppState>, body: web::Json<Conf
     HttpResponse::Ok().json(json!({ "ok": true, "state": updated }))
 }
 
+/// Where this workspace actually is: on the desk in front of you, or in a cloud instance that a
+/// browser can reach from a phone.
+///
+/// The hosted page asks this instead of guessing from its own hostname, so a local desk served
+/// over a tunnel is not mistaken for the cloud and vice versa.
+#[get("/api/desk/deployment")]
+pub(crate) async fn deployment(app: web::Data<AppState>) -> HttpResponse {
+    let cloud = app.hosted;
+    HttpResponse::Ok().json(json!({
+        "cloud": cloud,
+        "agents": if cloud { "cloud" } else { "local" },
+        "workspace": if cloud { "persistent server disk" } else { "this computer" },
+    }))
+}
+
 #[get("/api/desk/brain-health")]
 pub(crate) async fn brain_health(app: web::Data<AppState>) -> HttpResponse {
     let snap = app.storage.snapshot().await;

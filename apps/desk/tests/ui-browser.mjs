@@ -15,6 +15,7 @@ import { verifyNeonUi } from './neon-ui-checks.mjs';
 import { verifyWallUi } from './wall-ui-checks.mjs';
 import { verifyHomeSpacing } from './home-spacing-checks.mjs';
 import { verifyTierI18n } from './i18n-checks.mjs';
+import { verifyMobileNavigation } from './mobile-nav-checks.mjs';
 const require = createRequire(new URL('../../../.cache/ui-tests/package.json', import.meta.url));
 const { chromium } = require('playwright-core');
 const ChromiumModule = require('@sparticuz/chromium');
@@ -189,6 +190,7 @@ try {
   await step('neon', () => verifyNeonUi(page, '.cache/ui-screenshots'));
   await step('wall', () => verifyWallUi(page, '.cache/ui-screenshots'));
   await step('tier i18n', () => verifyTierI18n(page));
+  await step('mobile navigation', () => verifyMobileNavigation(page, '.cache/ui-screenshots'));
 
   // Both mobile themes fit without horizontal overflow; controls remain usable.
   for (const width of [320, 390, 768]) {

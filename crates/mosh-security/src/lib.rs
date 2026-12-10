@@ -30,6 +30,7 @@
 //! [`headers::headers`] onto the response. No Actix type crosses this boundary, which is why
 //! the rules can be tested without a server and reused by the desk.
 
+pub mod deployment;
 pub mod headers;
 pub mod hosts;
 pub mod origins;
@@ -37,6 +38,10 @@ pub mod profile;
 pub mod rate_limit;
 pub mod secret;
 
+pub use deployment::{
+    builtins_enabled, origins_with_builtins, BUILTIN_ORIGINS, HOSTED_DESK_CALLBACK,
+    HOSTED_GITHUB_CALLBACK, HOSTED_PAGE_URL, HOSTED_URL,
+};
 pub use headers::Header;
 pub use hosts::Hosts;
 pub use origins::{Origin, Origins};

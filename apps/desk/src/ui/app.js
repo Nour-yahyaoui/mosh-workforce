@@ -1472,6 +1472,17 @@ $('new-chat-btn').addEventListener('click', () => createNewChat().catch((e) => n
 $('header-new-chat-btn').addEventListener('click', () => createNewChat().catch((e) => notify(e.message)));
 $('mobile-list-btn').addEventListener('click', () => toggleMobileChatList());
 $('mobile-history-btn').addEventListener('click', () => toggleMobileChatList());
+// The preview tab toggles the panel the conversation already opened: on a phone the panel is a
+// sheet over the chat, so closing it must not lose the file, and opening it must not refetch.
+$('mobile-preview-btn').addEventListener('click', () => {
+  if (document.getElementById('preview-panel').hidden) {
+    if (PREVIEW.file) openPreview(PREVIEW.file, String(PREVIEW.file).split('/').pop());
+    else notify('Press Run on a code block, or open a file in Files, to see it here.');
+  } else {
+    closePreview();
+  }
+  switchTab('chat');
+});
 $('chat-overlay').addEventListener('click', () => toggleMobileChatList(false));
 $('status-pill').addEventListener('click', checkBrainHealth);
 $('send-btn').addEventListener('click', () => sendMessage().catch((e) => notify(e.message)));

@@ -44,6 +44,7 @@
     <div class="topbar">
       <h2 id="topbar-title" class="sr-only">Home · mosh-desk</h2>
       <div class="spacer"></div>
+      <button class="icon-btn mobile-history-trigger" id="mobile-history-btn" aria-label="Open chat history" aria-controls="chat-list" aria-expanded="false" title="Chat history">__IC_HISTORY__</button>
       <button class="pill" id="status-pill" aria-label="Check brain connection" title="Check brain connection"><span class="dot"></span><span id="status-label" role="status">Connecting</span><span class="status-refresh" aria-hidden="true">__IC_REFRESH__</span></button>
       <button class="icon-btn settings-trigger" data-tab="settings" aria-label="Settings" title="Settings">__IC_SETTINGS__</button>
     </div>
@@ -301,12 +302,25 @@
     </section>
   </main>
 
-  <nav class="bottom-nav" aria-label="Mobile navigation">
-    <button type="button" class="bottom-nav-item active" data-home data-tab="chat" aria-label="Home" aria-current="page">__IC_HOME__</button>
-    <button type="button" class="bottom-nav-item" id="mobile-history-btn" aria-label="Open chat history" aria-controls="chat-list" aria-expanded="false">__IC_HISTORY__</button>
-    <button type="button" class="bottom-nav-item" data-tab="agents" aria-label="Agents">__IC_CUBE__</button>
-    <button type="button" class="bottom-nav-item" data-tab="activity" aria-label="Activity">__IC_CHART__</button>
-    <button type="button" class="bottom-nav-item" data-tab="settings" aria-label="Settings">__IC_SETTINGS__</button>
+  <!-- Mobile: the same four places the rail has, plus the preview you produced. A thumb reaches
+       the bottom of a phone and nothing else, so this is the only navigation a phone gets. -->
+  <nav class="bottom-nav" id="bottom-nav" aria-label="Mobile navigation">
+    <button type="button" class="bottom-nav-item active" data-home data-tab="chat" aria-current="page">
+      <span class="bottom-nav-icon">__IC_HOME__</span><span class="bottom-nav-label">Home</span>
+    </button>
+    <button type="button" class="bottom-nav-item" data-tab="files" aria-label="Workspace files">
+      <span class="bottom-nav-icon">__IC_FOLDER__</span><span class="bottom-nav-label">Files</span>
+    </button>
+    <button type="button" class="bottom-nav-item" id="mobile-preview-btn" aria-label="Open the preview" aria-controls="preview-panel" aria-expanded="false" hidden>
+      <span class="bottom-nav-icon">__IC_MAXIMIZE__</span><span class="bottom-nav-label">Preview</span>
+      <span class="bottom-nav-dot" id="mobile-preview-dot" hidden></span>
+    </button>
+    <button type="button" class="bottom-nav-item" data-tab="agents" aria-label="Agents">
+      <span class="bottom-nav-icon">__IC_CUBE__</span><span class="bottom-nav-label">Agents</span>
+    </button>
+    <button type="button" class="bottom-nav-item" data-tab="settings" aria-label="Settings">
+      <span class="bottom-nav-icon">__IC_SETTINGS__</span><span class="bottom-nav-label">Settings</span>
+    </button>
   </nav>
   <dialog id="wall-dialog" aria-labelledby="wall-title" class="neon-dialog">
     <div class="dialog-head"><div><span class="neon-eyebrow">MANUAL PROVIDER BRIDGE</span><h2 id="wall-title">Arena Wall</h2></div><button class="icon-btn" id="wall-close" aria-label="Close Arena Wall">__IC_CLOSE__</button></div>
