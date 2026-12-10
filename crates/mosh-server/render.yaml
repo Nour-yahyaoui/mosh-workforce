@@ -30,8 +30,12 @@ services:
       RUST_LOG: info
       # DATABASE_URL is injected automatically by the linked NeonDB add-on.
       # Account mode requires a working database and GitHub OAuth configuration.
-      # Set GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, GITHUB_REDIRECT_URI and
-      # MOSH_DESK_CALLBACK_URLS securely in the deployment dashboard.
+      # Set GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET in the deployment dashboard.
+      # The callback and the workers' own address are not secrets and are built into the
+      # binary (crates/mosh-security/src/deployment.rs): the GitHub callback defaults to
+      # https://mosh-workforce.onrender.com/auth/github/callback, and that host is allowed as
+      # a Host and an Origin without being listed. Set GITHUB_REDIRECT_URI and
+      # MOSH_DESK_CALLBACK_URLS to override, or MOSH_NO_BUILTIN_ORIGINS=1 for a fork.
       # --- WhatsApp Cloud API (Customer Support Agent) ---
       # Set these in the Render dashboard (or here) to enable the support agent.
       # Create a Meta app with the WhatsApp use case, connect a Messaging

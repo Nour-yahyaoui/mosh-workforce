@@ -12,6 +12,8 @@
 // impression. Changing a host means editing the two lines below and the matching constants in
 // `crates/mosh-security/src/deployment.rs`.
 export const APP_URL = 'https://mosh-workforce.onrender.com'
+
+// This page, for a link back or a future canonical tag. Named here so the pair is read together.
 export const PAGE_URL = 'https://mosh-workforce.vercel.app'
 
 // The full address of the workspace, so the page can show it and copy it.
