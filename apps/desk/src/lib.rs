@@ -21,6 +21,7 @@ mod naming;
 mod workspace_files;
 mod file_tree;
 mod preview;
+mod vendor_assets;
 #[cfg(test)]
 mod preview_policy_tests;
 mod proxies;
@@ -191,7 +192,7 @@ pub fn configure_workspace(config:&mut web::ServiceConfig){
         .service(proxies::get_local_file)
         .service(preview::serve)
         .service(preview::serve_flat)
-        .service(preview::serve_mermaid)
+        .service(vendor_assets::serve_mermaid)
         .service(routes::files::materialise_answer)
         .service(routes::files::workspace_tree)
         .service(proxies::clear_activity_route)

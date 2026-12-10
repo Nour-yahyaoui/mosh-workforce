@@ -36,8 +36,16 @@ impl Sensitive {
 
 /// The word stems that mark a value worth inspecting. Matched case-insensitively.
 const SECRET_WORDS: &[&str] = &[
-    "password", "passwd", "secret", "token", "api_key", "apikey", "api-key", "access_key",
-    "private_key", "client_secret",
+    "password",
+    "passwd",
+    "secret",
+    "token",
+    "api_key",
+    "apikey",
+    "api-key",
+    "access_key",
+    "private_key",
+    "client_secret",
 ];
 
 /// Refuse text that contains a recognisably secret value.
@@ -212,12 +220,9 @@ mod tests {
 
     #[test]
     fn every_reason_says_what_it_found() {
-        for reason in [
-            Sensitive::Assignment,
-            Sensitive::Token,
-            Sensitive::PrivateKey,
-            Sensitive::CardNumber,
-        ] {
+        for reason in
+            [Sensitive::Assignment, Sensitive::Token, Sensitive::PrivateKey, Sensitive::CardNumber]
+        {
             assert!(!reason.describe().is_empty());
         }
     }

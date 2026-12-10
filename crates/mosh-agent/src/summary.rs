@@ -39,10 +39,7 @@ impl Compacted {
 
 /// The size of a transcript in characters, by the same measure the budget is set in.
 pub fn size(messages: &[Message]) -> usize {
-    messages
-        .iter()
-        .map(|message| message.text().chars().count() + 16)
-        .sum()
+    messages.iter().map(|message| message.text().chars().count() + 16).sum()
 }
 
 /// Fit `messages` inside `budget` characters without losing the task or the newest work.

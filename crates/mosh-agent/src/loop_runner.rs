@@ -196,8 +196,7 @@ impl Loop {
                 return observe(&call.id, Err(refusal));
             }
         };
-        let result =
-            mosh_tools::call(&self.jail, &call.name, &arguments).map_err(explain_refusal);
+        let result = mosh_tools::call(&self.jail, &call.name, &arguments).map_err(explain_refusal);
         observe(&call.id, result)
     }
 }

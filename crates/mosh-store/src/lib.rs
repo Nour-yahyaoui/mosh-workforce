@@ -26,7 +26,11 @@ pub struct Note {
 
 impl Note {
     pub fn new(project: &str, kind: &str, text: &str) -> Note {
-        Note { project: project.to_string(), kind: kind.to_lowercase(), text: text.to_string() }
+        Note {
+            project: project.to_string(),
+            kind: kind.to_lowercase(),
+            text: text.to_string(),
+        }
     }
 }
 

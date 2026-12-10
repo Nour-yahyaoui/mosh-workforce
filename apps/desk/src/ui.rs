@@ -131,6 +131,7 @@ pub fn index() -> String {
         .replace("__SCRIPT__", SCRIPT)
         .replace("__OUTPUT_SCRIPT__", OUTPUT)
         .replace("__DIAGRAM_SCRIPT__", DIAGRAMS)
+        .replace("__MERMAID_LIB__", crate::vendor_assets::MERMAID_PATH)
         .replace("__NEON_SCRIPT__", include_str!("neon_ui.js"))
         .replace("__WALL_SCRIPT__", include_str!("wall_ui.js"))
         .replace("__ICONS_JSON__", &build_icons_json())

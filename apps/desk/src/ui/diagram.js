@@ -12,9 +12,10 @@
 // when it is not squeezed into a column.
 
 const DIAGRAM = {
-  /// The pinned library and the only host it may be fetched from. One URL, so the allow-list in
-  /// `preview.rs` and this line cannot disagree about what "vendored" means.
-  lib: '/api/desk/vendor/mermaid-11.4.1.min.js',
+  /// The pinned library's URL, substituted from `vendor_assets::MERMAID_PATH` when the page is
+  /// built. One constant, so the route that serves the file and the script that asks for it cannot
+  /// disagree about the path.
+  lib: '__MERMAID_LIB__',
   loading: false,
   loaded: false,
   failed: false,
