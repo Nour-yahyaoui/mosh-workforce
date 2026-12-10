@@ -23,10 +23,7 @@ pub fn read_file(jail: &Jail, arguments: &Value) -> MoshResult<ToolOutput> {
     let metadata = std::fs::metadata(&path)
         .map_err(|error| MoshError::NotFound(format!("{}: {error}", path.display())))?;
     if metadata.is_dir() {
-        return Err(MoshError::InvalidInput(format!(
-            "{} is a directory; use list_dir",
-            requested
-        )));
+        return Err(MoshError::InvalidInput(format!("{} is a directory; use list_dir", requested)));
     }
     let bytes = std::fs::read(&path)
         .map_err(|error| MoshError::Internal(format!("{}: {error}", path.display())))?;
@@ -58,11 +55,7 @@ pub fn read_file(jail: &Jail, arguments: &Value) -> MoshResult<ToolOutput> {
                 "{selected}\n[... {omitted} more lines omitted: pass start_line/end_line to read \
                  a later range ...]"
             );
-            return Ok(ToolOutput {
-                text: note,
-                untrusted: true,
-                truncated: true,
-            });
+            return Ok(ToolOutput { text: note, untrusted: true, truncated: true });
         }
         selected.push_str(&format!("{number:>5}  {line}\n"));
         last_shown = number;
@@ -76,10 +69,8 @@ pub fn read_file(jail: &Jail, arguments: &Value) -> MoshResult<ToolOutput> {
             end.map(|e| e.to_string()).unwrap_or_else(|| "end".into())
         )));
     }
-    let body = format!(
-        "{requested} (lines {start}-{last_shown} of {})\n{selected}",
-        text.lines().count()
-    );
+    let body =
+        format!("{requested} (lines {start}-{last_shown} of {})\n{selected}", text.lines().count());
     Ok(ToolOutput::untrusted(&body))
 }
 

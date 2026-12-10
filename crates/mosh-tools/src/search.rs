@@ -17,9 +17,8 @@ pub const FILE_LIMIT: usize = 4_000;
 
 /// Directories never worth descending into: build output and dependency caches are generated,
 /// and `.git` is not source.
-const SKIP: &[&str] = &[
-    ".git", "node_modules", "target", "dist", "build", ".next", ".venv", "__pycache__", "vendor",
-];
+const SKIP: &[&str] =
+    &[".git", "node_modules", "target", "dist", "build", ".next", ".venv", "__pycache__", "vendor"];
 
 pub fn search(jail: &Jail, arguments: &Value) -> MoshResult<ToolOutput> {
     let query = arguments
@@ -46,11 +45,7 @@ pub fn search(jail: &Jail, arguments: &Value) -> MoshResult<ToolOutput> {
     let truncated = capped || matches.len() >= MATCH_LIMIT;
     if matches.is_empty() {
         let text = format!("No match for {query:?} in {}\n", display(&root));
-        return Ok(ToolOutput {
-            text,
-            untrusted: true,
-            truncated,
-        });
+        return Ok(ToolOutput { text, untrusted: true, truncated });
     }
     let shown: Vec<String> = matches.iter().take(MATCH_LIMIT).cloned().collect();
     let mut text = format!("{} matches for {:?}:\n{}", matches.len(), query, shown.join("\n"));

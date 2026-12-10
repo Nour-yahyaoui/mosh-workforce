@@ -11,13 +11,14 @@ use serde_json::{json, Value};
 
 /// The `tools` array for a chat completion request.
 pub fn catalogue() -> Value {
-    Value::Array(
-        super::TOOL_NAMES
-            .iter()
-            .filter_map(|name| for_tool(name))
-            .map(|schema| json!({ "type": "function", "function": schema }))
-            .collect(),
-    )
+    // `*name` rather than `name`: a closure that dereferences is not a redundant closure, so
+    // clippy has nothing to suggest and the intent (&&str -> &str) is visible.
+    let tools: Vec<Value> = super::TOOL_NAMES
+        .iter()
+        .filter_map(|name| for_tool(*name))
+        .map(|function| json!({ "type": "function", "function": function }))
+        .collect();
+    Value::Array(tools)
 }
 
 /// One tool's schema, or `None` for a name this crate does not implement.

@@ -34,19 +34,11 @@ pub struct ToolOutput {
 
 impl ToolOutput {
     pub fn trusted(text: &str) -> ToolOutput {
-        ToolOutput {
-            text: text.to_string(),
-            untrusted: false,
-            truncated: false,
-        }
+        ToolOutput { text: text.to_string(), untrusted: false, truncated: false }
     }
 
     pub fn untrusted(text: &str) -> ToolOutput {
-        ToolOutput {
-            text: text.to_string(),
-            untrusted: true,
-            truncated: false,
-        }
+        ToolOutput { text: text.to_string(), untrusted: true, truncated: false }
     }
 
     pub fn to_json(&self) -> Value {
