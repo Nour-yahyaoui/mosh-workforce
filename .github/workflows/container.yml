@@ -29,9 +29,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Resolve image tag
+      - name: Resolve image name and tag
         id: vars
+        # GHCR rejects an uppercase path, and the owner is `Nour-yahyaoui`. docker/build-push-action
+        # does not lower-case a tag for you, so every release image failed on the first push with
+        # "repository name must be lowercase" — including v0.3.1.
         run: |
+          echo "image=ghcr.io/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
           if [ -n "${{ inputs.tag }}" ]; then
             echo "tag=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
           elif [ "${{ github.event_name }}" = "push" ]; then
@@ -53,7 +57,7 @@ jobs:
           context: .
           push: true
           tags: |
-            ghcr.io/${{ github.repository }}:${{ steps.vars.outputs.tag }}
-            ghcr.io/${{ github.repository }}:latest
+            ${{ steps.vars.outputs.image }}:${{ steps.vars.outputs.tag }}
+            ${{ steps.vars.outputs.image }}:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
