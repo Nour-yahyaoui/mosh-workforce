@@ -11,11 +11,11 @@ use serde_json::{json, Value};
 
 /// The `tools` array for a chat completion request.
 pub fn catalogue() -> Value {
-    // `*name` rather than `name`: a closure that dereferences is not a redundant closure, so
-    // clippy has nothing to suggest and the intent (&&str -> &str) is visible.
+    // `for_tool` takes `&str` and auto-deref reaches it from the `&&str` an iterator yields, so
+    // no closure needs to dereference by hand.
     let tools: Vec<Value> = super::TOOL_NAMES
         .iter()
-        .filter_map(|name| for_tool(*name))
+        .filter_map(|name| for_tool(name))
         .map(|function| json!({ "type": "function", "function": function }))
         .collect();
     Value::Array(tools)
