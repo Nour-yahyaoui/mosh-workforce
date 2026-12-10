@@ -448,8 +448,8 @@ pub async fn handle_local_agent_gateway(
     };
 
     // Any runnable code becomes a named file the person can open and preview.
+    let key = req.run_id.clone().unwrap_or_else(|| manifest.id.clone());
     let saved_artifacts =
-        let key = req.run_id.clone().unwrap_or_else(|| manifest.id.clone());
         crate::artifacts::save_produced(storage, &req.chat_id, &reply, &req.task, &manifest.id, &key)
             .await;
 

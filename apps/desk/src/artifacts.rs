@@ -20,7 +20,6 @@
 
 use std::collections::HashSet;
 
-pub use crate::naming::slug;
 use crate::naming::{declared_name, positional, task_name, title_name, unique};
 
 /// The kinds of block worth writing to a file. A ```` ```rust ```` block in a chat answer is
@@ -182,6 +181,7 @@ fn blocks(answer: &str) -> Vec<Block> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::naming::slug;
 
     fn names(answer: &str, task: &str) -> Vec<String> {
         from_answer(answer, task, "ui-designer").into_iter().map(|f| f.name).collect()

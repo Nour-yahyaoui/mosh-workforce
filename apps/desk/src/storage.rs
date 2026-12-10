@@ -423,46 +423,18 @@ impl DeskStorage {
         self.save_memory(&mem).await;
     }
 
-    // ---- Workspace Artifacts --------------------------------------------
-
-    pub async fn save_artifact(&self, chat_id: &str, filename: &str, lang: &str, content: &str, source_agent: &str) -> ArtifactFile {
-        let clean_chat = sanitize_filename(chat_id);
-        let clean_name = sanitize_filename(filename);
-        let dir = self.data_dir.join("workspaces").join(&clean_chat);
-        let _ = tokio::fs::create_dir_all(&dir).await;
-        let _ = tokio::fs::write(dir.join(&clean_name), content).await;
-        ArtifactFile {
-            name: format!("{}/{}", clean_chat, clean_name),
-            lang: lang.to_string(),
-            size: content.len(),
-            source_agent: source_agent.to_string(),
-        }
-    }
-
     pub async fn list_workspace_files(&self) -> Vec<String> {
         let mut files = Vec::new();
-        let ws = self.data_dir.join("workspaces");
-        if let Ok(mut rd) = tokio::fs::read_dir(&ws).await {
-            while let Ok(Some(entry)) = rd.next_entry().await {
-                if let Ok(ft) = entry.file_type().await {
-                    if ft.is_dir() {
-                        let sub_name = entry.file_name().to_string_lossy().to_string();
-                        if let Ok(mut sub) = tokio::fs::read_dir(entry.path()).await {
-                            while let Ok(Some(f)) = sub.next_entry().await {
-                                if let Ok(fft) = f.file_type().await {
-                                    if fft.is_file() {
-                                        files.push(format!(
-                                            "workspace:{}/{}",
-                                            sub_name,
-                                            f.file_name().to_string_lossy()
-                                        ));
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+        // Three levels, because produced work lives in a project folder: `workspaces/<chat>/<project>/
+        // <file>`. The older flat layout `workspaces/<chat>/<file>` is read too, so a workspace from
+        // before the folders existed keeps showing its files instead of silently emptying. Walking
+        // only two levels made every produced file disappear from the list the moment the folders
+        // were introduced -- the code wrote deeper than the reader looked.
+        for (chat, project, file) in self.walk_workspaces().await {
+            files.push(match project {
+                Some(project) => format!("workspace:{chat}/{project}/{file}"),
+                None => format!("workspace:{chat}/{file}"),
+            });
         }
         let sk = self.skills.lock().await;
         for s in sk.iter() {
@@ -474,16 +446,24 @@ impl DeskStorage {
 
     pub async fn read_local_file(&self, key: &str) -> Option<(String, String)> {
         if let Some(rest) = key.strip_prefix("workspace:") {
-            let parts: Vec<&str> = rest.splitn(2, '/').collect();
-            if parts.len() == 2 {
-                let p = self
+            // `<chat>/<project>/<file>` or the older `<chat>/<file>`. Each segment is sanitised,
+            // so a key can name a file inside a conversation and nothing else.
+            let parts: Vec<&str> = rest.split('/').collect();
+            let path = match parts.as_slice() {
+                [chat, project, file] => self
+                    .workspace_dir(chat)
+                    .join(sanitize_filename(project))
+                    .join(sanitize_filename(file)),
+                [chat, file] => self
                     .data_dir
                     .join("workspaces")
-                    .join(sanitize_filename(parts[0]))
-                    .join(sanitize_filename(parts[1]));
-                let content = tokio::fs::read_to_string(p).await.ok()?;
-                return Some((parts[1].to_string(), content));
-            }
+                    .join(sanitize_filename(chat))
+                    .join(sanitize_filename(file)),
+                _ => return None,
+            };
+            let content = tokio::fs::read_to_string(path).await.ok()?;
+            let name = parts.last()?.to_string();
+            return Some((name, content));
         }
         if let Some(rest) = key.strip_prefix("skill:") {
             let p = self.data_dir.join("skills").join(sanitize_filename(rest));

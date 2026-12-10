@@ -18,6 +18,7 @@ mod storage;
 mod project;
 mod assets_link;
 mod naming;
+mod workspace_files;
 mod preview;
 mod proxies;
 mod ui;
