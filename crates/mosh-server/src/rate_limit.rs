@@ -103,6 +103,8 @@ fn parse_delay(value: &str) -> Option<Duration> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // `HeaderName`/`HeaderValue` are imported for the tests only: the fn above takes a map.
+    use reqwest::header::{HeaderName, HeaderValue};
     use serde_json::json;
 
     #[test]
@@ -129,8 +131,14 @@ mod tests {
     #[test]
     fn the_reset_header_beats_the_message_and_the_message_beats_the_default() {
         let mut headers = reqwest::header::HeaderMap::new();
-        headers.insert("x-ratelimit-remaining-tokens", "0".parse().unwrap());
-        headers.insert("x-ratelimit-reset-tokens", "2m".parse().unwrap());
+        headers.insert(
+            HeaderName::from_static("x-ratelimit-remaining-tokens"),
+            HeaderValue::from_static("0"),
+        );
+        headers.insert(
+            HeaderName::from_static("x-ratelimit-reset-tokens"),
+            HeaderValue::from_static("2m"),
+        );
         assert_eq!(rate_limit_delay(&headers, &Value::Null).as_secs(), 120);
 
         let empty = reqwest::header::HeaderMap::new();
@@ -142,7 +150,10 @@ mod tests {
     fn a_retry_after_date_is_a_delay_not_an_instant() {
         let mut headers = reqwest::header::HeaderMap::new();
         let when = httpdate::fmt_http_date(SystemTime::now() + Duration::from_secs(30));
-        headers.insert("retry-after", when.parse().unwrap());
+        headers.insert(
+            reqwest::header::RETRY_AFTER,
+            HeaderValue::from_str(&when).expect("httpdate output is a header value"),
+        );
         let delay = rate_limit_delay(&headers, &Value::Null).as_secs();
         assert!((25..=31).contains(&delay), "{delay}");
     }
@@ -150,8 +161,14 @@ mod tests {
     #[test]
     fn a_garbage_reset_cannot_wait_forever() {
         let mut headers = reqwest::header::HeaderMap::new();
-        headers.insert("x-ratelimit-remaining-requests", "0".parse().unwrap());
-        headers.insert("x-ratelimit-reset-requests", "99d".parse().unwrap());
+        headers.insert(
+            HeaderName::from_static("x-ratelimit-remaining-requests"),
+            HeaderValue::from_static("0"),
+        );
+        headers.insert(
+            HeaderName::from_static("x-ratelimit-reset-requests"),
+            HeaderValue::from_static("99d"),
+        );
         assert_eq!(rate_limit_delay(&headers, &Value::Null), Duration::from_secs(7 * 86400));
     }
 }
