@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start -H 0.0.0.0 -p 3200",
     "typecheck": "tsc --noEmit",
-    "check:write-gate": "node --experimental-strip-types checks/write-gate.mjs"
+    "check:write-roundtrip": "node checks/write-roundtrip.cjs"
   },
   "dependencies": {
     "next": "16.5.1",

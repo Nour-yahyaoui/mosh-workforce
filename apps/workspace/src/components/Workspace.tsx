@@ -231,7 +231,13 @@ export function Workspace({ initial }: { initial: WorkspaceTree | null }) {
   const streamingAny = Object.keys(state.streaming).length > 0
 
   return (
-    <div className="shell" data-preview-open={target ? 'true' : undefined}>
+    <div
+      className="shell"
+      data-preview-open={target ? 'true' : undefined}
+      /* The grid track has to shrink, not just the contents. Without this the collapsed rail was
+         264px of empty background with a small icon centred in it. */
+      data-collapsed={railCollapsed ? 'true' : undefined}
+    >
       <Rail
         chats={state.chats}
         activeId={state.activeChatId}
@@ -253,7 +259,16 @@ export function Workspace({ initial }: { initial: WorkspaceTree | null }) {
         <header className="main-head">
           <div className="main-title">
             {railCollapsed && (
-              <button type="button" className="icon-button" onClick={() => setRailCollapsed(false)} title="Show conversations">
+              /* Only where the collapsed rail is not on screen. Above 860px the rail keeps its own
+                 toggle button, and two of them, 3px apart and both draw the same glyph, read as a
+                 rendering fault rather than as one action offered twice. Below 860px the collapsed
+                 rail is `display: none`, so this is the only way back — which is why it stays. */
+              <button
+                type="button"
+                className="icon-button main-rail-toggle"
+                onClick={() => setRailCollapsed(false)}
+                title="Show conversations"
+              >
                 <IconPanel size={16} />
               </button>
             )}

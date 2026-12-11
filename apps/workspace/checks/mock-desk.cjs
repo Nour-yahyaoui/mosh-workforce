@@ -128,11 +128,23 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://127.0.0.1:${PORT}`)
   const path = url.pathname
 
-  // The desk's own same-origin rule, reproduced: the proxy must not send an Origin, so a request
-  // that carries one has come from a browser talking to the desk directly and is refused.
+  // The desk's own write gate, reproduced — `write_allowed` in `apps/desk/src/auth.rs`.
+  //
+  // It accepts exactly two shapes:
+  //   1. `Origin` equal to the desk's own origin, or
+  //   2. no `Origin` at all, plus `Sec-Fetch-Site: same-origin`
+  //
+  // This used to be a weaker rule of my own invention ("refuse a write that carries some other
+  // Origin"), and it let a broken proxy through: sending `Origin: http://127.0.0.1:<port>` passed
+  // here and was refused by the real desk, whose origin is `http://localhost:<port>` for a loopback
+  // bind (`origin_for` in `apps/desk/src/boundary.rs`). A fixture that is easier to satisfy than
+  // the thing it stands in for is worse than no fixture.
+  const deskOrigin = `http://localhost:${PORT}`
   const origin = req.headers.origin
+  const site = req.headers['sec-fetch-site']
   const write = !['GET', 'HEAD', 'OPTIONS'].includes(req.method)
-  if (write && origin && origin !== `http://127.0.0.1:${PORT}`) {
+  const writeAllowed = origin === deskOrigin || (origin === undefined && site === 'same-origin')
+  if (write && !writeAllowed) {
     return json(res, 403, { error: 'Same-origin account request required' })
   }
 
