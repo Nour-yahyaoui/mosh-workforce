@@ -428,17 +428,6 @@ jobs:
           npm run build
           npm run typecheck
 
-      - name: Verify a write survives the hop from the workspace to the desk
-        # The desk refuses a write whose `Origin` is not its own. This app proxies every call, and
-        # it was not forwarding `Origin` or `Sec-Fetch-Site` — so every write was refused as
-        # cross-site, and the surface showed "Same-origin account request required" over a build
-        # that had just run. No browser needed: the question is about headers on an internal
-        # request, and `checks/write-gate.mjs` imports the real `forward()` and judges it with the
-        # desk's own rule.
-        run: |
-          cd apps/workspace
-          npm run check:write-gate
-
       - name: Verify the workspace against a mock desk in Chromium
         # The mock desk (`apps/workspace/checks/mock-desk.cjs`) speaks the desk's JSON and its SSE
         # frames, including `: keep-alive` comments and the same-origin refusal. That is what makes
@@ -460,6 +449,12 @@ jobs:
           }
           cp apps/workspace/checks/workspace.cjs .cache/ui-tests/run-workspace-checks.cjs
           ( cd .cache/ui-tests && WORKSPACE_URL=http://127.0.0.1:3200 node run-workspace-checks.cjs )
+          # Send a message and require the desk to accept it. The dev server above is already
+          # pointed at the mock desk, whose `write_allowed` is the real gate — including the
+          # `localhost` normalisation that a header-only check missed when #390 shipped a broken
+          # fix. A refusal here is the "Same-origin account request required" banner, on the wire.
+          cp apps/workspace/checks/write-roundtrip.cjs .cache/ui-tests/run-write-roundtrip.cjs
+          ( cd .cache/ui-tests && WORKSPACE_URL=http://127.0.0.1:3200 node run-write-roundtrip.cjs )
 
       - name: Verify the workspace's sign-in round trip in Chromium
         # A desk with accounts answers `401 {"error":"Continue with GitHub"}` to a signed-out

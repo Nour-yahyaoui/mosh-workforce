@@ -18,6 +18,16 @@
   grid-template-columns: var(--rail) minmax(0, 1fr) var(--trace);
 }
 
+/* The collapsed rail is its own track width, not the open one with less in it. See
+ * `.rail-collapsed`. */
+.shell[data-collapsed='true'] {
+  grid-template-columns: var(--rail-collapsed) minmax(0, 1fr);
+}
+
+.shell[data-collapsed='true'][data-preview-open='true'] {
+  grid-template-columns: var(--rail-collapsed) minmax(0, 1fr) var(--trace);
+}
+
 /* ---- Rail ----------------------------------------------------------------- */
 
 .rail {
@@ -32,9 +42,18 @@
   background: var(--paper-sunk);
 }
 
+/* A collapsed rail is a strip of two icon buttons, and the column has to actually shrink.
+ *
+ * It did not. `--rail` stayed 264px, so `<main>` still began 264px from the left and the strip was
+ * 264px of empty background with a 30px button centred in it: 117px of nothing on either side,
+ * which is what a person sees as "two floating icons in a wide blank bar". Only the *contents*
+ * changed, never the track they live in.
+ *
+ * `data-collapsed` on `.shell` sets the track to `--rail-collapsed`. The rail's own padding is
+ * tightened to `--space-2` so a 30px button fits a 56px column with 5px either side. */
 .rail-collapsed {
   align-items: center;
-  padding-top: var(--space-4);
+  padding: var(--space-4) var(--space-2) var(--space-2);
   gap: var(--space-2);
 }
 
@@ -1688,7 +1707,9 @@
 
 @media (max-width: 860px) {
   .shell,
-  .shell[data-preview-open='true'] {
+  .shell[data-preview-open='true'],
+  .shell[data-collapsed='true'],
+  .shell[data-collapsed='true'][data-preview-open='true'] {
     grid-template-columns: minmax(0, 1fr);
   }
   .rail {
@@ -1710,5 +1731,25 @@
   }
   .turn-user-text {
     max-width: 88%;
+  }
+}
+
+/* A way back to the conversations, from the main header.
+ *
+ * Only where the collapsed rail is not on screen. Above 860px the rail has its own toggle, and
+ * showing both put two buttons drawing the same glyph 3px apart — read as a rendering fault, not
+ * as one action offered twice. Below 860px the collapsed rail is `display: none`, so this is the
+ * only route back.
+ *
+ * Declared here rather than beside `.rail-collapsed` on purpose: `.icon-button` sets
+ * `display: inline-grid` on line ~823, and a single-class rule earlier in the file loses to it.
+ */
+.main-rail-toggle {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  .main-rail-toggle {
+    display: inline-grid;
   }
 }

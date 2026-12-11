@@ -23,11 +23,6 @@ export function deskBase(): string {
   return 'http://127.0.0.1:3000'
 }
 
-/** The address the desk answers on, which is what its own-origin check compares against. */
-function deskOrigin(): string {
-  return deskBase().replace(/\/+$/, '')
-}
-
 /**
  * The origin a request came from, when it is this app's own.
  *
@@ -109,26 +104,29 @@ export async function forward(req: NextRequest, path: string, body?: BodyInit | 
   // desk drops the row for the cookie it is given.
   const cookie = req.headers.get('cookie')
   if (cookie) headers.set('cookie', cookie)
-  // A write has to arrive at the desk looking like a write the desk may accept. The gate there
-  // accepts two shapes: `Origin` equal to the desk's own origin, or no `Origin` at all together
-  // with `Sec-Fetch-Site: same-origin`. This handler forwards neither, because it never sent
-  // them — so every write through here was refused as cross-site, and the surface showed
+  // A write has to arrive at the desk looking like a write the desk may accept.
+  //
+  // The gate there (`apps/desk/src/auth.rs`, `write_allowed`) accepts two shapes:
+  //
+  //   1. `Origin` equal to the desk's own origin, or
+  //   2. no `Origin` at all, plus `Sec-Fetch-Site: same-origin`
+  //
+  // This handler sent neither, so every write was refused as cross-site — the desk said
   // "Same-origin account request required" over a conversation it had just failed to save.
   //
-  // `Sec-Fetch-Site` and `Origin` are on the browser's forbidden-header list, which is exactly
-  // why the browser may set them and this handler may not have been able to forward them: they
-  // are facts about who initiated a request, and a page cannot forge them. Here the fact is
-  // established by this server instead — it knows the request reached it same-origin, and the
-  // upstream call is a request *it* initiates. Re-deriving the header is not forging it.
-  if (method !== 'GET' && method !== 'HEAD') {
-    // Both or neither. Setting `Sec-Fetch-Site` on its own is worse than setting nothing: the
-    // desk's second clause accepts *any* request that carries it, so a cross-origin caller whose
-    // `Origin` this handler had just refused to pass on would have been let in by the very header
-    // meant to describe where it came from.
-    if (ownOrigin(req)) {
-      headers.set('origin', deskOrigin())
-      headers.set('sec-fetch-site', 'same-origin')
-    }
+  // The fix takes shape 2, and deliberately not shape 1. Shape 1 requires knowing the desk's own
+  // origin exactly, and the desk does not derive it from its bind address: a loopback bind is
+  // advertised as `http://localhost:<port>` whatever spelling it bound to (`boundary.rs`,
+  // `origin_for`), because a browser files cookies per host. `deskBase()` here is
+  // `http://127.0.0.1:3000` by default, so sending it as `Origin` guessed the value wrong and the
+  // first version of this patch was refused exactly as the unfixed code was.
+  //
+  // Shape 2 needs nothing about the desk. It asserts what this server actually knows: the request
+  // reached *it* same-origin, and the upstream call is one it initiates. `Sec-Fetch-Site` is a
+  // browser forbidden header — a page cannot forge it — which is why the fact is re-derived here
+  // rather than forwarded.
+  if (method !== 'GET' && method !== 'HEAD' && ownOrigin(req)) {
+    headers.set('sec-fetch-site', 'same-origin')
   }
 
   let upstream: Response
