@@ -411,6 +411,38 @@ jobs:
           sys.exit(result.returncode)
           PY
 
+      - name: The workspace (Next.js) typechecks and builds
+        # `next build` runs TypeScript over the whole app, so this is both the typecheck and the
+        # build: a component that references a shape the desk does not send fails here rather than
+        # in a browser.
+        run: |
+          cd apps/workspace
+          npm install --no-audit --no-fund
+          npm run build
+          npm run typecheck
+
+      - name: Verify the workspace against a mock desk in Chromium
+        # The mock desk (`apps/workspace/checks/mock-desk.cjs`) speaks the desk's JSON and its SSE
+        # frames, including `: keep-alive` comments and the same-origin refusal. That is what makes
+        # this a check rather than a screenshot: the four reported bugs are asserted, and a page
+        # that renders the wrong thing fails on its own content.
+        run: |
+          node apps/workspace/checks/mock-desk.cjs &
+          MOCK_PID=$!
+          ( cd apps/workspace && MOSH_DESK_URL=http://127.0.0.1:3399 npx next dev -H 0.0.0.0 -p 3200 > /tmp/workspace-dev.log 2>&1 ) &
+          DEV_PID=$!
+          trap 'kill $MOCK_PID $DEV_PID 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 60); do
+            if curl -sf -o /dev/null http://127.0.0.1:3200/desk/build; then break; fi
+            sleep 2
+          done
+          curl -sf http://127.0.0.1:3200/desk/build || {
+            echo "::error title=Workspace dev server never answered::$(tail -40 /tmp/workspace-dev.log | tr '\n' ' ')"
+            exit 1
+          }
+          cp apps/workspace/checks/workspace.cjs .cache/ui-tests/run-workspace-checks.cjs
+          ( cd .cache/ui-tests && WORKSPACE_URL=http://127.0.0.1:3200 node run-workspace-checks.cjs )
+
       - name: Verify the online brain shared workspace in Chromium
         run: node apps/desk/tests/ui-hosted.mjs
 

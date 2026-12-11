@@ -549,9 +549,11 @@ pub async fn workforce_respond(
 ) -> Result<String, String> {
     let def = workforce_get(agent_id).ok_or_else(|| format!("unknown agent: {agent_id}"))?;
 
+    // The agent's own prompt, then today's date. A subagent builds the page too, and a page's
+    // footer is where a model without a clock writes last year — see `prompts::system_prompt_on`.
     let mut messages = vec![ChatMsg {
         role: "system".into(),
-        content: def.system_prompt.to_string(),
+        content: format!("{}\n\n{}", def.system_prompt, crate::prompts::date_line()),
     }];
     if !context.trim().is_empty() {
         messages.push(ChatMsg { role: "system".into(), content: format!("Context:\n{}", context) });

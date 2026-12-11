@@ -1,0 +1,229 @@
+/* Mosh — the workspace identity.
+ *
+ * The logo is a hand-inked mask with gold leaf on paper, so the surface is built from the three
+ * things it is made of: warm paper, ink, and one gold accent that is never used for body text.
+ * Everything else is spacing and one type scale.
+ *
+ * Two rules that keep this from turning back into the default theme it replaces:
+ *
+ * 1. **Gold is a signal, not a colour scheme.** It marks the active thing, the primary action and
+ *    a focused control. A surface with gold on four elements has no signal left.
+ * 2. **One scale.** Every size is one of the nine steps below. A page that adds `font-size: 13px`
+ *    for one label is how a type system stops being one.
+ */
+
+:root {
+  /* Paper — warm, never pure white. The logo's background is cream, not #fff. */
+  --paper: #f6f1e7;
+  --paper-raised: #fbf8f1;
+  --paper-sunk: #ece4d5;
+  --paper-edge: #ddd2bd;
+
+  /* Ink — warm black, never #000, so it sits on the paper instead of punching through it. */
+  --ink: #1b1712;
+  --ink-soft: #4a4136;
+  --ink-faint: #7c7161;
+  --ink-ghost: #a99d8a;
+
+  /* Gold — the leaf. Two weights: a line and a wash. */
+  --gold: #a9803a;
+  --gold-deep: #8a6528;
+  --gold-wash: rgba(169, 128, 58, 0.12);
+
+  /* Status. Muted on purpose: an error is ink with a red mark, not a red box. */
+  --danger: #9c3b2b;
+  --danger-wash: rgba(156, 59, 43, 0.09);
+  --ok: #3f6b4a;
+
+  /* Type. A serif for the things a person reads, a sans for the machinery, one mono. */
+  --font-display: ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  --font-text: ui-sans-serif, -apple-system, 'Segoe UI', Inter, system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  --step--2: 0.6875rem;
+  --step--1: 0.8125rem;
+  --step-0: 0.9375rem;
+  --step-1: 1.0625rem;
+  --step-2: 1.25rem;
+  --step-3: 1.5rem;
+  --step-4: 1.9375rem;
+  --step-5: 2.5rem;
+  --step-6: 3.25rem;
+
+  /* Spacing on a 4px rhythm. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+
+  --radius-sm: 4px;
+  --radius: 8px;
+  --radius-lg: 14px;
+
+  --ring: 0 0 0 2px var(--paper-raised), 0 0 0 4px var(--gold);
+  --shadow-lift: 0 1px 2px rgba(27, 23, 18, 0.06), 0 8px 24px -12px rgba(27, 23, 18, 0.18);
+
+  --rail: 264px;
+  --trace: 304px;
+}
+
+/* A dark room for people who work at night, made from the same ink rather than an inverted theme:
+ * the paper becomes the ink and the gold stays the same leaf, because gold reads on both. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --paper: #17130f;
+    --paper-raised: #1f1a15;
+    --paper-sunk: #120f0c;
+    --paper-edge: #322a22;
+    --ink: #f3ece0;
+    --ink-soft: #cfc3b1;
+    --ink-faint: #9d9081;
+    --ink-ghost: #6f6456;
+    --gold: #d4a75c;
+    --gold-deep: #e0bb7c;
+    --gold-wash: rgba(212, 167, 92, 0.14);
+    --danger: #e08673;
+    --danger-wash: rgba(224, 134, 115, 0.12);
+    --ok: #8dbf9c;
+    --shadow-lift: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px -12px rgba(0, 0, 0, 0.6);
+  }
+}
+
+[data-theme='dark'] {
+  --paper: #17130f;
+  --paper-raised: #1f1a15;
+  --paper-sunk: #120f0c;
+  --paper-edge: #322a22;
+  --ink: #f3ece0;
+  --ink-soft: #cfc3b1;
+  --ink-faint: #9d9081;
+  --ink-ghost: #6f6456;
+  --gold: #d4a75c;
+  --gold-deep: #e0bb7c;
+  --gold-wash: rgba(212, 167, 92, 0.14);
+  --danger: #e08673;
+  --danger-wash: rgba(224, 134, 115, 0.12);
+  --ok: #8dbf9c;
+  --shadow-lift: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px -12px rgba(0, 0, 0, 0.6);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-text);
+  font-size: var(--step-0);
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* The paper grain. One inline SVG, no request, and it is what stops a flat cream from looking
+ * like an unstyled page. It is behind everything and inert. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.4;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.055'/%3E%3C/svg%3E");
+}
+
+::selection {
+  background: var(--gold-wash);
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+}
+
+a {
+  color: var(--gold-deep);
+  text-underline-offset: 2px;
+}
+
+pre,
+code {
+  font-family: var(--font-mono);
+  font-size: var(--step--1);
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+  border-radius: var(--radius-sm);
+}
+
+/* Scrollbars, drawn in the palette so a panel does not get a grey OS bar through it. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--paper-edge) transparent;
+}
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--paper-edge);
+  border-radius: 99px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+.u-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}

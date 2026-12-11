@@ -1,0 +1,9 @@
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+# Locked deliberately: the CI step runs `npm install` (not `ci`), and a committed lockfile for a
+# package that is not a workspace member would need regenerating on every dependency bump.
+package-lock.json
+tsconfig.tsbuildinfo
