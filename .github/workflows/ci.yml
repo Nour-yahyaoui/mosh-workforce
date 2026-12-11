@@ -87,6 +87,7 @@ jobs:
         # stray backslash closed each literal early. The only thing that noticed was a Render
         # build, after the code had merged. This reads the file the way rustc lexes it, without a
         # compiler, so the same damage fails here first.
+        run: python3 scripts/check_roster_prompts.py
 
       - name: Check formatting of new code (rustfmt)
         # The pre-move code is not rustfmt-shaped (single-line compact style), so a

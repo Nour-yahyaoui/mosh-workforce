@@ -200,5 +200,43 @@ def sweep(root='.'):
     return 1 if broken else 0
 
 
+
+
+def workflow(root='.'):
+    """Fail if a CI step has a name but no command.
+
+    That is how the check above nearly shipped: editing its comment dropped the `run:` line, and
+    every YAML parser is happy with a step that only has a `name` — GitHub reports the job as
+    having run, having done nothing. Only reading the file back catches it.
+    """
+    import re
+
+    path = f'{root}/.github/workflows/ci.yml'
+    lines = open(path, encoding='utf-8').read().split('\n')
+    broken = []
+    for n, line in enumerate(lines):
+        stripped = line.strip()
+        if not stripped.startswith('- name:'):
+            continue
+        indent = len(line) - len(line.lstrip())
+        # Everything this step owns runs until a line at or before the same indent.
+        body = []
+        for nxt in lines[n + 1:]:
+            if nxt.strip() and len(nxt) - len(nxt.lstrip()) <= indent:
+                break
+            body.append(nxt)
+        has_command = any(re.match(r'\s*(run|uses):', l) for l in body)
+        if not has_command:
+            broken.append((n + 1, stripped[8:]))
+    print(
+        f'{"PASS" if not broken else "FAIL"}  workflow: every step has a command'
+        if not broken
+        else 'FAIL  workflow: steps with a name but no run/uses'
+    )
+    for line_no, name in broken:
+        print(f'      line {line_no}: {name}')
+    return 1 if broken else 0
+
+
 if __name__ == '__main__':
-    sys.exit(main() or sweep())
+    sys.exit(main() or sweep() or workflow())
