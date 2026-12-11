@@ -5,8 +5,11 @@
 //! again, and the difference between that and `pricing-page.html` is this module.
 //!
 //! The order is: what the model declared, then what the page's own `<title>` says, then what the
-//! page *references* (handled by the caller, since it needs all the blocks), then the task, then
-//! a readable positional fallback.
+//! page *references*, then the first file of its kind, then the page's own stem, then a readable
+//! positional fallback. The task text is deliberately not in that list: a request is a sentence
+//! about a conversation, and `review-coder-output-confirm.css` is what happens when it becomes a
+//! file name. The chain itself lives in [`crate::artifact_files::from_answer`], which needs every
+//! block to decide; this module holds the individual rules.
 
 use std::collections::HashSet;
 
@@ -40,14 +43,23 @@ pub(crate) fn declared_name(block: &crate::artifact_files::Block, kind: Kind) ->
     None
 }
 
-/// A page's `<title>` element, which is what a browser tab would say.
+/// The most words a title may contribute to a file name.
+///
+/// A page title is written for a browser tab and a search result, so it is a sentence:
+/// "Urban Thread Co. – Minimal Clothing Brand Landing Page" became a 51-character file name that
+/// pushed the actual name out of the row it is shown in. Five words is enough to identify a page
+/// and short enough to read.
+const TITLE_WORDS: usize = 5;
+
+/// A page's `<title>` element, which is what a browser tab would say — shortened to a name.
 pub(crate) fn title_name(html: &str) -> Option<String> {
     let lower = html.to_ascii_lowercase();
     let start = lower.find("<title")?;
     let open_end = lower[start..].find('>')? + start;
     let close = lower[open_end..].find("</title>")? + open_end;
     let text = html[open_end + 1..close].trim();
-    let name = slug(text);
+    let words: Vec<&str> = text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty());
+    let name = slug(&words.take(TITLE_WORDS).collect::<Vec<_>>().join(" "));
     (!name.is_empty()).then_some(name)
 }
 
@@ -75,27 +87,6 @@ pub(crate) fn file_like(candidate: &str) -> Option<String> {
     }
     let stem = slug(stem);
     (!stem.is_empty()).then(|| format!("{stem}.{}", ext.to_ascii_lowercase()))
-}
-
-/// The task as a file name: "build me a pricing page for the shop" → `pricing-page-shop`.
-///
-/// Stop words are dropped and the result is capped at four words, because a file name made of a
-/// whole sentence is no better than an identifier.
-pub(crate) fn task_name(task: &str) -> Option<String> {
-    const STOP: &[&str] = &[
-        "a", "an", "the", "me", "my", "our", "please", "build", "make", "create", "generate",
-        "write", "add", "for", "with", "to", "of", "and", "in", "on", "using", "use", "that",
-        "this", "can", "you", "i", "want", "need", "it", "is", "be", "some", "new",
-    ];
-    let words: Vec<String> = task
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .map(|word| word.to_ascii_lowercase())
-        .filter(|word| !STOP.contains(&word.as_str()) && word.len() > 1)
-        .take(4)
-        .collect();
-    let joined = slug(&words.join("-"));
-    (!joined.is_empty()).then_some(joined)
 }
 
 /// The last resort: a readable word for the kind, numbered only if that word is taken.

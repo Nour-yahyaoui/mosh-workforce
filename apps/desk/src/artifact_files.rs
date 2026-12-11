@@ -6,7 +6,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::naming::{declared_name, positional, task_name, title_name, unique};
+use crate::naming::{declared_name, positional, title_name, unique};
 
 /// The kinds of block worth writing to a file. A ```` ```rust ```` block in a chat answer is
 /// usually an illustration, not a deliverable, and is left in the conversation.
@@ -54,9 +54,11 @@ pub struct Produced {
 
 /// Read the code blocks out of one answer and name them.
 ///
-/// `task` is the goal being worked on — it is the most human word available when a model returns
-/// three anonymous blocks. `agent` only appears in the fallback, never in a preferred name.
-pub fn from_answer(answer: &str, task: &str, agent: &str) -> Vec<Produced> {
+/// There is deliberately no `task` here. It was a parameter once, and the name it produced —
+/// `review-coder-output-confirm.css` — described the sentence that asked for the file rather than
+/// the file. Everything named now comes from the answer itself. `agent` only appears in the
+/// fallback, never in a preferred name.
+pub fn from_answer(answer: &str, agent: &str) -> Vec<Produced> {
     let mut out: Vec<Produced> = Vec::new();
     let mut used: HashSet<String> = HashSet::new();
     // The first name produced for each kind. A later block of the same kind that names itself
@@ -64,6 +66,10 @@ pub fn from_answer(answer: &str, task: &str, agent: &str) -> Vec<Produced> {
     // to the task name, which would file two halves of one page as `index.html` and
     // `shop-page.html` — two names a person would not connect.
     let mut first_of_kind: HashMap<String, String> = HashMap::new();
+    // The page's own stem, once it is known. A stylesheet and a script belong to the page that
+    // loads them, so `zitouni-olive-oil-press.css` beside `zitouni-olive-oil-press.html` is the
+    // name a person expects; `styles.css` beside it is a file they have to open to identify.
+    let mut page_stem: Option<String> = None;
     let mut fences = blocks(answer);
     // A page sorts first: when a model returns html, css and js for one small site, the page is
     // the thing a person opens, and the preview should default to it.
@@ -111,10 +117,20 @@ pub fn from_answer(answer: &str, task: &str, agent: &str) -> Vec<Produced> {
                     .map(|r| r.name.clone())
             })
             .or_else(|| first_of_kind.get(ext).cloned())
-            .or_else(|| task_name(task))
+            // Siblings follow the page. Only after the model's own declaration and the page's own
+            // reference, both of which are stronger evidence than "it is the second file".
+            .or_else(|| page_stem.as_ref().map(|stem| format!("{stem}.{ext}")))
+            // The task name was tried here and produced `review-coder-output-confirm.css`: a
+            // stylesheet named after the sentence that asked for it, which nobody can connect to
+            // the page it styles. A page is named after itself, and its siblings after the page.
             .unwrap_or_else(|| positional(kind, index, agent));
         let name = unique(&wanted, ext, &mut used);
         claimed.insert(name.clone());
+        // The first page names its siblings; a second page is a second document, not a second
+        // parent, so this is set once.
+        if kind.is_page() && page_stem.is_none() {
+            page_stem = name.rsplit_once('.').map(|(stem, _)| stem.to_string());
+        }
         first_of_kind.entry(ext.to_string()).or_insert_with(|| name.clone());
         out.push(Produced { name, lang: ext.to_string(), content: block.code.clone() });
     }
@@ -158,46 +174,29 @@ mod tests {
     use super::*;
     use crate::naming::slug;
 
-    fn names(answer: &str, task: &str) -> Vec<String> {
-        from_answer(answer, task, "ui-designer").into_iter().map(|f| f.name).collect()
+    fn names(answer: &str) -> Vec<String> {
+        from_answer(answer, "ui-designer").into_iter().map(|f| f.name).collect()
     }
 
     #[test]
     fn a_declared_name_wins_over_everything_else() {
         let page = "```html\n<!-- index.html -->\n<!doctype html><title>Shop</title>\n```";
-        assert_eq!(names(page, "build a shop"), vec!["index.html"]);
-        assert_eq!(names("```js\n// cart.js\nconsole.log(1)\n```", "shop"), vec!["cart.js"]);
+        assert_eq!(names(page), vec!["index.html"]);
+        assert_eq!(names("```js\n// cart.js\nconsole.log(1)\n```"), vec!["cart.js"]);
     }
 
     #[test]
     fn the_page_names_its_own_stylesheet_and_script() {
-        // The reported bug, exactly. The page asks for `styles.css` and `script.js`; the blocks
-        // name themselves nothing. Before this, those two files were saved as
-        // `clothing-brand-page.css` and `clothing-brand-page.js` -- derived from the task -- and
-        // the page could not find them, so it rendered unstyled while its console filled with
-        // 404s and nothing anywhere said the two names had disagreed.
+        // The page asks for `styles.css` and `script.js` and names itself nothing. Before this,
+        // those two files were saved under a name derived from the request, and the page could not
+        // find them: it rendered unstyled while its console filled with 404s and nothing anywhere
+        // said the two names had disagreed.
         let answer = "```html\n<link rel=\"stylesheet\" href=\"styles.css\">\
                       <script src=\"script.js\"></script>\n```\n```css\nbody{color:red}\n```\
                       \n```js\nconsole.log(1)\n```";
-        // The page takes the task name (it declares none and has no <title>); the stylesheet and
-        // script are named by what the markup asks for. Before this change those two were
-        // `clothing-brand-page.css` and `clothing-brand-page.js`, and the page asked for
-        // `styles.css` -- the files existed, the page could not find them.
-        assert_eq!(
-            names(answer, "build a clothing brand page"),
-            vec!["clothing-brand-page.html", "styles.css", "script.js"]
-        );
-    }
-
-    #[test]
-    fn the_page_naming_its_files_beats_the_task_naming_them() {
-        // The same answer without a page to consult: the task names the stylesheet, which is how
-        // the mismatch happened in the first place. This is the contrast that makes the fix
-        // legible rather than a coincidence.
-        assert_eq!(
-            names("```css\nbody{color:red}\n```", "build a clothing brand page"),
-            vec!["clothing-brand-page.css"]
-        );
+        // The page has nothing to name itself, so it is a page; the stylesheet and script are
+        // named by what the markup asks for.
+        assert_eq!(names(answer), vec!["page.html", "styles.css", "script.js"]);
     }
 
     #[test]
@@ -207,7 +206,7 @@ mod tests {
         // override of a file the author named.
         let answer =
             "```html\n<link href=\"brand.css\">\n```\n```css\n/* brand.css */\nbody{}\n```";
-        assert_eq!(names(answer, "build a shop"), vec!["shop.html", "brand.css"]);
+        assert_eq!(names(answer), vec!["page.html", "brand.css"]);
     }
 
     #[test]
@@ -216,22 +215,42 @@ mod tests {
             "```html\n<!doctype html><html><head>",
             "<title>Pricing — Shop</title></head></html>\n```"
         );
-        assert_eq!(names(answer, "build me a pricing page"), vec!["pricing-shop.html"]);
+        assert_eq!(names(answer), vec!["pricing-shop.html"]);
     }
 
+    /// The reported bug: a stylesheet called `review-coder-output-confirm.css`, named after the
+    /// sentence that asked for the page rather than the page itself. A sibling file is now named
+    /// after the page it belongs to.
     #[test]
-    fn the_task_names_the_files_when_the_model_says_nothing() {
-        let answer = "```html\n<div>hi</div>\n```";
-        let task = "build me a pricing page for the shop";
-        assert_eq!(names(answer, task), vec!["pricing-page-shop.html"]);
+    fn a_stylesheet_is_named_after_its_page_not_after_the_request() {
+        let answer = concat!(
+            "```html\n<!doctype html><html><head>",
+            "<title>Zitouni Olive Oil Press Sfax</title></head></html>\n```\n\n",
+            "```css\n:root{--ink:#111}\n```"
+        );
+        // Five words of title, so the page is `zitouni-olive-oil-press-sfax.html`; the stylesheet
+        // follows the page it styles.
+        assert_eq!(names(answer), vec!["zitouni-olive-oil-press-sfax.css"]);
+    }
+
+    /// A title is written for a browser tab, so it is a sentence. Five words is enough to identify
+    /// a page and short enough to read in the row that shows it.
+    #[test]
+    fn a_long_page_title_is_shortened_to_a_name() {
+        let answer = concat!(
+            "```html\n<!doctype html><html><head>",
+            "<title>Urban Thread Co. – Minimal Clothing Brand Landing Page</title>",
+            "</head></html>\n```"
+        );
+        assert_eq!(names(answer), vec!["urban-thread-co-minimal-clothing.html"]);
     }
 
     #[test]
     fn a_positional_fallback_is_a_word_not_an_identifier() {
         let answer = "```css\n.a{color:red}\n```";
-        assert_eq!(names(answer, ""), vec!["styles.css"]);
+        assert_eq!(names(answer), vec!["styles.css"]);
         // The bug this replaces: `q14261_chat.html` and `frontend_2_3.css`.
-        for name in names("```html\n<b>x</b>\n```\n```css\n.a{}\n```", "") {
+        for name in names("```html\n<b>x</b>\n```\n```css\n.a{}\n```") {
             assert!(!name.contains('_'), "{name} still looks like an identifier");
             assert!(
                 !name.starts_with(|c: char| c.is_ascii_digit()),
@@ -243,7 +262,7 @@ mod tests {
     #[test]
     fn two_files_of_the_same_kind_never_share_a_name() {
         let answer = "```html\n<!-- index.html -->\n<b>1</b>\n```\n```html\n<b>2</b>\n```";
-        let got = names(answer, "a page");
+        let got = names(answer);
         assert_eq!(got.len(), 2);
         assert_ne!(got[0], got[1], "the second file would have overwritten the first");
         assert_eq!(got[1], "index-2.html");
@@ -251,19 +270,16 @@ mod tests {
 
     #[test]
     fn one_deliverable_shares_one_name_across_extensions() {
-        // A page, its stylesheet and its script are one thing: `shop-page.css` beside
-        // `shop-page.html`, not `shop-page-2.css`.
+        // A page, its stylesheet and its script are one thing: `page.css` beside `page.html`,
+        // not `page-2.css`.
         let answer = "```html\n<b>hi</b>\n```\n```css\n.a{}\n```\n```js\nx()\n```";
-        assert_eq!(
-            names(answer, "shop page"),
-            vec!["shop-page.html", "shop-page.css", "shop-page.js"]
-        );
+        assert_eq!(names(answer), vec!["page.html", "page.css", "page.js"]);
     }
 
     #[test]
     fn the_page_comes_first_so_the_preview_opens_the_page() {
         let answer = "```css\n.a{color:red}\n```\n```js\nx()\n```\n```html\n<b>hi</b>\n```";
-        let files = from_answer(answer, "shop page", "frontend");
+        let files = from_answer(answer, "frontend");
         assert_eq!(files[0].lang, "html", "a person opens the page first");
         assert_eq!(files.len(), 3);
     }
@@ -271,7 +287,7 @@ mod tests {
     #[test]
     fn a_name_can_never_leave_its_directory() {
         let answer = "```html\n// ../../etc/passwd\n<b>x</b>\n```";
-        for name in names(answer, "../../secret") {
+        for name in names(answer) {
             assert!(!name.contains('/'), "{name} is a path, not a name");
             assert!(!name.contains(".."), "{name} can escape");
         }
@@ -282,14 +298,14 @@ mod tests {
     #[test]
     fn a_fence_that_is_only_an_illustration_is_not_a_file() {
         let answer = "```rust\nfn main() {}\n```\n```bash\ncargo test\n```";
-        assert!(names(answer, "explain this").is_empty(), "no deliverable, no files");
+        assert!(names(answer).is_empty(), "no deliverable, no files");
     }
 
     #[test]
     fn an_unterminated_fence_still_produces_its_file() {
         // A stream that stopped mid-answer must not lose the code it already wrote.
         let answer = "```html\n<title>Draft</title>\n<div>half";
-        assert_eq!(names(answer, "a draft"), vec!["draft.html"]);
+        assert_eq!(names(answer), vec!["draft.html"]);
     }
 
     #[test]
@@ -311,7 +327,7 @@ mod tests {
                     <body><h1>Zitouni</h1></body></html>";
         let answer =
             format!("```html\n{page}\n```\n\nQA findings: verified.\n\n```html\n{page}\n```");
-        let files = from_answer(&answer, "olive press landing page", "qa");
+        let files = from_answer(&answer, "qa");
         assert_eq!(files.len(), 1, "the same page must not be saved twice: {:?}",
             files.iter().map(|f| f.name.clone()).collect::<Vec<_>>());
         assert_eq!(files[0].lang, "html");
@@ -324,7 +340,7 @@ mod tests {
         let one = "<html><head><title>Pricing</title></head><body>a</body></html>";
         let two = "<html><head><title>Contact</title></head><body>b</body></html>";
         let answer = format!("```html\n{one}\n```\n\n```html\n{two}\n```");
-        let names = names(&answer, "site");
+        let names = names(&answer);
         assert_eq!(names.len(), 2, "distinct pages must both survive: {names:?}");
     }
 }

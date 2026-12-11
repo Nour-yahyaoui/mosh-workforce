@@ -29,6 +29,8 @@ mod ui;
 mod sse;
 mod brain_link;
 mod artifact_files;
+mod page_quality;
+mod page_retry;
 mod artifacts;
 mod offline;
 mod secret;

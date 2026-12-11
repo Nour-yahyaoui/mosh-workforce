@@ -5,7 +5,7 @@
 //! tokens so the server can emit a smooth, word-by-word stream to the UI.
 
 use std::collections::HashSet;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 pub use crate::groq_pool::KeyPool;
 
@@ -83,7 +83,7 @@ pub async fn request_completion(
         last_error = format!("{provider} HTTP {} on model {} (key slot {})", status.as_u16(), pool.model(route), route.key + 1);
         match status.as_u16() {
             429 => {
-                let delay = rate_limit_delay(&headers, &error);
+                let delay = crate::rate_limit::rate_limit_delay(&headers, &error);
                 pool.cooldown(route, delay);
                 last_error.push_str(&format!("; quota retry in {} seconds", delay.as_secs()));
             }
@@ -154,68 +154,6 @@ fn rejection_hint(status: u16, code: &str) -> &'static str {
     }
 }
 
-/// Prefer the provider's Retry-After (seconds or HTTP date), then the reset for
-/// the exhausted budget. A TPD/RPD fallback waits a day, not a tight retry loop.
-fn rate_limit_delay(headers: &reqwest::header::HeaderMap, error: &Value) -> Duration {
-    let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
-    if let Some(value) = header("retry-after") {
-        if let Some(delay) = parse_delay(value) { return delay; }
-        if let Ok(date) = httpdate::parse_http_date(value) {
-            return bounded_delay(date.duration_since(SystemTime::now()).unwrap_or_default().as_secs_f64());
-        }
-    }
-    let message = error.pointer("/error/message").and_then(Value::as_str).unwrap_or("").to_ascii_lowercase();
-    let mut resets = Vec::new();
-    for budget in ["tokens", "requests"] {
-        let exhausted = header(&format!("x-ratelimit-remaining-{budget}"))
-            .and_then(|value| value.parse::<f64>().ok()).is_some_and(|value| value <= 0.0);
-        if exhausted {
-            if let Some(delay) = header(&format!("x-ratelimit-reset-{budget}")).and_then(parse_delay) {
-                resets.push(delay);
-            }
-        }
-    }
-    if let Some(delay) = resets.into_iter().max() { return delay; }
-    if let Some(rest) = message.split("try again in ").nth(1) {
-        if let Some(value) = rest.split_whitespace().next() {
-            if let Some(delay) = parse_delay(value.trim_end_matches('.')) { return delay; }
-        }
-    }
-    if message.contains("per day") || message.contains("tpd") || message.contains("rpd") {
-        Duration::from_secs(86400)
-    } else {
-        Duration::from_secs(60)
-    }
-}
-
-fn bounded_delay(seconds: f64) -> Duration {
-    Duration::from_secs_f64(seconds.clamp(1.0, 7.0 * 86400.0).ceil())
-}
-
-/// Groq reset values can be compound durations, e.g. 1h2m3.5s or 250ms.
-fn parse_delay(value: &str) -> Option<Duration> {
-    if let Ok(seconds) = value.parse::<f64>() {
-        return seconds.is_finite().then(|| bounded_delay(seconds));
-    }
-    let mut rest = value.trim();
-    if rest.is_empty() { return None; }
-    let mut total = 0.0;
-    while !rest.is_empty() {
-        let end = rest.find(|c: char| !c.is_ascii_digit() && c != '.')?;
-        let amount: f64 = rest[..end].parse().ok()?;
-        rest = &rest[end..];
-        let (unit, scale) = if rest.starts_with("ms") { (2, 0.001) }
-            else if rest.starts_with('s') { (1, 1.0) }
-            else if rest.starts_with('m') { (1, 60.0) }
-            else if rest.starts_with('h') { (1, 3600.0) }
-            else if rest.starts_with('d') { (1, 86400.0) }
-            else { return None; };
-        total += amount * scale;
-        rest = &rest[unit..];
-    }
-    total.is_finite().then(|| bounded_delay(total))
-}
-
 /// Non-streaming completion: returns the full assistant message text. Used by
 /// agents (e.g. the WhatsApp support agent) that need the whole reply at once,
 /// not a word-by-word stream.
@@ -223,10 +161,29 @@ pub async fn complete_text(
     state: &AppState,
     messages: &[ChatMsg],
 ) -> Result<String, String> {
+    complete_text_as(state, crate::provider::Role::Thinking, messages).await
+}
+
+/// The same completion, but through a named role.
+///
+/// This exists because the choice was previously not a choice: every caller went through
+/// [`complete_text`], which hard-coded the thinking route, so the workforce agents — the ones
+/// that write pages — ran on the cheap planning provider no matter which tier was picked. Their
+/// Arena account was configured, reachable, and never used for the work it was bought for.
+///
+/// The role is a parameter rather than a heuristic because a wrong guess is expensive in a way a
+/// wrong default is not: `Role::parse` refuses an unknown role for the same reason (see
+/// `provider.rs`), and a substring test on the message would spend a heavy request on
+/// "explain this code to me".
+pub async fn complete_text_as(
+    state: &AppState,
+    role: crate::provider::Role,
+    messages: &[ChatMsg],
+) -> Result<String, String> {
     let mut messages = crate::prompts::fit_to_context(messages.to_vec());
     let mut full = String::new();
     for attempt in 0..=MAX_CONTINUATIONS {
-        let (text, reason) = complete_once(state, &messages).await?;
+        let (text, reason) = complete_once(state, role, &messages).await?;
         full.push_str(&text);
         match reason.as_str() {
             "stop" => return Ok(full),
@@ -245,12 +202,21 @@ pub async fn complete_text(
 
 async fn complete_once(
     state: &AppState,
+    wanted: crate::provider::Role,
     messages: &[ChatMsg],
 ) -> Result<(String, String), String> {
-    let (role, account) = state
-        .providers
-        .route_for(crate::provider::Role::Thinking)
-        .ok_or("No thinking provider is configured (set GROQ_API_KEY_1)")?;
+    // `route_for` falls back coding -> thinking when no coding account exists, and reports which
+    // route it actually used, so settings follow the account that will serve the request rather
+    // than the one that was asked for.
+    let (role, account) = state.providers.route_for(wanted).ok_or_else(|| match wanted {
+        crate::provider::Role::Coding => {
+            "No provider is configured for coding work (set ARENA_API_KEY_1, or GROQ_API_KEY_1 to \
+             fall back)"
+        }
+        crate::provider::Role::Thinking => {
+            "No thinking provider is configured (set GROQ_API_KEY_1)"
+        }
+    })?;
     let settings = crate::provider::Settings::for_role(role);
     let served = crate::provider::open(account, &settings, messages, false).await?;
     let value: Value = served
@@ -333,29 +299,15 @@ mod stream_tests {
     use super::*;
     use actix_web::web::Bytes;
 
+    /// The moved clock is still wired the way the request loop expects: through the module, with
+    /// the header precedence the provider's docs describe.
     #[test]
-    fn quota_reset_parsing_and_daily_fallback() {
+    fn quota_headers_route_through_the_rate_limit_module() {
+        use crate::rate_limit::rate_limit_delay;
         use reqwest::header::{HeaderMap, HeaderValue};
-        assert_eq!(parse_delay("1h2m3.5s").unwrap().as_secs(), 3724);
-        assert_eq!(parse_delay("250ms").unwrap().as_secs(), 1);
-        assert_eq!(parse_delay("3.2").unwrap().as_secs(), 4);
-        for invalid in ["", "NaN", "infs", "nonsense", "12fortnights"] {
-            assert!(parse_delay(invalid).is_none(), "{invalid}");
-        }
         let mut headers = HeaderMap::new();
-        assert_eq!(rate_limit_delay(&headers, &json!({"error":{"message":"tokens per day exceeded"}})).as_secs(), 86400);
-        assert_eq!(rate_limit_delay(&headers, &Value::Null).as_secs(), 60);
-        headers.insert("x-ratelimit-remaining-tokens", HeaderValue::from_static("0"));
         headers.insert("x-ratelimit-reset-tokens", HeaderValue::from_static("2m3s"));
-        headers.insert("x-ratelimit-remaining-requests", HeaderValue::from_static("900"));
-        headers.insert("x-ratelimit-reset-requests", HeaderValue::from_static("23h"));
         assert_eq!(rate_limit_delay(&headers, &Value::Null).as_secs(), 123);
-        headers.insert("retry-after", HeaderValue::from_static("8"));
-        assert_eq!(rate_limit_delay(&headers, &Value::Null).as_secs(), 8);
-        headers.insert("retry-after", HeaderValue::from_static("Wed, 21 Oct 2015 07:28:00 GMT"));
-        assert_eq!(rate_limit_delay(&headers, &Value::Null).as_secs(), 1);
-        headers.clear();
-        assert_eq!(rate_limit_delay(&headers, &json!({"error":{"message":"Please try again in 7m2.5s. Visit settings."}})).as_secs(), 423);
     }
 
     async fn decode(input: &str) -> Vec<Result<StreamEvent, String>> {

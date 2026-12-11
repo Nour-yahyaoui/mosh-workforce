@@ -415,8 +415,8 @@ pub async fn handle_local_agent_gateway(
         }
     }
 
-    let answer =
-        call_mosh_brain_for_agent(storage, &manifest.brain_id, &req.task, &ctx).await;
+    // An unfinished page is asked for once more, with the defect named: see [`crate::page_retry`].
+    let answer = crate::page_retry::call_agent(storage, &manifest, &req.task, &ctx).await;
 
     // A stand-in report is not work: it must not reach the chat as an agent's output, and it
     // must never be mined for code. It is returned to the caller to be said plainly, once.
@@ -512,7 +512,7 @@ type AgentAnswer = Result<String, crate::offline::Reason>;
 /// `/api/agents/support/test`) and maps `ui_builder` -> `coder` when talking to an older
 /// `mosh-brain` deploy. When no model answers there is no fallback content: see
 /// [`crate::offline`] for why the desk stopped inventing one.
-async fn call_mosh_brain_for_agent(
+pub(crate) async fn call_mosh_brain_for_agent(
     storage: &DeskStorage,
     brain_id: &str,
     task: &str,

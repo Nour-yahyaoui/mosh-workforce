@@ -202,3 +202,54 @@ evidence of what was produced.
 
 **Revisit:** If generated pages genuinely need photography, the answer is an image tool that writes
 bytes into the conversation's own folder, not a grant to a third-party host.
+
+## 0012 — Work that produces a deliverable runs on the expensive tier; one retry, judged by structure
+
+**Context.** A generated landing page came back thin: no `<title>`, no sections, a single `<div>`
+with a heading. The cause was not the prompt and not the skills — skills reach the model
+(`[Uploaded Skills]`, 3000 chars each, on the chat route; 6000 chars each, as a MUST HONOR block,
+for agent runs). The cause was routing: `brain::complete_once` asked for `Role::Thinking`
+unconditionally, so a configured Arena key sat unused and every agent, including the page builder,
+ran on the model kept for chatting. Two questions followed: what decides the tier, and what
+happens when a page is still bad.
+
+**Decision.**
+
+1. **The agent decides the tier, not the message.** `agent::tier_for` puts `ui_builder`, `coder`,
+   `neon_db` and `analyst` on `coding` (Arena, pinned, temperature 0.2) and everyone else on
+   `thinking` (Groq). The desk's own mode does the same for chat: build → coding, plan → thinking.
+2. **One self-critique retry, for page builders only.** `page_quality::inspect_page` reads the
+   largest HTML block and names what is absent — `<title>`, viewport, any styling, three
+   structural sections, real copy instead of lorem ipsum. `page_retry::with_retry` re-asks once,
+   with that list in the prompt, and keeps the retry only if it has fewer defects. A failed,
+   empty, or equally bare retry leaves the first answer in place.
+3. **File names come from the page, never from the request.** Naming is `declared_name` →
+   `<title>` (capped at five words) → the referenced `<link href>` → the first file of its kind →
+   the page's own stem → position. `task_name` is deleted: a stylesheet called
+   `review-coder-output-confirm.css` was the task text slugged, which told the person nothing
+   about the page they were looking at.
+
+**Because.** The expensive tier exists to make output that shows on screen, and the cheap tier
+exists to make conversation cheap. Asking the *message* which one it needs is the wrong input:
+`contains("code")` matches "encode", "decode" and "explain this code", and `Role::parse` already
+refuses to guess an unknown role for the same reason. The agent's identity is known before the
+request is made, so it is the honest input.
+
+The retry is bounded at one because a model that ignored the prompt's quality rules twice is not
+one sentence away from success, and unbounded repair is how a one-minute task becomes a five-minute
+one with the same result. The checks are structural rather than aesthetic because a wrong proxy for
+taste sends a good page back to be made worse.
+
+**Rejected:** A keyword router on the request text. Shown to match the wrong requests, and it
+contradicts the existing rule that an unknown `role` is a `422` rather than a guess.
+
+**Rejected:** Retrying every agent. A reviewer's answer has no `<title>` and never should; a
+critique aimed at prose is noise delivered in an authoritative voice. `coder` is excluded too — it
+returns a diff as often as a page, and a diff has no sections to count.
+
+**Rejected:** Keeping `task_name` as a last resort. It is never right: a file named after the
+request describes a conversation, not a document, and the page's own `<title>` or stem is always
+available by the time a name is needed.
+
+**Revisit:** If retries show up often in runs for the same agent, the prompt is the thing to fix —
+a retry rate near zero is the target, and a high one means the roster prompt is not being read.

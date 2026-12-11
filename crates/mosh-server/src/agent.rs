@@ -511,6 +511,23 @@ pub struct AgentDef {
     pub system_prompt: &'static str,
 }
 
+/// Which provider tier an agent's work belongs on.
+///
+/// Derived from the agent, not from the text of the request. The agents that produce a
+/// deliverable — a page, a schema, a diff — are heavy work and belong on the coding tier; the
+/// ones that talk about it, plan it or review it do not. A keyword test on the message would send
+/// "explain this code to me" to the expensive tier, and "encode this string" with it, which is
+/// why the answer lives here where it can be read and argued with.
+pub fn tier_for(agent_id: &str) -> crate::provider::Role {
+    match agent_id {
+        // Writers of a deliverable: these are the calls whose quality shows on screen.
+        "ui_builder" | "coder" | "neon_db" | "analyst" => crate::provider::Role::Coding,
+        // Everyone else explains, reviews, plans or classifies. Their output is words about work
+        // someone else did, and the cheap tier is the right tier for that.
+        _ => crate::provider::Role::Thinking,
+    }
+}
+
 /// The Mosh workforce roster (brain-powered agents).
 ///
 /// Prompt text lives in `roster_prompts.rs`: this file carries the routing, the handshake and
@@ -541,7 +558,7 @@ pub async fn workforce_respond(
     }
     messages.push(ChatMsg { role: "user".into(), content: input.to_string() });
 
-    brain::complete_text(state, &messages).await
+    brain::complete_text_as(state, tier_for(agent_id), &messages).await
 }
 
 /// Serialise a workforce agent for the API listing.
@@ -555,3 +572,26 @@ pub fn agent_def_json(a: &AgentDef) -> Value {
     })
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The routing this replaced sent every agent to the cheap tier, which is why a page builder
+    /// was writing a landing page on the model kept for explaining things. The split is made from
+    /// the agent's identity, so it can be asserted without a provider.
+    #[test]
+    fn agents_that_produce_a_deliverable_are_coding_tier() {
+        for id in ["ui_builder", "coder", "neon_db", "analyst"] {
+            assert_eq!(tier_for(id), crate::provider::Role::Coding, "{id}");
+        }
+    }
+
+    /// Reviewers, planners, researchers and the support desk talk about work rather than do it.
+    #[test]
+    fn agents_that_talk_about_work_stay_on_the_cheap_tier() {
+        for id in ["qa", "writer", "summarizer", "translator", "explainer", "not-an-agent"] {
+            assert_eq!(tier_for(id), crate::provider::Role::Thinking, "{id}");
+        }
+    }
+}

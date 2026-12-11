@@ -20,7 +20,7 @@ pub async fn save_produced(
     // file: the second silently replaced the first and the preview showed whichever arrived last.
     let folder = crate::preview::folder_for(task, run_id);
     let mut saved = Vec::with_capacity(3);
-    for file in from_answer(answer, task, agent_id) {
+    for file in from_answer(answer, agent_id) {
         saved.push(
             storage
                 .save_published(chat_id, &folder, &file.name, &file.lang, &file.content, agent_id)
