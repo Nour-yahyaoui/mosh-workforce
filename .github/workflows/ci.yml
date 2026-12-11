@@ -81,6 +81,13 @@ jobs:
           echo "Postgres did not come up"
           exit 1
 
+      - name: Verify the roster's prompt literals parse (no Rust toolchain needed)
+        # `crates/mosh-server/src/roster_prompts.rs` reached main with every escape written one
+        # level too deep, so the newline escape and the line continuation were both doubled and a
+        # stray backslash closed each literal early. The only thing that noticed was a Render
+        # build, after the code had merged. This reads the file the way rustc lexes it, without a
+        # compiler, so the same damage fails here first.
+
       - name: Check formatting of new code (rustfmt)
         # The pre-move code is not rustfmt-shaped (single-line compact style), so a
         # workspace-wide check would fail on day one. New crate sources must be

@@ -71,12 +71,7 @@ impl Meter {
         let granted: Option<u32> = match self.db.pool() {
             Some(pool) => {
                 let row: Option<(i32,)> = sqlx::query_as(
-                    "INSERT INTO usage_days (owner, day, used, plan)
-                     VALUES ($1, $2, 1, $3)
-                     ON CONFLICT (owner, day) DO UPDATE
-                       SET used = usage_days.used + 1, plan = EXCLUDED.plan
-                       WHERE usage_days.used < $4
-                     RETURNING used",
+                    "INSERT INTO usage_days (owner, day, used, plan)\nVALUES ($1, $2, 1, $3)\nON CONFLICT (owner, day) DO UPDATE\nSET used = usage_days.used + 1, plan = EXCLUDED.plan\nWHERE usage_days.used < $4\nRETURNING used",
                 )
                 .bind(owner)
                 .bind(&today)
