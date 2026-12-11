@@ -58,8 +58,12 @@ pub(crate) fn title_name(html: &str) -> Option<String> {
     let open_end = lower[start..].find('>')? + start;
     let close = lower[open_end..].find("</title>")? + open_end;
     let text = html[open_end + 1..close].trim();
-    let words: Vec<&str> = text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty());
-    let name = slug(&words.take(TITLE_WORDS).collect::<Vec<_>>().join(" "));
+    let words: Vec<&str> = text
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .take(TITLE_WORDS)
+        .collect();
+    let name = slug(&words.join(" "));
     (!name.is_empty()).then_some(name)
 }
 
