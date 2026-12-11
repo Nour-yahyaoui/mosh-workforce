@@ -63,36 +63,19 @@ impl Db {
                         // added for session-scoped chat, and stays NULL for the
                         // legacy flat saves from the agents.
                         let _ = sqlx::query(
-                            "CREATE TABLE IF NOT EXISTS sessions (
-                                id TEXT PRIMARY KEY,
-                                title TEXT NOT NULL,
-                                created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-                                updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-                            )",
+                            "CREATE TABLE IF NOT EXISTS sessions (\nid TEXT PRIMARY KEY,\ntitle TEXT NOT NULL,\ncreated_at TIMESTAMPTZ NOT NULL DEFAULT now(),\nupdated_at TIMESTAMPTZ NOT NULL DEFAULT now()\n)",
                         )
                         .execute(&pool)
                         .await;
                         let _ = sqlx::query(
-                            "CREATE TABLE IF NOT EXISTS messages (
-                                id TEXT PRIMARY KEY,
-                                session_id TEXT,
-                                role TEXT NOT NULL,
-                                content TEXT NOT NULL,
-                                created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-                            )",
+                            "CREATE TABLE IF NOT EXISTS messages (\nid TEXT PRIMARY KEY,\nsession_id TEXT,\nrole TEXT NOT NULL,\ncontent TEXT NOT NULL,\ncreated_at TIMESTAMPTZ NOT NULL DEFAULT now()\n)",
                         )
                         .execute(&pool)
                         .await;
                         // One row per owner per local day. `used` is incremented with a
                         // conditional UPDATE so concurrent requests cannot overspend it.
                         let _ = sqlx::query(
-                            "CREATE TABLE IF NOT EXISTS usage_days (
-                                owner TEXT NOT NULL,
-                                day TEXT NOT NULL,
-                                used INTEGER NOT NULL DEFAULT 0,
-                                plan TEXT NOT NULL DEFAULT 'free',
-                                PRIMARY KEY (owner, day)
-                            )",
+                            "CREATE TABLE IF NOT EXISTS usage_days (\nowner TEXT NOT NULL,\nday TEXT NOT NULL,\nused INTEGER NOT NULL DEFAULT 0,\nplan TEXT NOT NULL DEFAULT 'free',\nPRIMARY KEY (owner, day)\n)",
                         )
                         .execute(&pool)
                         .await;
@@ -177,7 +160,7 @@ impl Db {
         if let Some(pool) = &self.pool {
             let rows = sqlx::query_as::<_, (String, String, i64)>(
                 "SELECT s.id, s.title, (SELECT count(*)::int8 FROM messages m WHERE m.session_id = s.id) \
-                 FROM sessions s WHERE ($1::text IS NULL OR starts_with(s.id,$1)) ORDER BY s.updated_at DESC",
+FROM sessions s WHERE ($1::text IS NULL OR starts_with(s.id,$1)) ORDER BY s.updated_at DESC",
             )
             .bind(self.owner.as_ref().map(|owner|format!("{owner}:")))
             .fetch_all(pool)
@@ -212,7 +195,7 @@ impl Db {
             // ties inside one transaction, where `created_at` can be identical.
             let rows = sqlx::query_as::<_, (String, String)>(
                 "SELECT role, content FROM messages WHERE session_id = $1 \
-                 ORDER BY created_at DESC, id DESC LIMIT 200",
+ORDER BY created_at DESC, id DESC LIMIT 200",
             )
             .bind(session_id)
             .fetch_all(pool)
