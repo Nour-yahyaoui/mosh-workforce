@@ -14,6 +14,22 @@ import type {
 
 const base = '/desk/api/desk'
 
+/**
+ * The desk refused because nobody is signed in.
+ *
+ * The desk answers a signed-out caller with `401 {"error":"Continue with GitHub",
+ * "login_url":"/auth/login"}` — a fact about the account, not about the network. Reporting it as
+ * "cannot reach the desk" (which is what the first version did) sends a person to check a process
+ * that is running perfectly well. The distinction is carried as its own error type so callers can
+ * offer the one action that helps.
+ */
+export class SignedOut extends Error {
+  constructor(message = 'Continue with GitHub') {
+    super(message)
+    this.name = 'SignedOut'
+  }
+}
+
 async function json<T>(res: Response): Promise<T> {
   const text = await res.text()
   let body: unknown = null
@@ -27,6 +43,7 @@ async function json<T>(res: Response): Promise<T> {
       body && typeof body === 'object' && 'error' in body && typeof body.error === 'string'
         ? body.error
         : `Request failed (HTTP ${res.status}).`
+    if (res.status === 401) throw new SignedOut(message)
     throw new Error(message)
   }
   return body as T
@@ -115,6 +132,16 @@ export const api = {
 
   resetUsage: (): Promise<unknown> =>
     fetch(`${base}/usage/reset`, { method: 'POST' }).then(json<unknown>),
+
+  /**
+   * Sign out of the desk.
+   *
+   * The desk refuses a write with no `Origin` (see `apps/desk/src/auth.rs`), and it compares that
+   * origin against its own address — which this app is not. The browser therefore cannot call
+   * `/auth/logout` on the desk, and this proxy will not forward it either. The `GET /signin/leave`
+   * route makes that one call from the server, where there is no `Origin` to disagree with.
+   */
+  signOut: (): Promise<unknown> => fetch('/signin/leave', { method: 'POST' }).then(json<unknown>),
 
   /** The desk's `preview_url` is `/api/desk/preview/...`; this app serves it at `/preview/...`. */
   previewSrc(previewUrl: string): string {

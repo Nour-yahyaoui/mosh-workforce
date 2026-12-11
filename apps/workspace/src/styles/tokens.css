@@ -1,44 +1,52 @@
 /* Mosh — the workspace identity.
  *
- * The logo is a hand-inked mask with gold leaf on paper, so the surface is built from the three
- * things it is made of: warm paper, ink, and one gold accent that is never used for body text.
- * Everything else is spacing and one type scale.
+ * The logo is a hand-inked mask with gold leaf, so the surface keeps one thing from it: the leaf.
+ * Everything else is new. The previous palette was built from the paper the logo sits on, which
+ * read as a warm brown room and made the whole product feel older than it is. This one is built
+ * from ink instead: a cool graphite with a faint violet cast, and gold used as a single bright
+ * signal against it. Paper is still warm when it appears (in code and in rendered pages), but the
+ * room a person works in is dark, or a cool off-white, never beige.
  *
- * Two rules that keep this from turning back into the default theme it replaces:
+ * Three rules:
  *
  * 1. **Gold is a signal, not a colour scheme.** It marks the active thing, the primary action and
- *    a focused control. A surface with gold on four elements has no signal left.
- * 2. **One scale.** Every size is one of the nine steps below. A page that adds `font-size: 13px`
- *    for one label is how a type system stops being one.
+ *    a focused control, and nothing else. Four gold elements on a screen means no signal is left.
+ * 2. **Two neutrals, one temperature.** Every grey in the room leans the same way; a warm rail on a
+ *    cool canvas is what makes a theme look assembled rather than designed.
+ * 3. **One scale.** Every size is one of the nine steps below.
  */
 
 :root {
-  /* Paper — warm, never pure white. The logo's background is cream, not #fff. */
-  --paper: #f6f1e7;
-  --paper-raised: #fbf8f1;
-  --paper-sunk: #ece4d5;
-  --paper-edge: #ddd2bd;
+  /* The room. Light: a cool off-white, not cream. Dark: graphite with a violet cast. */
+  --paper: #f7f7fa;
+  --paper-raised: #ffffff;
+  --paper-sunk: #eeeef3;
+  --paper-edge: #e0e0e8;
 
-  /* Ink — warm black, never #000, so it sits on the paper instead of punching through it. */
-  --ink: #1b1712;
-  --ink-soft: #4a4136;
-  --ink-faint: #7c7161;
-  --ink-ghost: #a99d8a;
+  /* Ink — a cool near-black. */
+  --ink: #14141b;
+  --ink-soft: #43434f;
+  --ink-faint: #6d6d7c;
+  --ink-ghost: #a3a3b2;
 
-  /* Gold — the leaf. Two weights: a line and a wash. */
-  --gold: #a9803a;
-  --gold-deep: #8a6528;
-  --gold-wash: rgba(169, 128, 58, 0.12);
+  /* The leaf. One bright champagne against the graphite. */
+  --gold: #8a6a1f;
+  --gold-deep: #6f5314;
+  --gold-wash: rgba(163, 128, 48, 0.13);
+  /* On a dark surface the leaf has to lift, or it reads as a stain. */
+  --on-gold: #ffffff;
 
-  /* Status. Muted on purpose: an error is ink with a red mark, not a red box. */
-  --danger: #9c3b2b;
-  --danger-wash: rgba(156, 59, 43, 0.09);
-  --ok: #3f6b4a;
+  /* Status. Muted: an error is ink with a red mark, not a red box. */
+  --danger: #b23b32;
+  --danger-wash: rgba(178, 59, 50, 0.09);
+  --ok: #2f6f52;
+  --ok-wash: rgba(47, 111, 82, 0.11);
 
-  /* Type. A serif for the things a person reads, a sans for the machinery, one mono. */
-  --font-display: ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
-  --font-text: ui-sans-serif, -apple-system, 'Segoe UI', Inter, system-ui, sans-serif;
-  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  /* Type. A tight sans for the interface, a serif for answers, one mono. */
+  --font-display: 'Inter Tight', 'Inter', -apple-system, 'Segoe UI', system-ui, sans-serif;
+  --font-text: 'Inter', -apple-system, 'Segoe UI', system-ui, sans-serif;
+  --font-answer: 'Newsreader', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 
   --step--2: 0.6875rem;
   --step--1: 0.8125rem;
@@ -60,55 +68,59 @@
   --space-7: 48px;
   --space-8: 64px;
 
-  --radius-sm: 4px;
-  --radius: 8px;
-  --radius-lg: 14px;
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-lg: 16px;
 
   --ring: 0 0 0 2px var(--paper-raised), 0 0 0 4px var(--gold);
-  --shadow-lift: 0 1px 2px rgba(27, 23, 18, 0.06), 0 8px 24px -12px rgba(27, 23, 18, 0.18);
+  --shadow-lift: 0 1px 2px rgba(20, 20, 27, 0.06), 0 12px 32px -16px rgba(20, 20, 27, 0.22);
 
   --rail: 264px;
   --trace: 304px;
 }
 
-/* A dark room for people who work at night, made from the same ink rather than an inverted theme:
- * the paper becomes the ink and the gold stays the same leaf, because gold reads on both. */
+/* Dark is the room most people will see, so it is the one this theme is designed in: graphite, a
+ * lifted leaf, and the same cold neutrals. The light theme is the same design with the lights on. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --paper: #17130f;
-    --paper-raised: #1f1a15;
-    --paper-sunk: #120f0c;
-    --paper-edge: #322a22;
-    --ink: #f3ece0;
-    --ink-soft: #cfc3b1;
-    --ink-faint: #9d9081;
-    --ink-ghost: #6f6456;
-    --gold: #d4a75c;
-    --gold-deep: #e0bb7c;
-    --gold-wash: rgba(212, 167, 92, 0.14);
-    --danger: #e08673;
-    --danger-wash: rgba(224, 134, 115, 0.12);
-    --ok: #8dbf9c;
-    --shadow-lift: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px -12px rgba(0, 0, 0, 0.6);
+    --paper: #0e0e14;
+    --paper-raised: #17171f;
+    --paper-sunk: #0a0a10;
+    --paper-edge: #26262f;
+    --ink: #f2f2f7;
+    --ink-soft: #b9b9c7;
+    --ink-faint: #82828f;
+    --ink-ghost: #55555f;
+    --gold: #d8ab5c;
+    --gold-deep: #e8c184;
+    --gold-wash: rgba(216, 171, 92, 0.14);
+    --on-gold: #14141b;
+    --danger: #e88a80;
+    --danger-wash: rgba(232, 138, 128, 0.12);
+    --ok: #7fc7a1;
+    --ok-wash: rgba(127, 199, 161, 0.13);
+    --shadow-lift: 0 1px 2px rgba(0, 0, 0, 0.5), 0 16px 40px -20px rgba(0, 0, 0, 0.7);
   }
 }
 
 [data-theme='dark'] {
-  --paper: #17130f;
-  --paper-raised: #1f1a15;
-  --paper-sunk: #120f0c;
-  --paper-edge: #322a22;
-  --ink: #f3ece0;
-  --ink-soft: #cfc3b1;
-  --ink-faint: #9d9081;
-  --ink-ghost: #6f6456;
-  --gold: #d4a75c;
-  --gold-deep: #e0bb7c;
-  --gold-wash: rgba(212, 167, 92, 0.14);
-  --danger: #e08673;
-  --danger-wash: rgba(224, 134, 115, 0.12);
-  --ok: #8dbf9c;
-  --shadow-lift: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px -12px rgba(0, 0, 0, 0.6);
+  --paper: #0e0e14;
+  --paper-raised: #17171f;
+  --paper-sunk: #0a0a10;
+  --paper-edge: #26262f;
+  --ink: #f2f2f7;
+  --ink-soft: #b9b9c7;
+  --ink-faint: #82828f;
+  --ink-ghost: #55555f;
+  --gold: #d8ab5c;
+  --gold-deep: #e8c184;
+  --gold-wash: rgba(216, 171, 92, 0.14);
+  --on-gold: #14141b;
+  --danger: #e88a80;
+  --danger-wash: rgba(232, 138, 128, 0.12);
+  --ok: #7fc7a1;
+  --ok-wash: rgba(127, 199, 161, 0.13);
+  --shadow-lift: 0 1px 2px rgba(0, 0, 0, 0.5), 0 16px 40px -20px rgba(0, 0, 0, 0.7);
 }
 
 *,
@@ -131,18 +143,7 @@ body {
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-}
-
-/* The paper grain. One inline SVG, no request, and it is what stops a flat cream from looking
- * like an unstyled page. It is behind everything and inert. */
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  opacity: 0.4;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.055'/%3E%3C/svg%3E");
+  font-feature-settings: 'cv11', 'ss01';
 }
 
 ::selection {
@@ -154,8 +155,8 @@ h2,
 h3,
 h4 {
   font-family: var(--font-display);
-  font-weight: 500;
-  letter-spacing: -0.01em;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   margin: 0;
 }
 

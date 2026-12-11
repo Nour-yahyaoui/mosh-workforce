@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 
 import type { DeskChat } from '@/lib/types'
 
-import { IconPanel, IconPlus, IconSearch } from './icons'
+import { IconGear, IconPanel, IconPlus, IconSearch } from './icons'
 
 interface Props {
   chats: DeskChat[]
@@ -149,6 +149,7 @@ export function Rail({
 
       <footer className="rail-foot">
         <button type="button" className="rail-foot-button" onClick={onSettings}>
+          <IconGear size={15} />
           Settings
         </button>
         <span className="rail-build" title="The desk build this workspace is talking to">

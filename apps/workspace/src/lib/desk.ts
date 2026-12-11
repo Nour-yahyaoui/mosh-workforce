@@ -73,6 +73,11 @@ export async function forward(req: NextRequest, path: string, body?: BodyInit | 
   if (contentType) headers.set('content-type', contentType)
   const intent = req.headers.get('x-mosh-neon-intent')
   if (intent) headers.set('x-mosh-neon-intent', intent)
+  // The desk's session. In production it authorises every call; in a development desk with auth
+  // disabled it is simply absent. Forwarding it is also what makes sign-out work from here: the
+  // desk drops the row for the cookie it is given.
+  const cookie = req.headers.get('cookie')
+  if (cookie) headers.set('cookie', cookie)
 
   let upstream: Response
   try {

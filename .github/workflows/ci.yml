@@ -443,6 +443,26 @@ jobs:
           cp apps/workspace/checks/workspace.cjs .cache/ui-tests/run-workspace-checks.cjs
           ( cd .cache/ui-tests && WORKSPACE_URL=http://127.0.0.1:3200 node run-workspace-checks.cjs )
 
+      - name: Verify the workspace's sign-in round trip in Chromium
+        # A desk with accounts answers `401 {"error":"Continue with GitHub"}` to a signed-out
+        # caller. This check is the reported bug, both halves: that the surface says "sign in"
+        # rather than "cannot reach the desk", and that pressing it actually signs in — the desk's
+        # login redirect is re-pointed at this app, its cookies are adopted, and signing out ends
+        # the session. Run against `checks/gated-desk.cjs`, which refuses every API call without
+        # the session cookie exactly as `apps/desk/src/auth.rs` does.
+        run: |
+          node apps/workspace/checks/gated-desk.cjs &
+          MOCK_PID=$!
+          ( cd apps/workspace && MOSH_DESK_URL=http://127.0.0.1:3398 npx next dev -H 0.0.0.0 -p 3201 > /tmp/workspace-auth.log 2>&1 ) &
+          DEV_PID=$!
+          trap 'kill $MOCK_PID $DEV_PID 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 60); do
+            if curl -sf -o /dev/null http://127.0.0.1:3201/; then break; fi
+            sleep 2
+          done
+          cp apps/workspace/checks/signin.cjs .cache/ui-tests/run-signin-checks.cjs
+          ( cd .cache/ui-tests && WORKSPACE_URL=http://127.0.0.1:3201 node run-signin-checks.cjs )
+
       - name: Verify the online brain shared workspace in Chromium
         run: node apps/desk/tests/ui-hosted.mjs
 

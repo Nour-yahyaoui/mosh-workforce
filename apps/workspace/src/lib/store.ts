@@ -22,7 +22,19 @@ import type { ActivityEntry, DeskChat, DeskSnapshot, LocalAgent, SkillFile, Usag
 
 export interface WorkspaceState {
   ready: boolean
+  /**
+   * Why the surface is empty, when it is empty for a reason.
+   *
+   * `offline` and `signin` are deliberately different: one means a process to start, the other
+   * means a button to press. Collapsing them into one string is how "the desk is not running"
+   * came to be shown for a desk that was answering 401.
+   */
   error: string | null
+  errorKind: 'offline' | 'signin' | 'other' | null
+  /** The desk has accounts and this browser has none. */
+  signedOut: boolean
+  /** The signed-in account's login, or `null` (no accounts, or nobody signed in). */
+  account: string | null
   chats: DeskChat[]
   activeChatId: string | null
   /** Answer text that is still arriving, by assistant message id. */
@@ -41,7 +53,8 @@ export interface WorkspaceState {
 
 type Action =
   | { type: 'loaded'; snapshot: DeskSnapshot; built: string }
-  | { type: 'load-failed'; message: string }
+  | { type: 'load-failed'; message: string; kind: WorkspaceState['errorKind'] }
+  | { type: 'signed-out' }
   | { type: 'chat'; chat: DeskChat }
   | { type: 'chats'; chats: DeskChat[] }
   | { type: 'select'; id: string | null }
@@ -58,6 +71,9 @@ type Action =
 const initial: WorkspaceState = {
   ready: false,
   error: null,
+  errorKind: null,
+  signedOut: false,
+  account: null,
   chats: [],
   activeChatId: null,
   streaming: {},
@@ -92,6 +108,14 @@ function reducer(state: WorkspaceState, action: Action): WorkspaceState {
         ...state,
         ready: true,
         error: null,
+        errorKind: null,
+        signedOut: false,
+        // `local` is the development desk's anonymous user; it is not an account, and showing a
+        // "Sign out" for it would offer an action with nothing behind it.
+        account:
+          action.snapshot.state.user && action.snapshot.state.user !== 'local'
+            ? action.snapshot.state.user
+            : null,
         chats,
         activeChatId: active,
         skills: action.snapshot.skills,
@@ -104,7 +128,15 @@ function reducer(state: WorkspaceState, action: Action): WorkspaceState {
       }
     }
     case 'load-failed':
-      return { ...state, ready: true, error: action.message }
+      return {
+        ...state,
+        ready: true,
+        error: action.message,
+        errorKind: action.kind,
+        signedOut: action.kind === 'signin' ? true : state.signedOut,
+      }
+    case 'signed-out':
+      return { ...state, ready: true, signedOut: true, errorKind: 'signin' }
     case 'chat':
       return { ...state, chats: replaceChat(state.chats, action.chat) }
     case 'chats': {

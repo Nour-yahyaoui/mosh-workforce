@@ -240,3 +240,49 @@ that shows. `prompts::date_line()` (UTC, `%A, %-d %B %Y`) is now appended to the
 `system_prompt_on` and to every workforce agent's system message in `agent::workforce_respond`.
 One function, two callers: a date written twice is a date that disagrees after one edit. The
 unit test pins a fixed day, so the assertion is not "contains 2026".
+
+## The surface was hiding the desk's own answer (2026-12-11)
+
+"Continue with GitHub is missing" was not a missing feature. The desk *has* sign-in, and it was
+telling the workspace exactly what was wrong:
+
+```json
+401 {"error":"Continue with GitHub","login_url":"/auth/login"}
+```
+
+The proxy forwarded the status, and `api.ts` turned every non-2xx into a bare `Error` — so a desk
+with accounts, answering perfectly, was rendered as **"Cannot reach the desk"**. A sentence about a
+process, for a problem that has a button. Two things were wrong and both are fixed:
+
+- `SignedOut` is now its own error type, and the banner is chosen by kind: `signin` offers the way
+  in, `offline` names the process to start, `other` says what the desk refused.
+- The proxy was also **dropping `set-cookie`**, so a signed-in browser's session never reached the
+  desk and every call after signing in would still have been 401.
+
+The round trip has three parts, and each one is a small trap:
+
+| Step | Trap | Where |
+| --- | --- | --- |
+| `/signin/start` re-points the desk's login redirect at this app | the desk sends `return_to` to *its own* origin, so the login finishes on the old page | `app/signin/[...step]/route.ts` |
+| `/signin/callback` forwards the code and adopts the desk's cookie | `req.nextUrl.origin` on a `0.0.0.0` bind is `http://0.0.0.0:3200` — an address no browser returns to; and a `Secure` cookie over plain HTTP is discarded **silently** | same |
+| `POST /signin/leave` ends the session | the desk refuses a write whose `Origin` is not its own, so logout is made server-side | same |
+
+Verified in Chromium against `checks/gated-desk.cjs` (10/10): the signed-out banner, the door on an
+empty screen, no composer for someone who cannot send, sign-in, the session working, and sign-out
+returning to the banner. `MOSH_DESK_URL` pointed at either of two ports, so the origin logic is not
+passing by coincidence of 3200.
+
+## The theme was brown because it was built from the paper (2026-12-11)
+
+The old palette was derived from the cream ground of `logo.png`, which made the whole product look
+like a document from 2009. The logo keeps its gold; the room is rebuilt from the ink instead:
+graphite with a faint violet cast, a lifted champagne for the one signal, and answers set in a
+reading serif while the interface stays in a tight sans. Dark is the designed default — most people
+will see it — with light as the same design with the lights on.
+
+Two more real defects came out of looking at it:
+
+- The welcome was centred with `margin-inline: auto` while the transcript had its own width, so the
+  first screen started 200px to the right of where the first answer would begin.
+- The stream's auto-follow measured `documentElement` — the page never scrolls, so it always read
+  as "near the bottom" and could pull the view down while someone was reading an earlier turn.

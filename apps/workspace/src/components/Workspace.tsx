@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { api, streamAnswer } from '@/lib/api'
+import { api, SignedOut, streamAnswer } from '@/lib/api'
 import { useWorkspace } from '@/lib/store'
 import type { BuildInfo, Mode, WorkspaceTree } from '@/lib/types'
 
@@ -64,9 +64,13 @@ export function Workspace({ initial }: { initial: WorkspaceTree | null }) {
           .join(' · '),
       })
     } catch (error) {
+      // `SignedOut` is the desk answering, not the desk being absent. The distinction is the
+      // whole of the reported bug: a 401 was shown as "cannot reach the desk".
       dispatch({
         type: 'load-failed',
-        message: error instanceof Error ? error.message : 'The desk could not be reached.',
+        message:
+          error instanceof Error ? error.message : 'The desk could not be reached.',
+        kind: error instanceof SignedOut ? 'signin' : 'offline',
       })
     }
   }, [dispatch])
@@ -78,10 +82,16 @@ export function Workspace({ initial }: { initial: WorkspaceTree | null }) {
 
   // Keep the newest turn in view while an answer streams, but never yank a person who has scrolled
   // up to read: the check is "were we already near the bottom", not "did the content change".
+  //
+  // `document` is the wrong scroller here. The transcript is the element that scrolls, so
+  // `documentElement.scrollHeight - window.scrollY` is a number about a page that never moves —
+  // it reads as "always near the bottom", and the follow would pull the view down while someone
+  // was reading an earlier turn.
   useEffect(() => {
     const node = bottom.current
-    if (!node) return
-    const distance = document.documentElement.scrollHeight - window.scrollY - window.innerHeight
+    const scroller = node?.closest('.transcript')
+    if (!node || !scroller) return
+    const distance = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight
     if (distance < 320) node.scrollIntoView({ block: 'end' })
   }, [active?.messages.length, Object.keys(state.streaming).length])
 
@@ -262,9 +272,25 @@ export function Workspace({ initial }: { initial: WorkspaceTree | null }) {
           </div>
         </header>
 
-        {state.error && (
+        {/* Three different problems, three different sentences. The desk is one of the few things
+            here that can fail for reasons only the person in front of it can fix, so the banner
+            says which one it is and offers the action that helps — a process to start, or a
+            button to press. */}
+        {state.errorKind === 'signin' && (
+          <div className="banner is-signin" role="alert">
+            <strong>Sign in to your workspace.</strong> This desk keeps each account's
+            conversations and files apart, so it needs to know who you are.
+            <a className="banner-action" href="/signin/start">
+              Continue with GitHub
+            </a>
+          </div>
+        )}
+        {state.error && state.errorKind !== 'signin' && (
           <div className="banner is-bad" role="alert">
-            <strong>Cannot reach the desk.</strong> {state.error}
+            <strong>
+              {state.errorKind === 'offline' ? 'The desk is not running.' : 'The desk refused.'}
+            </strong>{' '}
+            {state.error}
             <button type="button" className="banner-action" onClick={() => void load()}>
               Try again
             </button>
@@ -319,9 +345,30 @@ export function Workspace({ initial }: { initial: WorkspaceTree | null }) {
               onArtifacts={(names) => void openArtifact(names.map((n) => ({ key: `name:${n}`, name: n })))}
             />
           ))}
+          {/* Signed out: the transcript is empty because there is nothing to show yet, not because
+              nothing has been made. A welcome with the way in is the honest version of an empty
+              room — and the composer is hidden below, so the page cannot offer a box that refuses
+              every message. */}
+          {state.signedOut && (
+            <div className="welcome">
+              <img src="/logo.png" alt="" width={44} height={44} className="welcome-mark" />
+              <h2>Your workforce, in your workspace.</h2>
+              <p>
+                Sign in with GitHub and Mosh keeps your conversations, memory and the files it
+                writes in a workspace only you can open. No password, no separate registration.
+              </p>
+              <a className="welcome-cta" href="/signin/start">
+                Continue with GitHub
+              </a>
+              <p className="welcome-foot">
+                First sign-in creates your account. The desk never sees your GitHub password.
+              </p>
+            </div>
+          )}
           <div ref={bottom} />
         </div>
 
+        {!state.signedOut && (
         <Composer
           disabled={!state.ready || Boolean(state.error)}
           busy={waiting || streamingAny}
@@ -337,6 +384,7 @@ export function Workspace({ initial }: { initial: WorkspaceTree | null }) {
             stopStream.current = null
           }}
         />
+        )}
       </main>
 
       <Preview target={target} onClose={() => setTarget(null)} />
@@ -351,6 +399,7 @@ export function Workspace({ initial }: { initial: WorkspaceTree | null }) {
           tokenSet={state.tokenSet}
           tree={tree}
           chats={state.chats}
+          account={state.account}
           onRefresh={() => {
             void load()
             refreshTree()
