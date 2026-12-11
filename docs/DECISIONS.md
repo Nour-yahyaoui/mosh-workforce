@@ -253,3 +253,54 @@ available by the time a name is needed.
 
 **Revisit:** If retries show up often in runs for the same agent, the prompt is the thing to fix —
 a retry rate near zero is the target, and a high one means the roster prompt is not being read.
+
+## 0013 — The surface is a Next.js app, and every prompt carries the date
+
+**Context.** Three things were reported from a real session. A page came back "ugly and basic" and
+then, on a second attempt, "somehow very better" — the routing fix working, at the cost of
+unpredictability. The copy button flashed while an answer streamed. The preview never opened. A page
+was dated 2025 because the model has no clock. And the surface itself was 4,500 lines of hand-written
+HTML, CSS and DOM code in `apps/desk/src/ui/`, with the bugs that hand-written surfaces accumulate.
+
+**Decision.**
+
+1. **The date is sent, every turn.** `prompts::system_prompt` appends a line built from
+   `chrono::Utc::now()`, and `agent::workforce_respond` gives every workforce agent the same line
+   from `prompts::date_line()`. Both take the clock through a `_on` variant so a test can assert a
+   specific day. UTC is named as UTC: a wrong local date is worse than an honest timezone, and the
+   desk does not know where the browser is.
+2. **The surface is rebuilt in `apps/workspace` (Next.js App Router), not replaced in place.** The
+   Rust `/api/desk/*` surface is untouched; the new app is a client of it. The old page stays served
+   at `/` as the fallback the Rust tests assert against, and stops being where features go.
+3. **A same-origin proxy is the price of a separate app.** The desk refuses a cross-origin write
+   (`auth.rs`), correctly, so the browser calls `/desk/*` on the workspace and the workspace
+   forwards. The path is allow-listed to `/api/desk/`, and the token never leaves the server.
+4. **The preview is re-served, not framed across origins.** The desk's preview sends
+   `X-Frame-Options: SAMEORIGIN`, which is right for model-written code; framing it from another
+   port is refused silently and leaves an empty panel. The workspace serves the same bytes from its
+   own `/preview/...` and keeps the sandbox.
+
+**Because.** The desk's security posture is sound and should not be relaxed to make a nicer URL: a
+weaker same-origin rule is a workspace any page can drive, and a `frame-ancestors *` on generated
+content is an invitation to clickjacking. Everything above moves the compromise into the new app,
+where it is bounded and visible, instead of into the desk, where it would be a hole.
+
+The date is the cheapest fix in this list and the one with the clearest cause: a model has no clock
+and answers from its training cutoff, so a footer said 2025. Nothing can infer the date, so it
+cannot be a prompt hint — it has to be a fact sent every turn.
+
+**Rejected:** Porting the old UI's bugs forward by keeping the embedded page as the main surface. Its
+structure — re-render the transcript on every token, keep "copied" in markup that is thrown away —
+is what produced the flashing button, and a fix inside that structure would have been a patch on a
+pattern.
+
+**Rejected:** A trusted-types/`dangerouslySetInnerHTML` markdown path in the new app. The renderer
+here builds React elements from a block list, so model-written text cannot inject markup, and a
+partial fenced block renders as code that is still arriving rather than as a broken paragraph.
+
+**Rejected:** Calling the desk from the browser with CORS opened up. It would put the desk's token,
+and its origin rule, in the browser.
+
+**Revisit:** When the desk and the workspace are served from one origin by a reverse proxy,
+`MOSH_DESK_PUBLIC_URL` makes the desk its own origin and the `/desk` forward can be a rewrite. The
+allow-list and the sandbox stay either way.

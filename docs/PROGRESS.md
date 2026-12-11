@@ -147,6 +147,23 @@ page is now named after its page. Precedence: `declared_name` → `<title>` (cap
 referenced `<link href>` → first file of its kind → the page's own stem → position. `task_name` is
 deleted. See [DECISIONS.md](DECISIONS.md) 0012.
 
+## The surface is rebuilt, and the date is a fact (2026-12-08)
+
+Reported from a real session, and fixed in four places:
+
+| Reported | Cause | Where |
+|---|---|---|
+| "the copy button keep flashing" | the transcript was re-rendered per token and "copied" lived in markup that was rebuilt each time | `apps/workspace` — `CopyButton` keyed by text, message identity kept by React |
+| "the agent doesn't run the preview" | nothing opened the panel, a produced file carried no path, and the desk's `X-Frame-Options: SAMEORIGIN` refused a frame from another port | `Preview` opens on the first produced page; the tree resolves the key; `/preview/...` re-serves the document |
+| "the agent date is 2025" | a model has no clock | `prompts::date_line()` on every turn, leader and workforce alike |
+| "REBUILD THE UI … to NextJS" | 4,500 lines of hand-written DOM | `apps/workspace` (Next.js 16, App Router) |
+
+The new surface runs on `:3200` beside the desk on `:3000`, and talks to it only through its own
+server-side `/desk` proxy — the desk's same-origin rule is unchanged. `make workspace`. The old page
+is still served at `/` as the fallback and is no longer where features go. Identity, layout and the
+proxy's allow-list are in `apps/workspace/README.md`; the decision is [DECISIONS.md](DECISIONS.md)
+0013.
+
 ## CI runs again (2026-12-09)
 
 The account block is gone: the repository was made public, and public repositories get
@@ -192,3 +209,34 @@ only fires for workflows that live on the default branch.
 - The desk's tests and the server's Python suites resolve the repo root with
   `../../..` and `parents[3]` respectively. Changing the tree depth means updating both,
   and the guard will tell you if you miss one.
+
+## The workspace surface: what the browser found (2026-12-08)
+
+`apps/workspace` could not be opened in a browser in earlier turns — the sandbox has no
+`libnss4`/`libnspr4` and is not root. The repo's own route worked once the runtime was inflated
+properly (`ChromiumModule.inflate` is on the **module**, is async, and only unpacks when
+`/tmp/al2023` does not yet exist — an earlier call resolved against a stale empty directory).
+With it running, the checks went from "could not run" to 15/15, and each failure was a real
+defect rather than a test detail:
+
+| Reported | Cause | Where |
+| --- | --- | --- |
+| page renders, nothing is clickable | Next 16 blocks dev resources for an origin not in `allowedDevOrigins`; hydration stalls silently | `apps/workspace/next.config.ts` |
+| "Cannot reach the desk: no route for `/api/desk/api/desk/state`" | the catch-all rebuilt the path with its own `/api/desk` prefix, doubling it | `src/app/desk/[...path]/route.ts` |
+| a finished answer blanks for a frame | the streamed text was cleared on `stream-end`, before the refetch carried it; a failed refetch left it blank | `src/lib/store.ts` |
+| the app opens a preview over history on load | auto-open fired for any run already `ready` | `src/components/RunCard.tsx` |
+| Copy button "flashing" | (already fixed by construction) | `CopyButton` keyed on `text` |
+| Files tab shows `chat-1` / `answer-1` | storage ids reached the UI | `src/components/Settings.tsx` |
+
+Three of those were fixture bugs in `checks/mock-desk.cjs` — the send handler read the id from
+the wrong path segment, `execute` always ran `chats[0]`, and the mock persisted the answer after
+the terminal event while the desk persists before it. The checks are only worth their green when
+the fixture behaves like the thing it stands in for, so those were fixed in the mock, not the app.
+
+## A date in every prompt (2026-12-08)
+
+A generated page carried a 2025 footer. The model had no clock, and a footer is exactly where
+that shows. `prompts::date_line()` (UTC, `%A, %-d %B %Y`) is now appended to the leader prompt by
+`system_prompt_on` and to every workforce agent's system message in `agent::workforce_respond`.
+One function, two callers: a date written twice is a date that disagrees after one edit. The
+unit test pins a fixed day, so the assertion is not "contains 2026".

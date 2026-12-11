@@ -173,10 +173,41 @@ fn ceil_boundary(text: &str, at: usize) -> usize {
     at
 }
 
-/// The system prompt for one turn: the character prompt, plus the plan-mode rules when the
-/// composer asked for a plan.
+/// The system prompt for one turn: the character prompt, the date, plus the plan-mode rules when
+/// the composer asked for a plan.
 pub fn system_prompt(mode: Option<&str>) -> String {
+    system_prompt_on(mode, &chrono::Utc::now())
+}
+
+/// The sentence every prompt carries: what day it is.
+///
+/// Split out because two callers need it — the leader prompt and every workforce agent — and
+/// because a date written twice is a date that disagrees with itself after one edit.
+pub fn date_line() -> String {
+    date_line_on(&chrono::Utc::now())
+}
+
+/// [`date_line`] with the clock passed in, so it can be asserted without waiting for a day.
+pub fn date_line_on(now: &chrono::DateTime<chrono::Utc>) -> String {
+    format!(
+        "The current date is {} (UTC). Use it whenever a date matters: a footer, a \"last \
+         updated\" line, a deadline, an age. Never write a date from memory.",
+        now.format("%A, %-d %B %Y")
+    )
+}
+
+/// [`system_prompt`] with the clock passed in, so the date line can be asserted without waiting
+/// for a particular day.
+///
+/// A model has no clock: asked "what is today", it answers from its training cutoff, which is how
+/// a page came to be dated 2025 and a generated footer to say "© 2024". The date is cheap to send
+/// and impossible to infer, so every turn gets it. UTC is named as UTC rather than presented as
+/// the person's local date: a wrong local date is worse than an honest timezone, and the desk does
+/// not know where the browser is.
+pub fn system_prompt_on(mode: Option<&str>, now: &chrono::DateTime<chrono::Utc>) -> String {
     let mut prompt = MOSH_SYSTEM_PROMPT.to_string();
+    prompt.push('\n');
+    prompt.push_str(&date_line_on(now));
     if matches!(mode, Some(m) if m.eq_ignore_ascii_case("plan")) {
         prompt.push_str(PLAN_MODE_PROMPT);
     }
@@ -225,8 +256,13 @@ mod tests {
         let bullets = MOSH_SYSTEM_PROMPT.matches("\n- ").count();
         assert!(bullets >= 8, "rules must be line-broken, found {bullets} of them");
         assert!(MOSH_SYSTEM_PROMPT.ends_with("calm, capable and practical."));
+        // The persona is the first thing in every prompt; the date line follows it, and build
+        // mode adds nothing after that. The prompt is no longer identical to the constant
+        // because a turn's date is part of what the model is told.
         for otherwise in [None, Some("build"), Some("BUILD"), Some("")] {
-            assert_eq!(system_prompt(otherwise), MOSH_SYSTEM_PROMPT, "{otherwise:?}");
+            let prompt = system_prompt(otherwise);
+            assert!(prompt.starts_with(MOSH_SYSTEM_PROMPT), "{otherwise:?}");
+            assert!(prompt.contains("The current date is"), "{otherwise:?}");
         }
     }
 
@@ -278,5 +314,22 @@ mod tests {
         assert!(total <= TRANSCRIPT_BUDGET, "{total} bytes still over budget");
         assert!(is_context_overflow(413));
         assert!(!is_context_overflow(400));
+    }
+
+    /// The reported bug: the desk wrote 2025 into a page because the model only knows its training
+    /// cutoff. A date line is now part of every prompt, and it comes from the clock.
+    #[test]
+    fn every_turn_is_told_today() {
+        let day = chrono::DateTime::parse_from_rfc3339("2026-12-08T09:30:00Z")
+            .unwrap()
+            .with_timezone(&chrono::Utc);
+        for mode in [None, Some("build"), Some("plan")] {
+            let prompt = system_prompt_on(mode, &day);
+            assert!(prompt.contains("8 December 2026 (UTC)"), "{mode:?}");
+            assert!(prompt.contains("Never write a date from memory"), "{mode:?}");
+        }
+        // A different day is a different line: the value is the clock, not a constant.
+        let other = day + chrono::Duration::days(1);
+        assert_ne!(system_prompt_on(None, &day), system_prompt_on(None, &other));
     }
 }
