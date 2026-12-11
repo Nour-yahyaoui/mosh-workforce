@@ -21,20 +21,28 @@ MOSH_DESK_CALLBACK_URLS=https://desk.example/auth/callback
 ```
 
 `MOSH_DESK_CALLBACK_URLS` is a comma-separated **exact** callback allowlist. There
-is no wildcard, inferred Host header, or user-controlled redirect target. Include
-each trusted local desk callback explicitly, e.g.
-`http://localhost:3000/auth/callback`. For multiple local installations use
-separate ports/callback entries as needed. Brain and desk use the same GitHub
-OAuth App: the callback always lands on the brain first.
+is no wildcard, inferred Host header, or user-controlled redirect target. Brain and
+desk use the same GitHub OAuth App: the callback always lands on the brain first.
 
-**List both loopback spellings.** `localhost` and `127.0.0.1` are different
-addresses to a browser, and a sign-in that starts on one and finishes on the
-other fails at the last step with "this browser did not send the sign-in
-cookie". A desk on the default port needs:
+**The default local setup needs no entry at all.** The addresses that ship with
+the binary are already accepted:
 
-```
-MOSH_DESK_CALLBACK_URLS=http://localhost:3000/auth/callback,http://127.0.0.1:3000/auth/callback
-```
+| Address | What it is |
+| --- | --- |
+| `https://mosh-workforce.onrender.com/auth/callback` | the hosted desk |
+| `http://localhost:3000/auth/callback` | `make desk` |
+| `http://127.0.0.1:3000/auth/callback` | the same desk, other spelling |
+| `http://localhost:3200/signin/callback` | `make workspace` (the surface you actually use) |
+| `http://127.0.0.1:3200/signin/callback` | the same workspace, other spelling |
+
+Set the variable only for an address this build cannot know: a desk or workspace on
+a hostname, port or preview domain of your own. Then list **each** address you use,
+exactly.
+
+**Both loopback spellings are listed above for a reason.** `localhost` and
+`127.0.0.1` are different addresses to a browser, and a sign-in that starts on one
+and finishes on the other fails at the last step with "this browser did not send
+the sign-in cookie". If you add a loopback address of your own, add both spellings.
 
 The desk advertises itself as `http://localhost:<port>` on a loopback bind and
 uses that same origin for the cookie, so starting from `localhost` is the path

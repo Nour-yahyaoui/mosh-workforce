@@ -36,9 +36,32 @@ pub const HOSTED_GITHUB_CALLBACK: &str = "https://mosh-workforce.onrender.com/au
 /// any other origin still has to be listed by its operator.
 pub const HOSTED_DESK_CALLBACK: &str = "https://mosh-workforce.onrender.com/auth/callback";
 
+/// The workspace surface's sign-in callback, on a developer's machine.
+///
+/// `apps/workspace` is the surface people actually use; `make workspace` serves it on `:3200`, and
+/// it signs in through its own `/signin/callback` rather than the desk's `/auth/callback`. That
+/// address is as fixed as the hosted one — the port is in the `Makefile` — so it belongs here for
+/// the same reason: a sign-in that only works once somebody has edited an environment variable is
+/// a sign-in that is broken on every fresh checkout.
+pub const LOCAL_WORKSPACE_CALLBACKS: &[&str] = &[
+    "http://localhost:3200/signin/callback",
+    "http://127.0.0.1:3200/signin/callback",
+];
+
 /// Loopback spellings a developer's desk uses, in both forms a browser can produce.
 pub const LOCAL_DESK_CALLBACKS: &[&str] =
     &["http://localhost:3000/auth/callback", "http://127.0.0.1:3000/auth/callback"];
+
+/// Every callback this build accepts without being configured.
+///
+/// One list, because the refusal names what it allows: three separate constants concatenated at
+/// the call site is how an entry gets added in one place and left out of the error.
+pub fn builtin_callbacks() -> impl Iterator<Item = &'static str> {
+    [HOSTED_DESK_CALLBACK]
+        .into_iter()
+        .chain(LOCAL_DESK_CALLBACKS.iter().copied())
+        .chain(LOCAL_WORKSPACE_CALLBACKS.iter().copied())
+}
 
 /// The origins this build knows without being told: the workspace, and the page that links to it.
 /// The page makes no cross-origin calls today; naming it costs nothing and means a future fetch
