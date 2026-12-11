@@ -16,6 +16,8 @@ interface Props {
   tokenSet: boolean
   tree: WorkspaceTree | null
   chats: DeskChat[]
+  /** The signed-in account's login, or `null` when the desk has no accounts. */
+  account: string | null
   onRefresh: () => void
 }
 
@@ -36,7 +38,7 @@ const TABS: { id: Tab; label: string }[] = [
  * they live. The old surface had Settings, Files, Activity and Usage as top-level destinations,
  * which is four rooms to keep tidy beside the one room the work happens in.
  */
-export function Settings({ onClose, skills, agents, usage, brainUrl, tokenSet, tree, chats, onRefresh }: Props) {
+export function Settings({ onClose, skills, agents, usage, brainUrl, tokenSet, tree, chats, account, onRefresh }: Props) {
   const [tab, setTab] = useState<Tab>('brain')
   const [busy, setBusy] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -125,6 +127,33 @@ export function Settings({ onClose, skills, agents, usage, brainUrl, tokenSet, t
                 something run on the heavy coding provider; plans, chat and reviews run on the
                 cheap one. Set the keys on the brain, not here.
               </p>
+              {/* Only shown when there is a session to end. A desk running with auth disabled has
+                  no account at all, and a Sign out button there would reset nothing. */}
+              {account !== null && (
+                <div className="danger-row">
+                  <div>
+                    <strong>Signed in{account ? ` as ${account}` : ''}.</strong>
+                    <p className="muted small">
+                      Signing out ends this browser&apos;s session. Your conversations and files
+                      stay in your workspace.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="ghost-button"
+                    disabled={busy !== null}
+                    onClick={() => {
+                      setBusy('signout')
+                      // A full navigation, not a fetch: the session lives in a cookie the server
+                      // has to clear, and the simplest way to be sure the page is not holding a
+                      // stale transcript is to load it again.
+                      window.location.href = '/signin/leave'
+                    }}
+                  >
+                    Sign out
+                  </button>
+                </div>
+              )}
             </section>
           )}
 
