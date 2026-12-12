@@ -1,4 +1,4 @@
-# Mosh
+# Mosh harness workforce
 
 **An AI agent you can actually work with — chat, code, edit files, review, search and remember — built for Tunisians.**
 
